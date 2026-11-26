@@ -4,6 +4,20 @@ Der **TB-3 Editor** ist ein eigenständiges Musikerprodukt für die kreative Nut
 
 Das Repository enthält ausschließlich das Editor-Produkt. Interne Reverse-Engineering-, Hardware-Gate- und Entwicklungswerkzeuge des separaten privaten Swiss-Army-Knife-Projekts sind nicht Bestandteil dieses Repositorys und werden zum Bauen nicht benötigt.
 
+## Download (Windows 10/11 x64)
+
+**[Zu den Releases / Downloads](https://github.com/Andy-Post/TB-3-Editor/releases)**
+
+Der Standalone-Editor **v0.1.0** wurde am 26.11.2026 funktional mit einer realen TB-3 abgenommen. Das fertige Windows-Paket `TB3-Standalone-Editor-0.1.0-3de45ba.zip` ist derzeit noch nicht öffentlich als Release bereitgestellt.
+
+Sobald das ZIP dort verfügbar ist: herunterladen, vollständig entpacken und `TB-3 Standalone Editor.exe` starten. Der Ordner `PatternLab` muss neben der EXE bleiben. Zum Ausführen des fertigen Pakets sind weder CMake noch Visual Studio erforderlich.
+
+## Besonderer Dank / Special thanks
+
+Ein besonderer Dank gilt **JC ([Dope Robot](https://www.doperobot.com/tb3.html))** für seine grundlegende Reverse-Engineering-Arbeit an der Roland TB-3 und die Veröffentlichung der *Unofficial TB-3 MIDI Sysex Implementation*. Seine Vorarbeit hat die Implementierung der erweiterten LFO- und VCF-Funktionen ermöglicht.
+
+Special thanks to **JC (Dope Robot)** for his pioneering reverse-engineering work on the Roland TB-3 and for sharing his unofficial SysEx implementation with the community. His work made the editor's extended LFO and VCF features possible.
+
 ## Funktionsumfang
 
 - Bearbeitung von Performance-, Sound- und Effects-Parametern über MIDI und Roland SysEx
