@@ -1,0 +1,293 @@
+# Troubleshooting
+
+**English** | [Deutsch](TROUBLESHOOTING.de.md)
+
+This guide covers the standalone editor 0.1.0 release candidate. If hardware behaves unexpectedly, use **Panic → disconnect USB → close the app**, keep the application data folder and record exactly which executable/commit was used. Do not repeatedly retry writes in the hope that a different result appears.
+
+## 1. Startup and Pattern Lab runtime
+
+### The executable does not start or reports a missing MSVC runtime DLL
+
+Use the complete release folder. `MSVCP140.dll`, `VCRUNTIME140.dll` and `VCRUNTIME140_1.dll` must be the Release x64 files supplied beside the executable. Do not replace them with Debug DLLs or random downloads.
+
+A machine without preinstalled runtime components has not been fully acceptance-tested. If the package DLLs are present but startup still fails, record the exact Windows version and error text and compare the package hashes.
+
+### Pattern Lab says WebView2 Runtime is unavailable
+
+Install/repair the **Microsoft Edge WebView2 Runtime** from Microsoft's official page:
+
+<https://developer.microsoft.com/microsoft-edge/webview2/>
+
+Restart the editor afterwards. The other editor views remain usable without Pattern Lab.
+
+### Pattern Lab says its bundle is missing
+
+Keep this structure:
+
+```text
+TB-3 Standalone Editor.exe
+PatternLab/
+  index.html
+  assets/
+```
+
+The message `PatternLab/index.html` missing means the executable was separated from its bundle or the package was copied incompletely. Extract the whole release again rather than creating an empty folder.
+
+### Pattern Lab is blank or does not become ready
+
+- Confirm WebView2 Runtime and bundle are present.
+- Wait for the embedded page to initialize before using SMF import/export.
+- In diagnostics mode, **Ansicht neu laden** recreates the WebView; native pattern state is retained.
+- Do not open the bundled HTML by double-clicking it. It is designed for the editor's local resource provider, not general `file://` use or internet navigation.
+- Preserve the Pattern Lab data folder and any diagnostic output if the problem persists.
+
+## 2. MIDI ports and identity
+
+### No TB-3 ports appear
+
+1. Check that the TB-3 is switched on and connected directly by USB.
+2. Choose **Refresh ports**.
+3. Check Windows Device Manager/driver status and try a known-good cable/port without changing several variables at once.
+4. Close other MIDI applications and additional editor instances.
+5. Use the main TB-3 data port used by the recorded setup. The separate `… CTRL` port was not covered by the ownership test and is not a substitute recommendation.
+
+### Ports open, but the chip stays `Ports open · identity pending`
+
+The editor has not confirmed a TB-3 in this session. Writes and playback remain intentionally blocked.
+
+- Verify that input and output belong to the same TB-3.
+- Wait for the identity/read cycle to finish.
+- Check that no other application is consuming the reply.
+- Disconnect, reconnect the correct pair once and inspect diagnostics if needed.
+
+Do not treat a green-looking port list or successful port opening as identity confirmation.
+
+### The chip says `Not a TB-3`
+
+The identity reply did not validate as the supported Roland AIRA TB-3. TB-03, TB-303, software variants and unrelated devices are not supported. Select the actual TB-3 port pair; do not bypass the write gate.
+
+### The connection keeps dropping or reconnecting
+
+- Use direct USB and a stable cable/port.
+- Close other MIDI clients; multi-client behavior is platform/driver-specific and not universally guaranteed.
+- Keep the originally selected input/output pair. `Auto reconnect` only targets that pair.
+- Disable `Auto reconnect` temporarily if you need to change the selection deliberately.
+- After reconnect, wait for identity and the new read. Old notes and pending writes are not replayed.
+
+## 3. Reading and synchronization
+
+### `Receive` or `Read all readable` is disabled
+
+The usual reasons are:
+
+- no open connection or a read already running;
+- Pattern Lab playback is active;
+- connection/identity/read state is not ready.
+
+Stop playback and wait for the current connection/read cycle. `Receive` additionally requires the Connected state.
+
+### Receive is incomplete and saves no patch
+
+This is deliberate. A `received-…` patch is created only after all official blocks answer validly in the same read cycle.
+
+- Check the status/detail text for the failed block.
+- Keep the connection stable and retry after the previous attempt has ended.
+- In diagnostics mode, `Read timeout` can be increased from the default 750 ms up to 5000 ms if support recommends it.
+- Do not copy values from an older recovery file into the new result and call it a complete receive.
+
+### Values show `–` after reading
+
+`–` means unknown. Some live CC values cannot be obtained through official RQ1 block reads. Move the physical control to generate a real incoming CC observation where supported, or edit deliberately through Live-Edit. Unknown is not zero.
+
+### A value stays `WRITTEN`
+
+Many live controls have no confirmed echo. `WRITTEN` means the message was handed to the transport, not that the editor fabricated confirmation. For DT1 block values, wait for the verify read. For CC values, a later real device CC observation is required.
+
+### An amber conflict or reconnect difference appears
+
+The device reported a value different from your retained intention. The editor keeps the difference visible and does not auto-resolve it by sending your old value.
+
+Compare the patch/working/trust information, reread if necessary and change only the specific parameter you intend. Whole-patch Send cannot be used to force the local state onto the device. The previously recorded `distortion-drive 0 → 109` reconnect difference remains unexplained and should be preserved in diagnostics if reproduced.
+
+## 4. Editing parameters
+
+### A knob does not change anything
+
+Check all of these:
+
+- `Live-Edit` must be on.
+- Drag vertically beyond the small threshold; a click only selects.
+- The device must be confirmed as `TB-3`.
+- The output direction must be released. Modulation, Expression and outbound Pattern Slide/Accent are disabled; most Extended values are read-only.
+- The value must be within the current range and an EFX slot must be used by the selected effect type.
+
+The mouse wheel intentionally never edits.
+
+### An EFX slot says `Unused for selected type`
+
+The selected effect does not use that slot. This is not a missing parameter. Choose the intended effect type or a used slot.
+
+### An EFX slot says the type is unknown
+
+Read the device first. Slot labels/ranges cannot be chosen safely until the type is known.
+
+### Live-Edit changed only one value, not the whole patch
+
+That is correct. Live-Edit writes individual parameters. `Load locally` sends nothing, and whole-patch `Send` is locked in this build.
+
+### Extended values cannot be edited
+
+Only **LFO Retrigger** has a verified write path. All other Extended controls are read-only. `Extended lesen` requires the layer enabled, an active connection and no pattern playback.
+
+## 5. Library and recovery
+
+### Save replaced an older patch
+
+File IDs are derived from the lowercase patch name using only ASCII letters, digits, `-` and `_`. Names that normalize to the same ID address the same file, and there is no duplicate-name prompt. Use explicit version names such as `bass-a01`, `bass-a02`. Restore from your own backup if needed.
+
+### A copied patch does not appear
+
+- Confirm it has the `.tb3patch` extension and is directly in the Library folder, not a nested folder.
+- Change the search text or `Favorites only` to refresh, or restart the app.
+- If it is named as unreadable, its JSON/schema/raw values are invalid. Do not rename a random JSON file to `.tb3patch` and expect it to load.
+
+### `Complete` became `Partial` or Receive is Partial
+
+The label concerns known values, not sound quality. Unreadable live CC values can make a received patch Partial. It does not imply that every readable sound block failed.
+
+### Recovery did not restore a value as device-confirmed
+
+Recovered values are deliberately `ASSUMED`, never claimed as current device truth. Nothing is automatically replayed. Read the device and compare before editing.
+
+### A `.bad` file appeared
+
+The app quarantined defective recovery/pattern data instead of deleting it. Keep the file for diagnosis. If `previous.tb3pattern` was valid, Pattern Lab may have recovered it automatically. Restore from your separate backup if the content is not the expected one.
+
+### Autosave or Save reports an error
+
+Check free disk space, write permission and whether the data folder is available. The previous valid file is intended to remain unchanged. Do not keep working for hours without resolving the error; make a separate copy of the data folder once it is accessible.
+
+## 6. Pattern import and generation
+
+### MIDI import says the file has no notes or is not MIDI
+
+Use a valid Standard MIDI File (`.mid`/`.midi`) containing notes. Native import checks the `MThd` header and accepts at most 128 KiB. An audio file renamed to `.mid` is not MIDI.
+
+### The clip is polyphonic
+
+Generator V5 works on monophonic basslines. Clean the clip in your DAW or explicitly choose highest/lowest note per step in the import dialog. Read the resulting warnings; resolution changes musical content.
+
+### The clip is too long
+
+The importer supports 16 or 32 steps on the current UI path. Shorten it or explicitly choose the first 32 steps. Repeated 16/32-step periods may be folded automatically.
+
+### Accent or Slide looks different after import/export
+
+The model stores a boolean Accent, not exact velocity, and a step-based Slide, not arbitrary microtiming. Native import uses the selected velocity threshold and overlap rules. Same-pitch slides can become ties after a round trip. These are documented lossy conversions, not random errors.
+
+### MUTATE produces no change or cannot reach the target
+
+- A completely locked mask permits no operator.
+- A narrow step range/layer lock can make the target impossible.
+- A source with little available pitch/rhythm material limits useful operators.
+- Read the achieved and maximum-reachable distance, relax locks/range or choose a smaller target.
+
+Neuinterpretation and Fremd ignore masks; do not use them when strict preservation is required.
+
+### The same Seed gives a different result
+
+Reproduction needs the same source, engine version, fraction, semantics, swap mode and mask state. `KEEP` changes the source, so repeating the old seed afterwards operates on a new baseline. The TypeScript generator does not share the old Python random stream.
+
+### There is no blank-pattern button
+
+One-click blank-pattern generation is not implemented. Load a source and use Fremd for constrained generation, choose **B aus A anlegen** and clear/edit steps manually, or create the source in a DAW and import it. Direct per-cell editing and Last Step 1–64 are available.
+
+## 7. Playback and export
+
+### Start is disabled
+
+Check for a loaded valid pattern when using A/B and confirmed `TB-3` identity for every source. B is enabled only when a candidate exists. In diagnostics mode, explicit hardware release is also required. Normal mode uses global Start itself as the session-specific conscious request.
+
+### Start runs but there is no sound
+
+- Confirm the TB-3 actually monitors its own synth audio and volume is up safely.
+- Use MIDI channel 2 on the instrument.
+- Ensure the source contains notes, not only rests/ties.
+- Stop the TB-3's internal sequencer if it competes with the editor.
+- If using a DAW simultaneously, avoid doubled or conflicting note paths.
+
+The editor sends MIDI notes; it does not produce audio.
+
+### Candidate B does not play
+
+Create B with MUTATE, Nuance Explorer or **B aus A anlegen**, then select `Pattern Lab · Kandidat B` in the global transport row or press Tab. B need not be kept first. The change takes effect at the next loop boundary. Switching from TB-3 to B stops the old source first; press Start again deliberately.
+
+### Notes hang or playback behaves unexpectedly
+
+Use **Panic**, then Stop, disconnect USB if necessary and close the app. Panic targets Note Off, CC123 and CC120 where a confirmed connection allows output. Preserve diagnostics. There should be no automatic restart after reconnect; do not manually replay the same sequence repeatedly while investigating.
+
+### Playback continues when changing tabs
+
+That is intentional in the current build. Use the global **Stop** or **Panic** in the left navigation. It does not stop merely because Pattern Lab is hidden.
+
+### Playback tempo does not follow the DAW or TB-3 transport does not start
+
+Pattern Lab A/B follows its BPM field, not incoming MIDI Clock. Export SMF if the DAW should own the timeline. For `TB-3 · interner Sequencer`, set the instrument to `MIDI Clock Source = AUTO`; Start sends `FA`, then 24-PPQN `F8` at the Pattern Lab BPM. `INTERNAL` cannot follow this external tempo. Use one clock master and note that a sent Start is intentionally shown as unconfirmed.
+
+### Exported MIDI plays with the wrong channel or Slide behavior
+
+Embedded SMF export uses channel 1 in the file; route/reassign it to the TB-3's channel 2 in the DAW. Export includes slide CC#102, while native playback uses only Note On/Off legato overlap. These are separate output paths.
+
+Export always uses the current source, one loop and the TB-03/TB-3 profile. KEEP the candidate before exporting it.
+
+## 8. DAW and VST3 confusion
+
+The standalone editor and VST3 are not feature-equivalent:
+
+- Pattern Lab exists only in the standalone application.
+- The VST3 has no host MIDI/SysEx bus and uses Direct Device ports.
+- Earlier Bitwig host tests do not establish compatibility with every DAW or current U2 hardware behavior.
+
+For a DAW timeline workflow, use SMF export or the separately documented VST3 parameter path with its limitations. Do not route the same notes simultaneously through standalone and DAW.
+
+## 9. Collecting useful diagnostics
+
+Start from PowerShell:
+
+```powershell
+& ".\TB-3 Standalone Editor.exe" --diagnostics
+```
+
+Then:
+
+1. Reproduce the issue once with the minimum necessary actions; avoid unnecessary hardware writes.
+2. Use **Export diagnostics** in Device.
+3. Keep `capability-report.txt`, `session-log.txt`, the exact executable SHA-256 and the application data folder.
+4. Note Windows version, TB-3 connection, selected ports, whether identity was confirmed and the last visible status.
+5. Review logs for local paths/port names before sharing them publicly.
+
+Diagnostics mode writes `session-log.txt` automatically while idle and at shutdown. It does not write the log during active pattern playback or in the MIDI send path.
+
+## 10. Build-specific problems
+
+### `JUCE 9 is required`
+
+Supply JUCE 9.0.2 through the pinned FetchContent path or set `JUCE_DIR` to a valid JUCE 9 CMake package. For offline source-package builds, use `FETCHCONTENT_SOURCE_DIR_JUCE` and `FETCHCONTENT_FULLY_DISCONNECTED=ON`.
+
+### Configuration says `TB3 Pattern Lab WebView2: OFF`
+
+Set `TB3_WEBVIEW2_PACKAGE_LOCATION` to the **parent** directory containing `Microsoft.Web.WebView2.1.0.3485.44`, not to the repository root or the package's inner files. Also ensure `TB3_PATTERN_LAB_WEBVIEW=ON` and the target is Windows.
+
+### The VST3 is built although only Standalone is needed
+
+Set `TB3_BUILD_VST3=OFF` for the pure standalone build. The public checkout has no Swiss Army Knife or hardware-harness targets; JUCE, WebView2 and the JUCE-integrated VST3 SDK are the relevant dependencies.
+
+### Packaging inputs are incomplete
+
+The public checkout intentionally contains no internal packaging script. Use the manual package layout in [BUILD.md](BUILD.md) and the accepted U2 package as references. A successful CMake build is not a completed redistributable package: runtime DLLs, `PatternLab/`, licenses, corresponding source and checksums must also be present.
+
+### The built application says source commit `unknown`
+
+Outside a Git checkout, CMake cannot embed the commit. Compare source archive names/hashes and `RELEASE_INFO.txt` instead; `unknown` alone is not proof of a mismatch.
+
+For exact commands and output paths, see [BUILD.md](BUILD.md). For release-blocking checks, see [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
