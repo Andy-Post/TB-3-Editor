@@ -1,0 +1,8 @@
+{
+  "schema":1,
+  "metadata":{"id":"g2test","name":"G2 Test","favorite":false,"category":"","notes":"","origin":"Created in software","createdAt":"","modifiedAt":"","tags":["g2","test"]},
+  "completeness":"PARTIAL",
+  "official":{"distortion-bottom":47,"distortion-drive":101,"distortion-dry-level":3,"distortion-effect-level":66,"distortion-switch":1,"distortion-tone":50,"distortion-type":6,"efx1-parameter-1":1,"efx1-parameter-10":0,"efx1-parameter-11":0,"efx1-parameter-12":0,"efx1-parameter-2":19,"efx1-parameter-3":10,"efx1-parameter-4":5,"efx1-parameter-5":11,"efx1-parameter-6":0,"efx1-parameter-7":36,"efx1-parameter-8":50,"efx1-parameter-9":0,"efx1-type":1,"efx2-parameter-1":1,"efx2-parameter-10":100,"efx2-parameter-2":1,"efx2-parameter-3":40,"efx2-parameter-4":50,"efx2-parameter-5":1,"efx2-parameter-6":13,"efx2-parameter-7":5,"efx2-parameter-8":30,"efx2-parameter-9":9,"efx2-type":8,"patch-decay":62,"patch-mixer-pink-noise":127,"patch-mixer-saw":127,"patch-mixer-sqr":127,"patch-mixer-white-noise":127,"patch-sw-pink-noise":0,"patch-sw-saw":1,"patch-sw-sqr":0,"patch-sw-white-noise":0,"patch-volume":98},
+  "performance":{"cutoff":88},
+  "blocks":{"PATCH":"01 7F 00 7F 00 7F 00 7F 00 00 00 00 00 00 00 00 3E 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 62","DISTORTION":"01 06 65 2F 32 42 03","EFX1":"01 00 00 01 01 03 00 0A 00 05 00 0B 00 00 02 04 03 02 00 00 00 00 00 00 00 00","EFX2":"08 00 00 01 00 01 02 08 03 02 00 01 00 0D 00 05 01 0E 00 09 06 04"}
+}

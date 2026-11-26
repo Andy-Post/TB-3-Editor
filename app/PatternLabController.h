@@ -1,0 +1,128 @@
+#pragma once
+
+// I1: Pattern Lab controller (no WebView, no UI): owns the native pattern
+// instances (PatternStore), answers the bridge protocol, plays software patterns
+// through PatternPlayer and TB-3 transport through the same Tb3Engine owner, and runs SMF import/export
+// through the generator logic in the view. The UI (PatternLabComponent) only
+// attaches/detaches the browser, reports visibility and picks files.
+
+#include "HardwareMidiClock.h"
+#include "PatternLabBridge.h"
+#include "PatternStore.h"
+#include "tb3/engine/Tb3Engine.h"
+#include "tb3/pattern/PatternPlayer.h"
+
+#include <juce_core/juce_core.h>
+
+#include <functional>
+#include <memory>
+
+namespace tb3::patternlab {
+
+// Largest SMF the import accepts (base64 + envelope must stay below 256 KiB).
+inline constexpr std::int64_t maxImportSmfBytes = 128 * 1024;
+
+class Controller {
+public:
+    using Clock = std::chrono::steady_clock;
+    struct Status {
+        juce::String text;
+        bool error { false };
+    };
+    using StatusFunction = std::function<void(const Status&)>;
+    // Schedules work on the owner (message) thread after the current call returns.
+    using PostFunction = std::function<void(std::function<void()>)>;
+
+    Controller(engine::Tb3Engine& engine, studio::midi::IMidiTransport& clockTransport,
+               std::filesystem::path storeDirectory, std::uint8_t channel, bool diagnosticsMode = true);
+    ~Controller();
+    Controller(const Controller&) = delete;
+    Controller& operator=(const Controller&) = delete;
+
+    void setStatusFunction(StatusFunction function) { status_ = std::move(function); }
+    // Without a post function the bridge queue is pumped synchronously after each receive.
+    void setPostFunction(PostFunction function) { post_ = std::move(function); }
+
+    // View lifecycle (WebView created / destroyed / recreated).
+    std::uint64_t attachView(Bridge::Emitter emitter);
+    void detachView(std::uint64_t viewId);
+    void receiveFromView(std::uint64_t viewId, const juce::String& text, Bridge::Completion completion);
+    // E3 (Andy, 24.11.2026): visibility only controls event delivery. Playback
+    // continues across editor tabs and the native state is pushed on return.
+    void setViewVisible(bool visible);
+    [[nodiscard]] bool viewVisible() const { return visible_; }
+    [[nodiscard]] bool viewReady() const { return viewReady_; }
+
+    // Native actions (toolbar and tests). In normal mode each conscious Play grants
+    // only that playback session; Stop/Panic revoke it. Diagnostics keeps the explicit switch.
+    void play(Clock::time_point now = Clock::now());
+    void togglePlay(Clock::time_point now = Clock::now()) { if (playing()) stop(); else play(now); }
+    void stop(tb3::pattern::StopReason reason = tb3::pattern::StopReason::User);
+    void setPlaybackSource(const juce::String& source);
+    void panic();
+    void setHardwarePlaybackReleased(bool released);
+    // G1 finding B1: the native self-test (TB3EDITOR_PATTERNLAB_SELFTEST) is the only code
+    // that sets the release switch without the confirmation dialog. It may do so only while
+    // the engine has no MIDI session at all. With any session (connecting, identity pending
+    // or confirmed) the case is refused: the switch stays untouched, play() is not called,
+    // nothing is sent, and the refusal is reported as a failed self-test line.
+    using SelfTestLog = std::function<void(const juce::String& line, bool ok)>;
+    bool runSelfTestPlaybackCase(const SelfTestLog& log);
+    void exportSmf(const juce::File& target, std::function<void(bool)> done = {});
+    void importSmf(const juce::File& source, std::function<void(bool)> done = {});
+    void tick(Clock::time_point now = Clock::now());
+
+    [[nodiscard]] bool hasPattern() const { return !dto_.isVoid(); }
+    [[nodiscard]] bool hasCandidate() const { return !candidateDto_.isVoid(); }
+    [[nodiscard]] bool playing() const { return hardwarePlaying_ || player_.playing(); }
+    [[nodiscard]] const juce::String& playbackSource() const { return playbackSource_; }
+    [[nodiscard]] const juce::var& candidatePatternDto() const { return candidateDto_; }
+    [[nodiscard]] bool diagnosticsMode() const { return diagnosticsMode_; }
+    [[nodiscard]] bool identityConfirmed() const { return engine_.writesAllowed(); }
+    [[nodiscard]] bool hardwareClockRunning() const { return hardwareClock_.running(); }
+    [[nodiscard]] const juce::var& patternDto() const { return dto_; }
+    [[nodiscard]] const juce::var& playbackPatternDto() const { return playbackDto_; }
+    [[nodiscard]] const juce::String& playbackSlot() const { return playbackSlot_; }
+    [[nodiscard]] const LoadResult& startupLoad() const { return startupLoad_; }
+    [[nodiscard]] Bridge& bridge() { return bridge_; }
+    [[nodiscard]] tb3::pattern::PatternPlayer& player() { return player_; }
+    [[nodiscard]] PatternStore& store() { return store_; }
+    [[nodiscard]] const Status& lastStatus() const { return lastStatus_; }
+
+private:
+    juce::var handle(const juce::String& type, const juce::var& payload);
+    void report(const juce::String& text, bool error);
+    void pushStateToView();
+    void emitPlaybackState();
+    void afterReceive();
+    void stopHardware(tb3::pattern::StopReason reason, bool allSoundOff = false);
+    [[nodiscard]] double transportTempo() const;
+    [[nodiscard]] juce::var selectedPattern() const;
+
+    engine::Tb3Engine& engine_;
+    PatternStore store_;
+    tb3::pattern::PatternPlayer player_;
+    HardwareMidiClock hardwareClock_;
+    Bridge bridge_;
+    juce::var dto_;
+    juce::var candidateDto_;
+    juce::var playbackDto_;
+    juce::String playbackSlot_ { "A" };
+    juce::String playbackSource_ { "A" };
+    bool hardwarePlaying_ { false };
+    std::uint64_t hardwareGeneration_ { 0 };
+    LoadResult startupLoad_;
+    StatusFunction status_;
+    PostFunction post_;
+    Status lastStatus_;
+    bool visible_ { false };
+    bool viewReady_ { false };
+    bool stateDelivered_ { false };
+    bool lastPlaying_ { false };
+    bool lastIdentityConfirmed_ { false };
+    const bool diagnosticsMode_;
+    // Guards posted callbacks against running after destruction.
+    std::shared_ptr<bool> alive_ { std::make_shared<bool>(true) };
+};
+
+} // namespace tb3::patternlab

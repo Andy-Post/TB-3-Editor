@@ -1,0 +1,8 @@
+{
+  "schema":1,
+  "metadata":{"id":"h2-efx1-compressor","name":"H2 EFX1 Compressor","favorite":false,"category":"","notes":"S1 H2 send test: only EFX1 (type Compressor, slots from the G2 file). No controller values, no other block, no raw block bytes.","origin":"Created in software","createdAt":"","modifiedAt":"","tags":["h2","test"]},
+  "completeness":"PARTIAL",
+  "official":{"efx1-parameter-1":1,"efx1-parameter-10":0,"efx1-parameter-11":0,"efx1-parameter-12":0,"efx1-parameter-2":19,"efx1-parameter-3":10,"efx1-parameter-4":5,"efx1-parameter-5":11,"efx1-parameter-6":0,"efx1-parameter-7":36,"efx1-parameter-8":50,"efx1-parameter-9":0,"efx1-type":1},
+  "performance":{},
+  "blocks":{}
+}

@@ -1,0 +1,1852 @@
+// E1: tests against the real MainComponent (R2: tb3_ui_tests never linked it).
+// Runs in-process with an isolated data folder (TB3EDITOR_DATA_DIR); it never
+// opens MIDI ports and never touches the user's library.
+#include "MainComponent.h"
+#include "StandardView.h"
+#include "ReadAllFeedback.h"
+#include "SendFeedback.h"
+
+#include <juce_events/juce_events.h>
+
+#include <atomic>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <map>
+#include <set>
+#include <stdexcept>
+#include <thread>
+#include <vector>
+
+struct MainComponentProbe {
+    static studio::core::StateStore& state(MainComponent& c) { return c.state_; }
+    static tb3::engine::Tb3Engine& engine(MainComponent& c) { return c.engine_; }
+    static studio::diagnostics::SessionLog& log(MainComponent& c) { return c.log_; }
+    static void tick(MainComponent& c) { c.timerCallback(); }
+    static void tickAt(MainComponent& c, double nowMs) { c.tickAt(std::chrono::steady_clock::now(), nowMs); }
+    static void load(MainComponent& c, const tb3::library::Patch& patch) { c.currentPatch_ = patch; c.loadPatch(); }
+    static void refreshLibrary(MainComponent& c) { c.refreshLibrary(); }
+    static juce::Label& libraryProblems(MainComponent& c) { return c.libraryProblems_; }
+    static ExtendedLayerPanel& extendedPanel(MainComponent& c) { return c.extendedLayerPanel_; }
+    static void select(MainComponent& c, const std::string& id) { c.selectParameter(id); }
+    static void showLibrary(MainComponent& c) { c.showView(MainComponent::View::Library); }
+    static void showDevice(MainComponent& c) { c.showView(MainComponent::View::Device); }
+    static void showPerformance(MainComponent& c) { c.showView(MainComponent::View::Performance); }
+    static void showSound(MainComponent& c) { c.showView(MainComponent::View::Sound); }
+    static void showEffects(MainComponent& c) { c.showView(MainComponent::View::Effects); }
+    static void setMonitor(MainComponent& c, bool on) { c.monitorVisible_ = on; c.resized(); }
+    static void setExpert(MainComponent& c, bool on) { c.expertMode_.setToggleState(on, juce::dontSendNotification); }
+    static void setEverConnected(MainComponent& c) { c.everConnected_ = true; c.reconnectPolicy_.noteConnected(); }
+    static bool mini(MainComponent& c) { return c.layout_ == MainComponent::Layout::Mini; }
+    static juce::Label& syncPill(MainComponent& c) { return c.syncPill_; }
+    static juce::Label& dirty(MainComponent& c) { return c.dirtyIndicator_; }
+    static juce::Label& sheet(MainComponent& c) { return c.reconnectSheet_; }
+    static juce::Label& transferStatus(MainComponent& c) { return c.transferStatus_; }
+    static juce::TextEditor& inspector(MainComponent& c) { return c.inspectorText_; }
+    static juce::TextEditor& capability(MainComponent& c) { return c.capabilityText_; }
+    static juce::TextEditor& monitor(MainComponent& c) { return c.monitor_; }
+    static juce::Component& monitorToggle(MainComponent& c) { return c.monitorToggle_; }
+    static juce::Component& expertMode(MainComponent& c) { return c.expertMode_; }
+    static juce::Component& timeoutLabel(MainComponent& c) { return c.timeoutLabel_; }
+    static juce::Component& timeoutSlider(MainComponent& c) { return c.timeoutSlider_; }
+    static juce::Component& exportButton(MainComponent& c) { return c.exportButton_; }
+    static juce::Component& exportStatusComponent(MainComponent& c) { return c.exportStatus_; }
+    static juce::Label& connectionTitle(MainComponent& c) { return c.connectionTitle_; }
+    static void exportDiagnostics(MainComponent& c) { c.exportDiagnostics(); }
+    static bool diagnostics(MainComponent& c) { return c.diagnosticsMode_; }
+    static juce::TextEditor& patchName(MainComponent& c) { return c.patchName_; }
+    static juce::Component& inspectorPanel(MainComponent& c) { return c.inspector_; }
+    static juce::Component& devicePanel(MainComponent& c) { return c.devicePanel_; }
+    static juce::Component& libraryPanel(MainComponent& c) { return c.libraryPanel_; }
+    static juce::Viewport& viewport(MainComponent& c) { return c.viewport_; }
+    static juce::Viewport& deviceViewport(MainComponent& c) { return c.deviceViewport_; }
+    static bool tooltipWindowPresent(MainComponent& c) { return c.tooltipWindow_.getParentComponent() == &c; }
+    // I1
+    static tb3::patternlab::Controller& patternLab(MainComponent& c) { return c.patternLab_; }
+    static PatternLabComponent& patternLabView(MainComponent& c) { return c.patternLabView_; }
+    static void showPatternLab(MainComponent& c) { c.showView(MainComponent::View::PatternLab); }
+    static JuceMidiTransport& transport(MainComponent& c) { return c.transport_; }
+    static juce::TextButton& patternLabButton(MainComponent& c) { return c.patternLabButton_; }
+    static juce::TextButton& sendButton(MainComponent& c) { return c.sendButton_; }
+    static juce::TextButton& saveButton(MainComponent& c) { return c.saveButton_; }
+    static juce::TextButton& receiveButton(MainComponent& c) { return c.receiveButton_; }
+    static juce::TextButton& stopButton(MainComponent& c) { return c.stopButton_; }
+    static juce::ComboBox& playbackSource(MainComponent& c) { return c.playbackSource_; }
+    static juce::Label& playbackStatus(MainComponent& c) { return c.playbackStatus_; }
+    static juce::TextButton& panicButton(MainComponent& c) { return c.panicButton_; }
+    static void clickStop(MainComponent& c) { c.stopButton_.onClick(); }
+    static void clickPanic(MainComponent& c) { c.panicButton_.onClick(); }
+    static void refreshTransfer(MainComponent& c, bool connected) { c.refreshReceiveStatus(connected); }
+    // A1-D1
+    static juce::TextButton& liveEditButton(MainComponent& c) { return c.liveEditButton_; }
+    static bool liveEdit(MainComponent& c) { return c.liveEdit_; }
+    static void clickLiveEdit(MainComponent& c) { c.liveEditButton_.onClick(); }
+    static juce::ToggleButton& testHost(MainComponent& c) { return c.testHost_; }
+    static juce::TextButton& resendButton(MainComponent& c) { return c.resendButton_; }
+    static const std::string& selected(MainComponent& c) { return c.selectedParameter_; }
+    // G2
+    static juce::Label& logo(MainComponent& c) { return c.logo_; }
+    static juce::Label& readStatus(MainComponent& c) { return c.readStatus_; }
+    static juce::Label& exportStatus(MainComponent& c) { return c.exportStatus_; }
+    // A user-started read is running and the connection drops / the status is refreshed.
+    static void readAllLosesConnection(MainComponent& c) { c.readAllActive_ = true; c.refreshReadAllStatus(false); }
+    static void refreshReadStatus(MainComponent& c, bool connected) { c.refreshReadAllStatus(connected); }
+    static juce::TextButton& readButton(MainComponent& c) { return c.readButton_; }
+    static void clickLoad(MainComponent& c) { c.loadButton_.onClick(); }
+    static void clickSave(MainComponent& c) { c.saveButton_.onClick(); }
+    static void clickReadAll(MainComponent& c) { c.readButton_.onClick(); }
+    static bool selectLibraryPatch(MainComponent& c, const juce::String& name) {
+        for (int i = 0; i < c.patchList_.getNumItems(); ++i)
+            if (c.patchList_.getItemText(i) == name) {
+                // No message loop here: select, then run the list's own change handler.
+                c.patchList_.setSelectedItemIndex(i, juce::dontSendNotification);
+                c.patchList_.onChange();
+                return c.currentPatch_ && c.currentPatch_->metadata.name == name.toStdString();
+            }
+        return false;
+    }
+};
+
+struct PatternLabProbe {
+    static juce::Component& release(PatternLabComponent& c) { return c.releaseToggle_; }
+    static juce::Component& reload(PatternLabComponent& c) { return c.reloadButton_; }
+    static juce::TextButton& play(PatternLabComponent& c) { return c.playButton_; }
+    static juce::TextButton& stop(PatternLabComponent& c) { return c.stopButton_; }
+    static void refresh(PatternLabComponent& c) { c.refreshControls(); }
+};
+
+namespace {
+
+void require(bool condition, const std::string& message) {
+    if (!condition) throw std::runtime_error(message);
+}
+
+std::filesystem::path isolatedDataDir() {
+    const auto dir = std::filesystem::temp_directory_path() / ("tb3-main-component-tests-" + std::to_string(std::rand()));
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir / "Library");
+#ifdef _WIN32
+    _putenv_s("TB3EDITOR_DATA_DIR", dir.string().c_str());
+#else
+    setenv("TB3EDITOR_DATA_DIR", dir.string().c_str(), 1);
+#endif
+    return dir;
+}
+
+template <typename T>
+void collect(juce::Component& root, std::vector<T*>& out) {
+    for (auto* child : root.getChildren()) {
+        if (auto* typed = dynamic_cast<T*>(child)) out.push_back(typed);
+        collect(*child, out);
+    }
+}
+
+// Visible siblings with a non-empty area must neither overlap nor leave their parent.
+void requireNoOverlap(juce::Component& parent, const std::string& where) {
+    std::vector<juce::Component*> shown;
+    for (auto* child : parent.getChildren())
+        if (child->isVisible() && !child->getBounds().isEmpty()
+            && dynamic_cast<juce::TooltipWindow*>(child) == nullptr)
+            shown.push_back(child);
+    for (std::size_t i = 0; i < shown.size(); ++i) {
+        const auto bounds = shown[i]->getBounds();
+        require(parent.getLocalBounds().contains(bounds),
+                where + ": component outside its parent: " + shown[i]->getName().toStdString() + " "
+                    + bounds.toString().toStdString());
+        for (std::size_t j = i + 1; j < shown.size(); ++j)
+            require(!bounds.intersects(shown[j]->getBounds()),
+                    where + ": overlap " + bounds.toString().toStdString() + " / "
+                        + shown[j]->getBounds().toString().toStdString());
+    }
+}
+
+// G2 6.2: bounds that do not overlap say nothing about the text inside them. A label or
+// button whose text needs more room than it has is drawn squeezed or cut ("S...",
+// "MID I it..."). Every visible label, button and parameter name must fit its component.
+void collectTextProblems(juce::Component& root, const std::string& where, std::vector<std::string>& problems) {
+    constexpr float squeeze = 0.85f; // horizontal squeezing below this is no longer readable text
+    for (auto* child : root.getChildren()) {
+        if (!child->isVisible() || child->getBounds().isEmpty()) continue;
+        if (dynamic_cast<juce::TooltipWindow*>(child) || dynamic_cast<juce::ComboBox*>(child)
+            || dynamic_cast<juce::Slider*>(child) || dynamic_cast<juce::TextEditor*>(child))
+            continue; // widgets that scroll or elide by design
+        const auto report = [&](const juce::String& text, float natural, float room) {
+            if (natural * squeeze > room)
+                problems.push_back(where + ": text does not fit: \"" + text.substring(0, 60).toStdString() + "\" needs "
+                                   + std::to_string(static_cast<int>(natural)) + " px, has "
+                                   + std::to_string(static_cast<int>(room)) + " px");
+        };
+        if (auto* label = dynamic_cast<juce::Label*>(child)) {
+            const auto font = label->getFont();
+            const auto area = label->getBorderSize().subtractedFrom(label->getLocalBounds());
+            const int lines = std::max(1, static_cast<int>(static_cast<float>(area.getHeight()) / font.getHeight()));
+            // Word wrapping wastes room at each line end: count 85 % for every further line.
+            report(label->getText(), juce::GlyphArrangement::getStringWidth(font, label->getText()),
+                   static_cast<float>(area.getWidth()) * (1.0f + 0.85f * static_cast<float>(lines - 1)));
+        } else if (auto* button = dynamic_cast<juce::TextButton*>(child)) {
+            const auto font = button->getLookAndFeel().getTextButtonFont(*button, button->getHeight());
+            const float indent = std::min(font.getHeight(),
+                                          2.0f + static_cast<float>(std::min(button->getWidth(), button->getHeight())) * 0.25f);
+            report(button->getButtonText(), juce::GlyphArrangement::getStringWidth(font, button->getButtonText()),
+                   static_cast<float>(button->getWidth()) - 2.0f * indent);
+        } else if (auto* toggle = dynamic_cast<juce::ToggleButton*>(child)) {
+            const float fontSize = std::min(15.0f, static_cast<float>(toggle->getHeight()) * 0.75f);
+            const juce::Font font {juce::FontOptions(fontSize)};
+            report(toggle->getButtonText(), juce::GlyphArrangement::getStringWidth(font, toggle->getButtonText()),
+                   static_cast<float>(toggle->getWidth()) - fontSize * 1.1f - 12.0f);
+        } else if (auto* control = dynamic_cast<ParameterControl*>(child)) {
+            if (!ParameterControl::nameFits(control->displayName(), control->getWidth()))
+                problems.push_back(where + ": parameter name does not fit its control: " + control->displayName()
+                                   + " (" + std::to_string(control->getWidth()) + " px)");
+        }
+        collectTextProblems(*child, where, problems);
+    }
+}
+
+ParameterControl& controlFor(MainComponent& c, const std::string& id) {
+    std::vector<ParameterControl*> controls;
+    collect(c, controls);
+    for (auto* control : controls)
+        if (control->parameterId() == id) return *control;
+    throw std::runtime_error("control not shown: " + id);
+}
+
+enum class Gesture { Click, Press, Drag, Wheel };
+
+// Delivers one synthetic mouse gesture at (x, y). Drag positions are relative to a press at downY.
+void gesture(juce::Component& target, Gesture kind, float x, float y, float downY = 0.0f, float wheelY = 0.0f,
+             bool shift = false) {
+    const auto source = juce::Desktop::getInstance().getMainMouseSource();
+    const auto now = juce::Time::getCurrentTime();
+    const juce::Point<float> position {x, y};
+    const juce::Point<float> down {x, kind == Gesture::Drag ? downY : y};
+    const juce::MouseEvent event(source, position, juce::ModifierKeys(shift ? juce::ModifierKeys::shiftModifier : 0),
+                                 juce::MouseInputSource::defaultPressure,
+                                 juce::MouseInputSource::defaultOrientation, juce::MouseInputSource::defaultRotation,
+                                 juce::MouseInputSource::defaultTiltX, juce::MouseInputSource::defaultTiltY,
+                                 &target, &target, now, down, now, 1, false);
+    switch (kind) {
+        case Gesture::Click: target.mouseDown(event); target.mouseUp(event); break;
+        case Gesture::Press: target.mouseDown(event); break;
+        case Gesture::Drag: target.mouseDrag(event); break;
+        case Gesture::Wheel: {
+            juce::MouseWheelDetails wheel {};
+            wheel.deltaY = wheelY;
+            target.mouseWheelMove(event, wheel);
+            break;
+        }
+    }
+}
+
+void click(juce::Component& target, float x, float y) { gesture(target, Gesture::Click, x, y); }
+
+// AC12: "violet" = hue 250..300 degrees with visible saturation and brightness.
+int violetPixels(juce::Component& component) {
+    const auto image = component.createComponentSnapshot(component.getLocalBounds(), true, 1.0f);
+    const juce::Image::BitmapData data(image, juce::Image::BitmapData::readOnly);
+    int count = 0;
+    for (int y = 0; y < data.height; ++y)
+        for (int x = 0; x < data.width; ++x) {
+            const auto colour = data.getPixelColour(x, y);
+            float hue {}, saturation {}, brightness {};
+            colour.getHSB(hue, saturation, brightness);
+            if (hue >= 0.69f && hue <= 0.84f && saturation >= 0.3f && brightness >= 0.15f) ++count;
+        }
+    return count;
+}
+
+bool containsAny(const juce::String& text, std::initializer_list<const char*> needles) {
+    for (const auto* needle : needles)
+        if (text.containsIgnoreCase(needle)) return true;
+    return false;
+}
+
+void ac01StartWithoutDevice(MainComponent& c) {
+    MainComponentProbe::tick(c);
+    require(MainComponentProbe::syncPill(c).getText() == "Nicht verbunden", "AC01: sync pill is not 'Nicht verbunden'");
+    for (const auto& [id, value] : MainComponentProbe::state(c).snapshot())
+        require(value.confidence == studio::core::Confidence::Unknown, "AC01: value not UNKNOWN at first start: " + id);
+    require(!MainComponentProbe::sheet(c).isVisible(), "AC01: reconnect notice shown without any earlier connection");
+    require(MainComponentProbe::transferStatus(c).getText().isEmpty(), "AC01: error/status text at first start");
+    require(MainComponentProbe::engine(c).connectionState() == studio::core::ConnectionState::Disconnected,
+            "AC01: app connected on its own");
+    std::cout << "PASS AC01 start without device (UNKNOWN, Nicht verbunden, no message)\n";
+}
+
+void ac15EveryValueControlHasTrustLine(MainComponent& c) {
+    // The content viewport holds one grid at a time: visit every view.
+    std::vector<ParameterControl*> controls;
+    std::vector<XYPad*> pads;
+    std::set<std::string> seen;
+    for (int view = 0; view < 3; ++view) {
+        if (view == 0) MainComponentProbe::showPerformance(c);
+        if (view == 1) MainComponentProbe::showSound(c);
+        if (view == 2) MainComponentProbe::showEffects(c);
+        std::vector<ParameterControl*> found;
+        collect(c, found);
+        for (auto* control : found)
+            if (seen.insert(control->parameterId()).second) controls.push_back(control);
+        if (pads.empty()) collect(c, pads);
+    }
+    MainComponentProbe::showPerformance(c);
+    require(!controls.empty() && pads.size() == 1, "AC15: parameter controls not found");
+    int paired = 0;
+    for (auto* control : controls) {
+        std::vector<TrustLine*> lines;
+        collect(*control, lines);
+        const std::size_t expectedLines = control->pairedParameterId().empty() ? 1u : 2u;
+        require(lines.size() == expectedLines, "AC15: wrong TrustLine count: " + control->parameterId());
+        if (!control->pairedParameterId().empty()) ++paired;
+    }
+    std::vector<TrustLine*> padLines;
+    collect(*pads.front(), padLines);
+    require(padLines.size() == 2, "AC15: XY pad needs one TrustLine per axis");
+    const auto& engine = MainComponentProbe::engine(c);
+    std::size_t expected = 0;
+    for (const auto& item : engine.presentation().all())
+        if (item.parameter != "env-mod-x" && item.parameter != "env-mod-y") ++expected;
+    expected -= 4; // four Sound switch/level pairs share one control with two TrustLines
+    require(paired == 4, "AC15: expected four combined Sound controls");
+    require(controls.size() == expected, "AC15: rendered controls (" + std::to_string(controls.size())
+                                            + ") differ from presented parameters (" + std::to_string(expected) + ")");
+    std::cout << "PASS AC15 every rendered value carries a TrustLine (" << controls.size()
+              << " controls, four switch/level pairs + XY)\n";
+}
+
+void ac13LayoutsWithoutOverlap(MainComponent& c) {
+    struct Size { int w; int h; const char* name; };
+    for (const auto size : {Size {1280, 760, "Full"}, Size {900, 600, "Compact"}, Size {720, 480, "Mini"}}) {
+        for (const bool monitor : {false, true}) {
+            for (int view = 0; view < 3; ++view) {
+                c.setSize(size.w, size.h);
+                if (view == 0) MainComponentProbe::showPerformance(c);
+                if (view == 1) MainComponentProbe::showLibrary(c);
+                if (view == 2) MainComponentProbe::showDevice(c);
+                MainComponentProbe::setMonitor(c, monitor);
+                const std::string where = std::string(size.name) + (monitor ? "+monitor" : "") + " view " + std::to_string(view);
+                requireNoOverlap(c, where);
+                requireNoOverlap(MainComponentProbe::libraryPanel(c), where + " library");
+                requireNoOverlap(MainComponentProbe::devicePanel(c), where + " device");
+                requireNoOverlap(MainComponentProbe::inspectorPanel(c), where + " inspector");
+                require(MainComponentProbe::patchName(c).getWidth() >= 80, where + ": patch name squeezed below 80 px");
+                if (view == 2)
+                    require(MainComponentProbe::capability(c).getHeight() >= 100, where + ": capability text below 100 px");
+                int shownViews = 0;
+                for (juce::Component* v : {static_cast<juce::Component*>(&MainComponentProbe::viewport(c)),
+                                           static_cast<juce::Component*>(&MainComponentProbe::libraryPanel(c)),
+                                           static_cast<juce::Component*>(&MainComponentProbe::deviceViewport(c))})
+                    if (v->isVisible()) ++shownViews;
+                require(shownViews == 1, where + ": not exactly one view visible");
+            }
+        }
+        if (std::string(size.name) == "Mini") {
+            require(MainComponentProbe::mini(c), "Mini layout not selected at 720 px");
+            require(MainComponentProbe::inspectorPanel(c).getBounds().isEmpty(), "Mini shows the inspector");
+            MainComponentProbe::tick(c);
+            require(MainComponentProbe::syncPill(c).getText().length() == 1, "Mini sync pill is not a dot");
+            require(MainComponentProbe::syncPill(c).getTooltip() == "Nicht verbunden", "Mini sync dot has no tooltip");
+        }
+    }
+    require(MainComponentProbe::tooltipWindowPresent(c), "no TooltipWindow: tooltips are never shown");
+    c.setSize(1280, 760);
+    MainComponentProbe::setMonitor(c, false);
+    MainComponentProbe::showPerformance(c);
+    std::cout << "PASS AC13 Full/Compact/Mini without overlap; Mini one view, dot with tooltip\n";
+}
+
+void ac03Ac04InspectorTimeSourceAndReplacement(MainComponent& c) {
+    auto& state = MainComponentProbe::state(c);
+    MainComponentProbe::setExpert(c, false);
+    state.setIntended("distortion-drive", 50, studio::core::ValueSource::Application, true,
+                      studio::core::ValueProvenance::EditorDt1);
+    MainComponentProbe::select(c, "distortion-drive");
+    auto text = MainComponentProbe::inspector(c).getText();
+    require(text.contains("Source: APPLICATION") && text.contains("Trust: WRITTEN"), "AC03: source/trust missing");
+    require(text.contains("Changed: 20"), "AC03: inspector shows no change time");
+    state.observe("distortion-drive", 40, studio::core::ValueProvenance::DeviceDt1, studio::core::ObservationScope::Stored);
+    MainComponentProbe::select(c, "distortion-drive");
+    text = MainComponentProbe::inspector(c).getText();
+    require(text.contains(juce::String::fromUTF8("Gerät hat 50 durch 40 ersetzt")), "AC04: no 'Gerät hat A durch B ersetzt' history");
+    std::cout << "PASS AC03/AC04 inspector shows time, source and the replacement history\n";
+}
+
+void ac11StandardModeHidesProtocolTerms(MainComponent& c) {
+    auto& log = MainComponentProbe::log(c);
+    log.add({studio::core::Clock::now(), studio::diagnostics::Direction::Output, {0xf0, 0x41, 0xf7},
+             "RQ1 Distortion attempt=0", 7});
+    log.add({studio::core::Clock::now(), studio::diagnostics::Direction::Input, {0xf0, 0x41, 0xf7},
+             "DT1 response address=00 20 10 00 length=7", 7});
+    log.add({studio::core::Clock::now(), studio::diagnostics::Direction::Output, {0xb1, 0x4a, 0x10},
+             "CC channel=2 cc=74 value=16", std::nullopt});
+    MainComponentProbe::setMonitor(c, true);
+    MainComponentProbe::showDevice(c);
+    MainComponentProbe::select(c, "cutoff");
+    MainComponentProbe::setExpert(c, false);
+    MainComponentProbe::tick(c);
+    const std::initializer_list<const char*> terms {"RQ1", "DT1", "CC:", "cc=", "address", "SysEx", "rq1", "dt1"};
+    for (auto* editor : {&MainComponentProbe::monitor(c), &MainComponentProbe::inspector(c), &MainComponentProbe::capability(c)})
+        require(!containsAny(editor->getText(), terms),
+                "AC11: protocol term visible in standard mode: " + editor->getText().substring(0, 300).toStdString());
+    require(MainComponentProbe::monitor(c).getText().contains("read request"), "AC11: monitor lost the event itself");
+    MainComponentProbe::setExpert(c, true);
+    MainComponentProbe::tick(c);
+    MainComponentProbe::select(c, "cutoff");
+    require(MainComponentProbe::monitor(c).getText().contains("RQ1"), "AC11: expert monitor hides RQ1");
+    require(MainComponentProbe::inspector(c).getText().contains("CC: 74"), "AC11: expert inspector hides the CC");
+    require(MainComponentProbe::capability(c).getText().contains("origin: HISTORICAL_RECORD"),
+            "AC14/F13: expert capability view lacks the origin");
+    MainComponentProbe::setExpert(c, false);
+    MainComponentProbe::setMonitor(c, false);
+    std::cout << "PASS AC11 standard mode hides protocol terms; expert mode shows them\n";
+}
+
+void f10ReconnectSheetIsLaidOutWhenShown(MainComponent& c) {
+    MainComponentProbe::showPerformance(c);
+    MainComponentProbe::setEverConnected(c);
+    MainComponentProbe::tick(c);
+    auto& sheet = MainComponentProbe::sheet(c);
+    require(sheet.isVisible() && !sheet.getBounds().isEmpty(), "F10/F12: reconnect notice visible without layout");
+    require(sheet.getText().contains("Connection lost"), "F10: lost-connection text missing");
+    requireNoOverlap(c, "with reconnect notice");
+    std::cout << "PASS F10 reconnect notice is laid out as soon as it is shown\n";
+}
+
+void ac04ReplacementBlinksAmberFor600ms(MainComponent& c) {
+    auto& state = MainComponentProbe::state(c);
+    MainComponentProbe::showEffects(c);
+    auto& line = controlFor(c, "distortion-drive").trustLine();
+    // Far from any earlier (real-time) blink of this control.
+    const double t0 = juce::Time::getMillisecondCounterHiRes() + 100000.0;
+    const auto at = studio::core::Clock::now() + std::chrono::seconds(5);
+    state.setIntended("distortion-drive", 60, studio::core::ValueSource::Application, true,
+                      studio::core::ValueProvenance::EditorDt1, at);
+    MainComponentProbe::tickAt(c, t0);
+    require(!line.blinking(t0), "AC04: blink without a replacement");
+    state.observe("distortion-drive", 61, studio::core::ValueProvenance::DeviceDt1,
+                  studio::core::ObservationScope::Stored, at + std::chrono::milliseconds(250));
+    MainComponentProbe::tickAt(c, t0 + 10.0);
+    const auto amber = juce::Colour(0xffffb454);
+    require(line.blinking(t0 + 10.0) && line.displayedColour(t0 + 10.0) == amber, "AC04: replacement does not blink amber");
+    require(line.displayedColour(t0 + 10.0 + TrustLine::blinkPhaseMs).getAlpha() < 100, "AC04: amber does not blink (no off phase)");
+    require(line.blinking(t0 + 10.0 + 599.0), "AC04: blink shorter than 600 ms");
+    require(!line.blinking(t0 + 10.0 + 601.0), "AC04: blink longer than 600 ms");
+    require(line.displayedColour(t0 + 10.0 + 700.0) == amber, "AC04: conflict colour does not stay after the blink");
+    MainComponentProbe::tickAt(c, t0 + 800.0);
+    require(!line.blinking(t0 + 800.0), "AC04: the same replacement blinked twice");
+    state.observe("distortion-drive", 62, studio::core::ValueProvenance::DeviceDt1,
+                  studio::core::ObservationScope::Stored, at + std::chrono::seconds(1));
+    MainComponentProbe::tickAt(c, t0 + 900.0);
+    require(line.blinking(t0 + 900.0), "AC04: a second replacement did not blink");
+    // Negative: an observation without a competing intent is no replacement.
+    auto& tone = controlFor(c, "distortion-tone").trustLine();
+    state.observe("distortion-tone", 3, studio::core::ValueProvenance::DeviceDt1, studio::core::ObservationScope::Stored, at);
+    MainComponentProbe::tickAt(c, t0 + 1000.0);
+    require(!tone.blinking(t0 + 1000.0), "AC04: plain observation blinked");
+    std::cout << "PASS AC04 device-wins replacement blinks amber for 600 ms, once per replacement\n";
+}
+
+void f12ControlTypesFollowThePresentation(MainComponent& c) {
+    c.setSize(1280, 760);
+    const auto& engine = MainComponentProbe::engine(c);
+    std::map<std::string, tb3::protocol::ControlType> expected;
+    for (const auto& item : engine.presentation().all()) expected[item.parameter] = item.control;
+    int toggles = 0, segments = 0;
+    std::set<std::string> seen; // the (hidden) Extended grid is in the tree in every view
+    for (int view = 0; view < 3; ++view) {
+        if (view == 0) MainComponentProbe::showPerformance(c);
+        if (view == 1) MainComponentProbe::showSound(c);
+        if (view == 2) MainComponentProbe::showEffects(c);
+        std::vector<ParameterControl*> controls;
+        collect(c, controls);
+        for (auto* control : controls) {
+            if (!seen.insert(control->parameterId()).second) continue;
+            require(control->controlType() == expected.at(control->parameterId()),
+                    "F12: control type differs from the presentation: " + control->parameterId());
+            if (control->controlType() == tb3::protocol::ControlType::Toggle) ++toggles;
+            if (control->controlType() == tb3::protocol::ControlType::Segments) ++segments;
+        }
+    }
+    // Two Pattern switches, Distortion and two Extended switches remain standalone; four Sound
+    // switches are inside the combined level controls. All three type selectors stay segmented.
+    require(toggles == 5 && segments == 3, "F12: expected 5 switches and 3 type selectors, got "
+                                               + std::to_string(toggles) + "/" + std::to_string(segments));
+    auto& state = MainComponentProbe::state(c);
+    MainComponentProbe::showEffects(c);
+    // A1-D1: operating a control is Live-Edit; the default View mode is checked separately.
+    if (!MainComponentProbe::liveEdit(c)) MainComponentProbe::clickLiveEdit(c);
+    auto& toggle = controlFor(c, "distortion-switch");
+    click(toggle, 20.0f, 50.0f);
+    require(state.get("distortion-switch").workingValue == std::optional(1), "F12: switch click did not switch on");
+    click(toggle, 20.0f, 50.0f);
+    require(state.get("distortion-switch").workingValue == std::optional(0), "F12: second switch click did not switch off");
+    auto& selector = controlFor(c, "efx1-type");
+    const auto width = static_cast<float>(selector.getWidth());
+    const auto before = state.get("efx1-type").workingValue;
+    click(selector, width * 0.5f, 50.0f);
+    require(state.get("efx1-type").workingValue == before, "F12: middle of a type selector changed the value");
+    click(selector, width - 5.0f, 50.0f);
+    const auto first = state.get("efx1-type").workingValue;
+    require(first.has_value(), "F12: selector step right set no value");
+    click(selector, width - 5.0f, 50.0f);
+    require(state.get("efx1-type").workingValue == std::optional(*first + 1), "F12: selector did not step up");
+    click(selector, 5.0f, 50.0f);
+    require(state.get("efx1-type").workingValue == first, "F12: selector did not step down");
+    MainComponentProbe::clickLiveEdit(c);
+    require(!MainComponentProbe::liveEdit(c), "F12: Live-Edit did not switch back to View");
+    MainComponentProbe::showPerformance(c);
+    std::cout << "PASS F12 standalone switches and type selectors (5 + 3), Sound switches combined\n";
+}
+
+// Working value, intent and history length of every parameter: a change of any of them is a write.
+std::map<std::string, std::string> valueFingerprint(MainComponent& c) {
+    std::map<std::string, std::string> out;
+    for (const auto& [id, value] : MainComponentProbe::state(c).snapshot())
+        out[id] = (value.workingValue ? std::to_string(*value.workingValue) : "-") + "/"
+                + (value.intendedValue ? std::to_string(*value.intendedValue) : "-") + "/"
+                + std::to_string(value.history.size()) + (value.pending ? "/p" : "");
+    return out;
+}
+
+std::string firstDifference(const std::map<std::string, std::string>& a, const std::map<std::string, std::string>& b) {
+    for (const auto& [id, value] : a)
+        if (!b.count(id) || b.at(id) != value) return id + " " + value + " -> " + (b.count(id) ? b.at(id) : "?");
+    return a.size() == b.size() ? std::string {} : "parameter set changed";
+}
+
+// A1-D1 (Andy, 17 Nov 2026): selecting/inspecting writes nothing, the wheel never changes a
+// value, deliberate Live-Edit still writes at once, and the switch is off at every start.
+void a1d1ViewAndLiveEditAreSeparate(MainComponent& c) {
+    require(!MainComponentProbe::liveEdit(c), "A1-D1: Live-Edit is on although nobody switched it on");
+    require(!MainComponentProbe::liveEditButton(c).getToggleState(), "A1-D1: Live-Edit button shows on");
+    require(!MainComponentProbe::testHost(c).isEnabled(), "A1-D1: the writing test host is usable in View mode");
+    c.setSize(1280, 760);
+    MainComponentProbe::tick(c);
+    const auto before = valueFingerprint(c);
+
+    // 1. View mode: every gesture on every kind of control only selects.
+    int checked = 0;
+    for (int view = 0; view < 3; ++view) {
+        if (view == 0) MainComponentProbe::showPerformance(c);
+        if (view == 1) MainComponentProbe::showSound(c);
+        if (view == 2) MainComponentProbe::showEffects(c);
+        std::vector<ParameterControl*> controls;
+        collect(MainComponentProbe::viewport(c), controls);
+        for (auto* control : controls) {
+            if (!control->isShowing() && !control->isVisible()) continue;
+            const auto w = static_cast<float>(control->getWidth());
+            for (const float x : {5.0f, w * 0.5f, w - 5.0f}) {
+                click(*control, x, 50.0f);
+                const bool pairedHit = !control->pairedParameterId().empty() && std::abs(x - w * 0.5f) <= 14.0f;
+                require(MainComponentProbe::selected(c) == (pairedHit ? control->pairedParameterId() : control->parameterId()),
+                        "A1-D1: click in View mode selected the wrong parameter for " + control->parameterId());
+            }
+            const float gestureX = control->pairedParameterId().empty() ? w * 0.5f : w - 5.0f;
+            gesture(*control, Gesture::Press, gestureX, 60.0f);
+            gesture(*control, Gesture::Drag, gestureX, 10.0f, 60.0f);
+            for (const float dy : {0.5f, -0.5f}) gesture(*control, Gesture::Wheel, gestureX, 50.0f, 0.0f, dy);
+            require(MainComponentProbe::selected(c) == control->parameterId(),
+                    "A1-D1: drag in View mode did not select " + control->parameterId());
+            require(control->getMouseCursor() == juce::MouseCursor::NormalCursor,
+                    "A1-D1: View mode shows an edit cursor on " + control->parameterId());
+            ++checked;
+        }
+    }
+    std::vector<XYPad*> pads;
+    MainComponentProbe::showPerformance(c);
+    collect(MainComponentProbe::viewport(c), pads);
+    require(pads.size() == 1, "A1-D1: XY pad not found");
+    click(*pads.front(), 40.0f, 40.0f);
+    gesture(*pads.front(), Gesture::Drag, 80.0f, 30.0f, 40.0f);
+    require(MainComponentProbe::selected(c) == "env-mod-x", "A1-D1: XY pad click did not select");
+    MainComponentProbe::tick(c);
+    const auto afterView = valueFingerprint(c);
+    require(afterView == before, "A1-D1: View mode changed a value: " + firstDifference(before, afterView));
+    require(MainComponentProbe::inspector(c).getText().contains("Betrachten"), "A1-D1: inspector does not say View mode");
+    require(!MainComponentProbe::resendButton(c).isEnabled(), "A1-D1: 'send my value again' usable in View mode");
+
+    // 2. The wheel scrolls the view instead of a value: smallest window, every view that is
+    //    taller than the window (at least one must be).
+    c.setSize(720, 480);
+    auto& viewport = MainComponentProbe::viewport(c);
+    int scrolled = 0;
+    for (int view = 0; view < 3; ++view) {
+        if (view == 0) MainComponentProbe::showPerformance(c);
+        if (view == 1) MainComponentProbe::showSound(c);
+        if (view == 2) MainComponentProbe::showEffects(c);
+        if (!viewport.canScrollVertically()) continue;
+        viewport.setViewPosition(0, 0);
+        std::vector<ParameterControl*> shown;
+        collect(viewport, shown);
+        require(!shown.empty(), "A1-D1: no controls in a scrolling view");
+        gesture(*shown.front(), Gesture::Wheel, 30.0f, 50.0f, 0.0f, -1.0f);
+        require(viewport.getViewPositionY() > 0, "A1-D1: the wheel over a control did not scroll view "
+                                                     + std::to_string(view));
+        ++scrolled;
+    }
+    require(scrolled > 0, "A1-D1: no view scrolls at 720x480 (test premise)");
+    require(valueFingerprint(c) == before, "A1-D1: the wheel changed a value");
+
+    // 3. Live-Edit: deliberate edits are written at once; the wheel still changes nothing.
+    c.setSize(1280, 760);
+    MainComponentProbe::clickLiveEdit(c);
+    require(MainComponentProbe::liveEdit(c) && MainComponentProbe::liveEditButton(c).getToggleState(),
+            "A1-D1: Live-Edit did not switch on");
+    require(MainComponentProbe::testHost(c).isEnabled(), "A1-D1: test host not usable in Live-Edit");
+    auto& state = MainComponentProbe::state(c);
+    MainComponentProbe::showEffects(c);
+    auto& toggle = controlFor(c, "distortion-switch");
+    const auto toggleBefore = state.get("distortion-switch").workingValue;
+    for (const float dy : {1.0f, -1.0f}) gesture(toggle, Gesture::Wheel, 20.0f, 50.0f, 0.0f, dy);
+    require(state.get("distortion-switch").workingValue == toggleBefore, "A1-D1: wheel changed a switch in Live-Edit");
+    click(toggle, 20.0f, 50.0f);
+    require(state.get("distortion-switch").workingValue != toggleBefore, "A1-D1: switch click in Live-Edit wrote nothing");
+    MainComponentProbe::showPerformance(c);
+    auto& knob = controlFor(c, "resonance");
+    const auto knobBefore = state.get("resonance").workingValue;
+    const auto kx = static_cast<float>(knob.getWidth()) * 0.5f;
+    gesture(knob, Gesture::Press, kx, 60.0f);
+    gesture(knob, Gesture::Drag, kx, 60.0f - (ParameterControl::dragThreshold - 1), 60.0f);
+    require(state.get("resonance").workingValue == knobBefore, "A1-D1: a shaky knob click wrote a value");
+    gesture(knob, Gesture::Drag, kx, 20.0f, 60.0f);
+    require(state.get("resonance").workingValue != knobBefore, "A1-D1: knob drag in Live-Edit wrote nothing");
+
+    // 4. Back to View: the test host is ended and disabled, edits stop again.
+    MainComponentProbe::testHost(c).setToggleState(true, juce::dontSendNotification);
+    MainComponentProbe::clickLiveEdit(c);
+    require(!MainComponentProbe::liveEdit(c) && !MainComponentProbe::testHost(c).getToggleState()
+                && !MainComponentProbe::testHost(c).isEnabled(),
+            "A1-D1: switching to View left the test host running or usable");
+    const auto knobLive = state.get("resonance").workingValue;
+    gesture(knob, Gesture::Press, kx, 60.0f);
+    gesture(knob, Gesture::Drag, kx, 10.0f, 60.0f);
+    require(state.get("resonance").workingValue == knobLive, "A1-D1: knob wrote after switching back to View");
+    std::cout << "PASS A1-D1 View mode writes nothing (" << checked
+              << " controls + XY, click/drag/wheel), wheel scrolls, Live-Edit writes, off at start\n";
+}
+
+void u1KnobPrecisionHasNoThresholdOrFineModeJumps(MainComponent& c) {
+    c.setSize(1280, 760);
+    MainComponentProbe::showPerformance(c);
+    if (!MainComponentProbe::liveEdit(c)) MainComponentProbe::clickLiveEdit(c);
+    auto& state = MainComponentProbe::state(c);
+    auto& knob = controlFor(c, "resonance");
+    const auto x = static_cast<float>(knob.getWidth()) * 0.5f;
+    const auto setValue = [&](int value) {
+        state.setIntended("resonance", value, studio::core::ValueSource::Application, false);
+        MainComponentProbe::tick(c);
+    };
+    const auto drag = [&](float y, bool shift = false) {
+        gesture(knob, Gesture::Drag, x, y, 60.0f, 0.0f, shift);
+    };
+    const auto value = [&] { return state.get("resonance").workingValue; };
+
+    setValue(127);
+    gesture(knob, Gesture::Press, x, 60.0f);
+    drag(63.0f);
+    require(value() == std::optional(127), "knob moved before the click threshold");
+    drag(64.0f);
+    require(value() == std::optional(127), "crossing the click threshold jumped to another value");
+    drag(66.0f);
+    require(value() == std::optional(126), "127 -> 126 did not take one small, reliable step: "
+            + (value() ? std::to_string(*value()) : std::string("unknown")));
+    drag(63.0f);
+    require(value() == std::optional(127), "126 -> 127 did not reverse with a small movement");
+
+    gesture(knob, Gesture::Press, x, 60.0f);
+    drag(64.0f);
+    drag(66.0f);
+    require(value() == std::optional(126), "fine-mode precondition was not reached");
+    drag(66.0f, true);
+    require(value() == std::optional(126), "enabling Shift at the same position changed the value");
+    drag(68.0f, true);
+    require(value() == std::optional(126), "Shift fine-adjust was not finer than standard dragging");
+    drag(78.0f, true);
+    require(value() == std::optional(125), "Shift fine-adjust did not accumulate exactly one step");
+    drag(78.0f, false);
+    require(value() == std::optional(125), "releasing Shift at the same position changed the value");
+
+    setValue(126);
+    gesture(knob, Gesture::Press, x, 60.0f);
+    drag(56.0f);
+    drag(50.0f);
+    require(value() == std::optional(127), "upward drag did not clamp at the maximum");
+    drag(30.0f);
+    require(value() == std::optional(127), "drag beyond the maximum changed the value");
+    drag(32.0f);
+    require(value() == std::optional(126), "reverse after clamping consumed accumulated out-of-range travel");
+    const auto beforeWheel = value();
+    gesture(knob, Gesture::Wheel, x, 55.0f, 0.0f, 1.0f);
+    require(value() == beforeWheel, "mouse wheel changed a knob value");
+
+    MainComponentProbe::clickLiveEdit(c);
+    std::cout << "PASS knob precision: 127-126-127, no threshold/Shift jumps, fine steps, clamp, wheel unchanged\n";
+}
+
+void u1SoundPairsKeepSwitchAndLevelIndependent(MainComponent& c) {
+    c.setSize(1280, 760);
+    MainComponentProbe::showSound(c);
+    if (!MainComponentProbe::liveEdit(c)) MainComponentProbe::clickLiveEdit(c);
+    auto& state = MainComponentProbe::state(c);
+    auto& combined = controlFor(c, "patch-mixer-saw");
+    require(combined.pairedParameterId() == "patch-sw-saw", "Saw switch/level pair was not combined");
+    require(combined.trustLine().getWidth() > 0 && combined.pairedTrustLine().getWidth() > 0
+                && combined.trustLine().getX() != combined.pairedTrustLine().getX(),
+            "combined Sound control does not expose both TrustLines");
+    state.setIntended("patch-sw-saw", 0, studio::core::ValueSource::Application, false);
+    state.setIntended("patch-mixer-saw", 100, studio::core::ValueSource::Application, false);
+    MainComponentProbe::tick(c);
+    const auto x = static_cast<float>(combined.getWidth()) * 0.5f;
+    click(combined, x, 55.0f);
+    require(state.get("patch-sw-saw").workingValue == std::optional(1)
+                && state.get("patch-mixer-saw").workingValue == std::optional(100)
+                && MainComponentProbe::selected(c) == "patch-sw-saw",
+            "inner On/Off changed the level or selected the wrong parameter");
+
+    const float outerX = static_cast<float>(combined.getWidth()) - 5.0f;
+    gesture(combined, Gesture::Press, outerX, 60.0f);
+    gesture(combined, Gesture::Drag, outerX, 64.0f, 60.0f);
+    require(state.get("patch-mixer-saw").workingValue == std::optional(100),
+            "outer level jumped at the click threshold");
+    gesture(combined, Gesture::Drag, outerX, 66.0f, 60.0f);
+    require(state.get("patch-mixer-saw").workingValue == std::optional(99)
+                && state.get("patch-sw-saw").workingValue == std::optional(1)
+                && MainComponentProbe::selected(c) == "patch-mixer-saw",
+            "outer level changed the switch or selected the wrong parameter");
+    MainComponentProbe::clickLiveEdit(c);
+    std::cout << "PASS Sound Saw pair: inner On/Off and outer Level stay independent with two TrustLines\n";
+}
+
+void u1EffectsStayGroupedAndHideOnlyUnusedSlots(MainComponent& c) {
+    c.setSize(1280, 760);
+    MainComponentProbe::showEffects(c);
+    auto& state = MainComponentProbe::state(c);
+    for (int slot = 1; slot <= 12; ++slot)
+        state.observe("efx1-parameter-" + std::to_string(slot), 40 + slot,
+                      studio::core::ValueProvenance::DeviceDt1, studio::core::ObservationScope::Stored);
+    state.observe("efx1-type", 1, studio::core::ValueProvenance::DeviceDt1, studio::core::ObservationScope::Stored);
+    state.observe("efx2-type", 9, studio::core::ValueProvenance::DeviceDt1, studio::core::ObservationScope::Stored);
+    const auto before = valueFingerprint(c);
+    std::map<std::string, std::optional<int>> rawSlotValues;
+    for (int slot = 1; slot <= 12; ++slot) {
+        const auto id = "efx1-parameter-" + std::to_string(slot);
+        rawSlotValues[id] = state.get(id).workingValue;
+    }
+    const auto rawSlotsUnchanged = [&] {
+        for (const auto& [id, value] : rawSlotValues)
+            if (state.get(id).workingValue != value) return false;
+        return true;
+    };
+    MainComponentProbe::tick(c);
+    require(controlFor(c, "efx1-type").displayedValue() == "Compressor"
+                && controlFor(c, "efx2-type").displayedValue() == "Reverb",
+            "EFX selectors do not show documented effect names");
+
+    for (const auto size : {std::pair {1280, 760}, std::pair {900, 600}, std::pair {720, 480}}) {
+        c.setSize(size.first, size.second);
+        MainComponentProbe::showEffects(c);
+        MainComponentProbe::tick(c);
+        auto& distortion = controlFor(c, "distortion-switch");
+        auto& efx1 = controlFor(c, "efx1-type");
+        auto& efx2 = controlFor(c, "efx2-type");
+        require(distortion.getX() == ParameterGrid::cellGap / 2
+                && efx1.getX() == ParameterGrid::cellGap / 2
+                && efx2.getX() == ParameterGrid::cellGap / 2
+                && distortion.getY() < efx1.getY() && efx1.getY() < efx2.getY(),
+                "Effects groups share a row at width " + std::to_string(size.first));
+        requireNoOverlap(*MainComponentProbe::viewport(c).getViewedComponent(),
+                         "grouped Effects " + std::to_string(size.first));
+    }
+    for (int slot = 9; slot <= 12; ++slot) {
+        auto& unused = controlFor(c, "efx1-parameter-" + std::to_string(slot));
+        require(!unused.isVisible() && unused.getBounds().isEmpty(),
+                "unused Compressor slot remains visible or reserves a placeholder");
+    }
+    require(controlFor(c, "efx1-parameter-8").isVisible(), "used Compressor slot was hidden");
+    require(valueFingerprint(c) == before, "hiding unused EFX slots changed raw values or history");
+
+    state.observe("efx1-type", 11, studio::core::ValueProvenance::DeviceDt1, studio::core::ObservationScope::Stored);
+    MainComponentProbe::tick(c);
+    require(controlFor(c, "efx1-type").displayedValue() == "Unknown type", "unknown EFX type is not identified");
+    for (int slot = 1; slot <= 12; ++slot) {
+        auto& unknown = controlFor(c, "efx1-parameter-" + std::to_string(slot));
+        require(unknown.isVisible() && !unknown.isEnabled(), "unknown EFX type was treated as unused slots");
+    }
+    require(rawSlotsUnchanged(), "unknown EFX type changed raw slot values");
+
+    state.observe("efx1-type", 0, studio::core::ValueProvenance::DeviceDt1, studio::core::ObservationScope::Stored);
+    MainComponentProbe::tick(c);
+    for (int slot = 1; slot <= 12; ++slot)
+        require(!controlFor(c, "efx1-parameter-" + std::to_string(slot)).isVisible(),
+                "Bypass left a parameter slot visible");
+    require(rawSlotsUnchanged(), "Bypass relayout changed raw slot values");
+    state.observe("efx1-type", 1, studio::core::ValueProvenance::DeviceDt1, studio::core::ObservationScope::Stored);
+    MainComponentProbe::tick(c);
+    c.setSize(1280, 760);
+    std::cout << "PASS Effects: separate groups at 1280/900/720, names, dynamic unused hiding, raw values retained\n";
+}
+
+void ac12ExtendedOffHasNoViolet(MainComponent& c) {
+    c.setSize(1280, 760);
+    MainComponentProbe::showSound(c);
+    auto& sound = *MainComponentProbe::viewport(c).getViewedComponent();
+    require(!MainComponentProbe::engine(c).extendedLayerEnabled(), "AC12: Extended Layer not OFF by default");
+    require(MainComponentProbe::extendedPanel(c).getParentComponent() == &sound,
+            "AC12: Extended safety panel is not in Sound");
+    const int off = violetPixels(sound);
+    require(off == 0, "AC12: violet pixels with the Extended Layer OFF: " + std::to_string(off));
+    auto* toggle = dynamic_cast<juce::ToggleButton*>(
+        MainComponentProbe::extendedPanel(c).findChildWithID("extended-layer-toggle"));
+    require(toggle != nullptr, "AC12: Extended toggle not found");
+    toggle->setToggleState(true, juce::dontSendNotification);
+    toggle->onClick();
+    const int on = violetPixels(sound);
+    require(on > 500, "AC12: Extended Layer ON shows no violet frame/chip (" + std::to_string(on) + ")");
+    toggle->setToggleState(false, juce::dontSendNotification);
+    toggle->onClick();
+    require(violetPixels(sound) == 0, "AC12: violet stays after switching the Extended Layer OFF again");
+    MainComponentProbe::showPerformance(c);
+    std::cout << "PASS AC12 Extended safety in Sound, OFF neutral, ON violet (" << on << " px)\n";
+}
+
+void r08PartialLoadLeavesNoDirtyDot(MainComponent& c) {
+    auto& state = MainComponentProbe::state(c);
+    state.setIntended("resonance", 77, studio::core::ValueSource::Application, false);
+    MainComponentProbe::tick(c);
+    require(MainComponentProbe::dirty(c).getText().isNotEmpty(), "R08: precondition, edit shows no dirty dot");
+    tb3::library::Patch partial;
+    partial.metadata.id = "partial";
+    partial.metadata.name = "Partial";
+    partial.deviceData.performanceSnapshot["cutoff"] = 10;
+    MainComponentProbe::load(c, partial);
+    MainComponentProbe::tick(c);
+    require(MainComponentProbe::dirty(c).getText().isEmpty(), "AC05/R08: dirty dot after a partial load");
+    require(state.get("resonance").workingValue == std::optional(77), "R08: value outside the patch was changed");
+    MainComponentProbe::showPerformance(c);
+    require(controlFor(c, "resonance").getTooltip().contains("nicht im geladenen Patch"),
+            "R08: value outside the patch is not marked");
+    MainComponentProbe::select(c, "resonance");
+    require(MainComponentProbe::inspector(c).getText().contains("Reference: not in loaded patch"),
+            "R08: inspector does not say the value is outside the patch");
+    state.setIntended("resonance", 78, studio::core::ValueSource::Application, false);
+    MainComponentProbe::tick(c);
+    require(MainComponentProbe::dirty(c).getText().isNotEmpty(), "R08: local edit after the load shows no dirty dot");
+    std::cout << "PASS AC05/R08 partial load: no dirty dot, outside values kept and marked\n";
+}
+
+void s3DefectivePatchFileIsReported(MainComponent& c, const std::filesystem::path& dir) {
+    { std::ofstream broken(dir / "Library" / "broken.tb3patch", std::ios::binary); broken << "{\"schema\":"; }
+    MainComponentProbe::refreshLibrary(c);
+    auto& label = MainComponentProbe::libraryProblems(c);
+    require(label.getText().contains("broken.tb3patch") && label.getText().contains("nicht lesbar"),
+            "S3: defective patch file not reported: " + label.getText().toStdString());
+    for (const auto size : {std::pair {1280, 760}, std::pair {900, 600}, std::pair {720, 480}}) {
+        c.setSize(size.first, size.second);
+        MainComponentProbe::showLibrary(c);
+        require(!label.getBounds().isEmpty(), "S3: problem line not laid out");
+        requireNoOverlap(MainComponentProbe::libraryPanel(c), "S3 library " + std::to_string(size.first));
+    }
+    std::filesystem::remove(dir / "Library" / "broken.tb3patch");
+    MainComponentProbe::refreshLibrary(c);
+    require(label.getText().isEmpty(), "S3: problem line stays after the file is gone");
+    c.setSize(1280, 760);
+    MainComponentProbe::showPerformance(c);
+    std::cout << "PASS S3 a defective library file is named in the Library view\n";
+}
+
+// G2 6.2 (FAIL on 9a18101): width classes x every view, with and without monitor and
+// Extended Layer. Breakpoints are logical pixels: on a 125 % display the 900 px
+// breakpoint is 1125 screen pixels, which is why the logo tooltip names the layout.
+void g2LayoutsShowReadableTextInEveryView(MainComponent& c) {
+    struct Size { int w; int h; const char* name; bool mini; };
+    std::vector<std::string> problems;
+    auto* extendedToggle = dynamic_cast<juce::ToggleButton*>(
+        MainComponentProbe::extendedPanel(c).findChildWithID("extended-layer-toggle"));
+    require(extendedToggle != nullptr, "6.2: Extended toggle not found");
+    // Status lines carry their longest regular texts while the layouts are checked.
+    const auto keptTransfer = MainComponentProbe::transferStatus(c).getText();
+    MainComponentProbe::transferStatus(c).setText(
+        juce::String::fromUTF8("Arbeitsstand wiederhergestellt \xC2\xB7 73 Werte unbest\xC3\xA4tigt"), juce::dontSendNotification);
+    MainComponentProbe::readStatus(c).setText(juce::String::fromUTF8(
+        tb3::ui::readAllResultText({4, 4, 12, 0}).c_str()), juce::dontSendNotification);
+    MainComponentProbe::exportStatus(c).setText(
+        "Exportiert 16 Nov 2026 12:20:11: C:\\Users\\someone\\AppData\\Local\\Temp\\tb3-g2-20261116-write",
+        juce::dontSendNotification);
+    for (const auto size : {Size {1600, 900, "Full 1600", false}, Size {1280, 760, "Full 1280", false},
+                            Size {1279, 700, "Compact 1279", false}, Size {1010, 652, "Compact 1010", false},
+                            Size {900, 600, "Compact 900", false}, Size {899, 600, "Mini 899", true},
+                            Size {786, 652, "Mini 786", true}, Size {720, 480, "Mini 720", true},
+                            Size {706, 452, "Mini 706", true}}) {
+        for (const bool extended : {false, true}) {
+            extendedToggle->setToggleState(extended, juce::dontSendNotification);
+            extendedToggle->onClick();
+            for (const bool monitor : {false, true}) {
+                for (int view = 0; view < 6; ++view) {
+                    c.setSize(size.w, size.h);
+                    if (view == 0) MainComponentProbe::showPerformance(c);
+                    if (view == 1) MainComponentProbe::showSound(c);
+                    if (view == 2) MainComponentProbe::showEffects(c);
+                    if (view == 3) MainComponentProbe::showLibrary(c);
+                    if (view == 4) MainComponentProbe::showDevice(c);
+                    if (view == 5) MainComponentProbe::showPatternLab(c);
+                    MainComponentProbe::setMonitor(c, monitor);
+                    MainComponentProbe::tick(c);
+                    const std::string where = std::string(size.name) + (extended ? "+ext" : "") + (monitor ? "+monitor" : "")
+                        + " view " + std::to_string(view);
+                    require(MainComponentProbe::mini(c) == size.mini, where + ": wrong layout class");
+                    // O6: Save, Send and Receive are reachable in every layout, Mini included.
+                    // A1-D1: the View / Live-Edit switch as well.
+                    for (auto* button : {&MainComponentProbe::saveButton(c), &MainComponentProbe::sendButton(c),
+                                         &MainComponentProbe::receiveButton(c), &MainComponentProbe::liveEditButton(c)})
+                        require(button->isVisible() && button->getWidth() >= 50 && button->getHeight() >= 20,
+                                where + ": transfer button not reachable: " + button->getButtonText().toStdString()
+                                    + " " + button->getBounds().toString().toStdString());
+                    for (auto* button : {&MainComponentProbe::stopButton(c), &MainComponentProbe::panicButton(c)})
+                        require(button->isVisible() && button->getWidth() >= 40 && button->getHeight() >= 20,
+                                where + ": global transport not reachable: " + button->getButtonText().toStdString()
+                                    + " " + button->getBounds().toString().toStdString());
+                    require(MainComponentProbe::playbackSource(c).getNumItems() == 3
+                                && MainComponentProbe::playbackSource(c).getWidth() >= 150
+                                && MainComponentProbe::playbackStatus(c).getText().contains("bereit/gestoppt"),
+                            where + ": global source or unambiguous status missing");
+                    requireNoOverlap(c, where);
+                    requireNoOverlap(MainComponentProbe::libraryPanel(c), where + " library");
+                    requireNoOverlap(MainComponentProbe::devicePanel(c), where + " device");
+                    requireNoOverlap(MainComponentProbe::inspectorPanel(c), where + " inspector");
+                    collectTextProblems(c, where, problems);
+                    int shownViews = 0;
+                    for (juce::Component* v : {static_cast<juce::Component*>(&MainComponentProbe::viewport(c)),
+                                               static_cast<juce::Component*>(&MainComponentProbe::libraryPanel(c)),
+                                               static_cast<juce::Component*>(&MainComponentProbe::deviceViewport(c)),
+                                               static_cast<juce::Component*>(&MainComponentProbe::patternLabView(c))})
+                        if (v->isVisible() && !v->getBounds().isEmpty()) ++shownViews;
+                    require(shownViews == 1, where + ": not exactly one view visible");
+                    if (size.mini) {
+                        // Mini: exactly one view plus the sync dot with tooltip; no second column or panel.
+                        require(MainComponentProbe::inspectorPanel(c).getBounds().isEmpty(), where + ": Mini shows the inspector");
+                        require(MainComponentProbe::monitor(c).getBounds().isEmpty(), where + ": Mini shows the monitor");
+                        require(MainComponentProbe::syncPill(c).getText().length() == 1, where + ": Mini sync pill is not a dot");
+                        require(MainComponentProbe::syncPill(c).getTooltip().isNotEmpty(), where + ": Mini sync dot has no tooltip");
+                        require(!MainComponentProbe::syncPill(c).getBounds().isEmpty(), where + ": Mini sync dot not laid out");
+                    } else {
+                        require(!MainComponentProbe::inspectorPanel(c).getBounds().isEmpty(), where + ": inspector missing");
+                    }
+                    const auto layoutTip = MainComponentProbe::logo(c).getTooltip();
+                    require(layoutTip.contains(size.mini ? "Mini" : size.w >= 1280 ? "Full" : "Compact")
+                                && layoutTip.contains(juce::String(size.w)),
+                            where + ": logo tooltip does not name the layout and width: " + layoutTip.toStdString());
+                }
+            }
+        }
+    }
+    extendedToggle->setToggleState(false, juce::dontSendNotification);
+    extendedToggle->onClick();
+    MainComponentProbe::transferStatus(c).setText(keptTransfer, juce::dontSendNotification);
+    MainComponentProbe::readStatus(c).setText({}, juce::dontSendNotification);
+    MainComponentProbe::exportStatus(c).setText({}, juce::dontSendNotification);
+    c.setSize(1280, 760);
+    MainComponentProbe::setMonitor(c, false);
+    MainComponentProbe::showPerformance(c);
+    if (!problems.empty()) {
+        const std::set<std::string> unique(problems.begin(), problems.end());
+        std::string all;
+        for (const auto& problem : unique) all += "\n  " + problem;
+        throw std::runtime_error("6.2: " + std::to_string(unique.size()) + " text problem(s):" + all);
+    }
+    std::cout << "PASS G2 6.2 Full/Compact/Mini x 6 views x monitor x Extended: no overlap, every text fits, "
+                 "Mini = one view + sync dot\n";
+}
+
+// Extended parameters and their complete safety/enable panel live in Sound; Device keeps
+// only connection and diagnostics functionality.
+void g2ExtendedParametersLiveInTheSoundView(MainComponent& c) {
+    c.setSize(1280, 760);
+    auto* toggle = dynamic_cast<juce::ToggleButton*>(
+        MainComponentProbe::extendedPanel(c).findChildWithID("extended-layer-toggle"));
+    require(toggle != nullptr, "6.6: Extended toggle not found");
+    const auto extendedShownIn = [&](juce::Component& root) {
+        std::vector<ParameterControl*> controls;
+        collect(root, controls);
+        int shown = 0;
+        for (auto* control : controls)
+            if (control->parameterId().rfind("extended-", 0) == 0 && control->isShowing()) ++shown;
+        return shown;
+    };
+    const auto shownAnywhere = [&] {
+        std::vector<ParameterControl*> controls;
+        collect(c, controls);
+        int shown = 0;
+        for (auto* control : controls)
+            if (control->parameterId().rfind("extended-", 0) == 0 && control->isVisible()
+                && control->getParentComponent()->isVisible())
+                ++shown;
+        return shown;
+    };
+    // OFF: no Extended control and no violet anywhere in Sound or Device.
+    MainComponentProbe::showSound(c);
+    require(shownAnywhere() == 0, "6.6: Extended controls visible with the layer OFF");
+    require(violetPixels(MainComponentProbe::viewport(c)) == 0, "6.6: violet in Sound with the layer OFF");
+    toggle->setToggleState(true, juce::dontSendNotification);
+    toggle->onClick();
+    // Device contains neither Extended controls nor the relocated safety panel.
+    MainComponentProbe::showDevice(c);
+    std::vector<ParameterControl*> inDevice;
+    collect(MainComponentProbe::devicePanel(c), inDevice);
+    require(inDevice.empty(), "Extended: Device still holds parameter controls: " + std::to_string(inDevice.size()));
+    require(MainComponentProbe::extendedPanel(c).getParentComponent() != &MainComponentProbe::devicePanel(c)
+                && !MainComponentProbe::capability(c).getBounds().isEmpty(),
+            "Extended: Device still holds the safety panel or lost its capability text");
+    // Sound: safety panel followed by all 21 Extended controls below the official ones.
+    MainComponentProbe::showSound(c);
+    MainComponentProbe::tick(c);
+    std::vector<ParameterControl*> inSound;
+    collect(MainComponentProbe::viewport(c), inSound);
+    int extended = 0, official = 0, lowestOfficial = 0, highestExtended = 1 << 30;
+    auto* content = MainComponentProbe::viewport(c).getViewedComponent();
+    for (auto* control : inSound) {
+        if (!control->isVisible() || !control->getParentComponent()->isVisible()) continue;
+        const int y = content->getLocalArea(control, control->getLocalBounds()).getY();
+        const int bottom = content->getLocalArea(control, control->getLocalBounds()).getBottom();
+        require(content->getLocalBounds().contains(content->getLocalArea(control, control->getLocalBounds())),
+                "6.6: control outside the Sound content: " + control->parameterId());
+        if (control->parameterId().rfind("extended-", 0) == 0) { ++extended; highestExtended = std::min(highestExtended, y); }
+        else { ++official; lowestOfficial = std::max(lowestOfficial, bottom); }
+    }
+    require(extended == 21, "Extended: Sound shows " + std::to_string(extended) + " Extended controls, expected 21");
+    require(official == 6, "Extended: Sound shows " + std::to_string(official) + " official controls, expected six");
+    const auto panelArea = content->getLocalArea(&MainComponentProbe::extendedPanel(c),
+                                                 MainComponentProbe::extendedPanel(c).getLocalBounds());
+    require(panelArea.getY() >= lowestOfficial && highestExtended >= panelArea.getBottom(),
+            "Extended: safety panel is not between official and Extended controls");
+    requireNoOverlap(*content, "Extended sound content");
+    require(violetPixels(MainComponentProbe::viewport(c)) > 500, "6.6: Extended controls in Sound are not marked violet");
+    require(controlFor(c, "extended-vcf-cutoff").getTooltip().contains("gespeicherter Wert"),
+            "6.6: stored VCF cutoff is not told apart from the live controller");
+    // Effects and Performance never show an Extended control.
+    for (int view = 0; view < 2; ++view) {
+        if (view == 0) MainComponentProbe::showEffects(c); else MainComponentProbe::showPerformance(c);
+        require(extendedShownIn(MainComponentProbe::viewport(c)) == 0 && shownAnywhere() == 0,
+                "6.6: Extended control shown outside Sound");
+    }
+    toggle->setToggleState(false, juce::dontSendNotification);
+    toggle->onClick();
+    MainComponentProbe::showSound(c);
+    require(shownAnywhere() == 0 && violetPixels(MainComponentProbe::viewport(c)) == 0,
+            "6.6: Extended controls or violet stay in Sound after switching the layer OFF");
+    MainComponentProbe::showPerformance(c);
+    std::cout << "PASS Extended safety + 21 parameters in Sound, six combined official controls, none in Device\n";
+}
+
+// The G3 hardware candidate keeps the whole-patch Send locked.
+void g2SendIsLocked(MainComponent& c) {
+    MainComponentProbe::tick(c);
+    auto& button = MainComponentProbe::sendButton(c);
+    require(!MainComponentProbe::engine(c).patchSendReleased(), "Send: the app released the whole-patch send");
+    require(!button.isEnabled(), "Send: button enabled although the whole-patch send is not released");
+    require(button.getTooltip().contains("nicht freigegeben") && button.getTooltip().contains("Gesperrt"),
+            "Send: locked button does not say why: " + button.getTooltip().toStdString());
+    // Even if the click handler runs, nothing leaves the editor.
+    std::atomic<int> bytes {0};
+    require(MainComponentProbe::transport(c).openWithSendFunctionForTesting(
+                [&](const std::vector<std::uint8_t>& m) { bytes += static_cast<int>(m.size()); }),
+            "Send: test transport did not open");
+    MainComponentProbe::state(c).setIntended("patch-decay", 70, studio::core::ValueSource::Application, false);
+    button.onClick();
+    for (int i = 0; i < 10; ++i) MainComponentProbe::tick(c);
+    (void)MainComponentProbe::transport(c).flush();
+    require(bytes == 0, "Send: bytes left the editor: " + std::to_string(bytes.load()));
+    require(MainComponentProbe::transferStatus(c).getText().contains("Send gesperrt"),
+            "Send: no status message for the refused send: " + MainComponentProbe::transferStatus(c).getText().toStdString());
+    require(!button.isEnabled(), "Send: button enabled after a tick with open ports");
+    MainComponentProbe::transport(c).close();
+    MainComponentProbe::transferStatus(c).setText({}, juce::dontSendNotification);
+    std::cout << "PASS G3 candidate: Send button locked with reason; click handler sends 0 bytes\n";
+}
+
+// G2 6.2: every name the registry can show fits the narrowest control of the grid.
+void g2EveryParameterNameFitsTheNarrowestControl(MainComponent& c) {
+    const auto& registry = MainComponentProbe::engine(c).registry();
+    const int narrowest = ParameterGrid::minimumControlWidth;
+    std::string failed;
+    for (const auto& parameter : registry.all())
+        if (!ParameterControl::nameFits(parameter.technicalName, narrowest)) failed += " [" + parameter.technicalName + "]";
+    for (const auto block : {tb3::protocol::BlockId::Efx1, tb3::protocol::BlockId::Efx2})
+        for (int type = 0; type <= 127; ++type)
+            for (int slot = 1; slot <= 12; ++slot)
+                if (const auto* meaning = registry.effectMeaning(block, type, slot))
+                    if (!ParameterControl::nameFits(meaning->name, narrowest)) failed += " [" + std::string(meaning->name) + "]";
+    require(failed.empty(), "6.2: names that do not fit a " + std::to_string(narrowest) + " px control:" + failed);
+    require(!ParameterControl::nameFits("Bit Crusher Sample Rate Extraordinarily Long", narrowest),
+            "6.2: the name-fit check accepts anything");
+    std::cout << "PASS G2 6.2 every parameter and effect-slot name fits the narrowest control (" << narrowest << " px)\n";
+}
+
+// G2 5.3 (observation on 9a18101): the red "Lesen abgebrochen" notice stayed after the
+// automatic reconnect had read the device again.
+void g2ReadAbortNoticeEndsWhenTheReconnectHasRead(MainComponent& c) {
+    auto& state = MainComponentProbe::state(c);
+    auto& label = MainComponentProbe::readStatus(c);
+    const auto aborted = juce::String::fromUTF8(tb3::ui::readAllAbortedText().c_str());
+    MainComponentProbe::readAllLosesConnection(c);
+    require(label.getText() == aborted, "5.3: no abort notice when the connection drops during a read");
+    // Still disconnected, or connected again without any block read yet: the notice stays.
+    MainComponentProbe::refreshReadStatus(c, false);
+    require(label.getText() == aborted, "5.3: abort notice vanished while disconnected");
+    MainComponentProbe::refreshReadStatus(c, true);
+    require(label.getText() == aborted, "5.3: abort notice vanished although nothing was read again");
+    // A CC is no block read.
+    state.observe("cutoff", 64, studio::core::ValueProvenance::DeviceCc, studio::core::ObservationScope::Live);
+    MainComponentProbe::refreshReadStatus(c, true);
+    require(label.getText() == aborted, "5.3: a CC observation ended the abort notice");
+    // The reconnect read answers one block: the notice gives way to what was read.
+    state.observe("patch-decay", 62, studio::core::ValueProvenance::DeviceDt1, studio::core::ObservationScope::Stored);
+    MainComponentProbe::refreshReadStatus(c, true);
+    require(label.getText().startsWith("Nach Reconnect: 1/4") && label.getText().contains(juce::String::fromUTF8("unvollst\xC3\xA4ndig")),
+            "5.3: stale abort notice after a reconnect read: " + label.getText().toStdString());
+    require(!label.getText().contains("abgebrochen"), "5.3: abort text still shown");
+    label.setText({}, juce::dontSendNotification);
+    std::cout << "PASS G2 5.3 read-abort notice stays until a later connection has read, then names what was read\n";
+}
+
+// O6 (17 Nov 2026): Save and Receive are reachable and work in the Mini layout. Until
+// 6e34ea7 both buttons had width 0 below 900 px (G2 closing, restriction 5).
+// S1 H2 (Andy, 17 Nov 2026): the H2 send file changes only EFX1 and carries no controller value,
+// so a Send after "Load locally" cannot change a controller that cannot be read back or restored.
+void h2FileChangesOnlyEfx1AndNoController(const std::filesystem::path& dir) {
+    std::filesystem::copy_file(std::filesystem::path(TB3_TEST_FIXTURE_DIR) / "h2-efx1-compressor.tb3patch",
+                               dir / "Library" / "h2-efx1-compressor.tb3patch",
+                               std::filesystem::copy_options::overwrite_existing);
+    std::filesystem::remove(dir / "Library" / "working-state.tb3recovery"); // fresh data folder, as in H
+    {
+        MainComponent c;
+        auto& state = MainComponentProbe::state(c);
+        const auto& registry = MainComponentProbe::engine(c).registry();
+        // Device state after "Read all readable": every RQ1-readable value observed (EFX1 not
+        // Compressor), every controller without read-back unknown.
+        for (const auto& parameter : registry.all()) {
+            if (parameter.protocol != studio::core::ProtocolClass::Official || !tb3::ui::readableViaRq1(registry, parameter))
+                continue;
+            const int value = parameter.id == "efx1-type" ? 0 : parameter.rawMin;
+            state.observe(parameter.id, value, studio::core::ValueProvenance::DeviceDt1, studio::core::ObservationScope::Stored);
+        }
+        std::map<std::string, std::optional<int>> before;
+        for (const auto& [id, value] : state.snapshot()) before[id] = value.workingValue;
+        MainComponentProbe::refreshLibrary(c);
+        require(MainComponentProbe::selectLibraryPatch(c, "H2 EFX1 Compressor"), "H2: file not in the library");
+        MainComponentProbe::clickLoad(c);
+        std::vector<std::string> changed;
+        for (const auto& [id, value] : state.snapshot())
+            if (before.at(id) != value.workingValue) changed.push_back(id);
+        require(!changed.empty() && state.get("efx1-type").workingValue == std::optional(1), "H2: EFX1 not loaded");
+        for (const auto& id : changed)
+            require(id.rfind("efx1-", 0) == 0, "H2: the file changed a value outside EFX1: " + id);
+        const auto snapshot = MainComponentProbe::engine(c).captureCurrentPatch("working", "H2");
+        require(snapshot.deviceData.performanceSnapshot.empty(),
+                "H2: Send would carry controller values (" + std::to_string(snapshot.deviceData.performanceSnapshot.size()) + ")");
+        require(tb3::ui::unreadableSendValues(registry, snapshot).empty(), "H2: Send would carry values without read-back");
+        std::cout << "PASS S1 H2 file: " << changed.size()
+                  << " EFX1 value(s) change, nothing else; no controller and no unreadable value in the Send\n";
+    }
+    std::filesystem::remove(dir / "Library" / "h2-efx1-compressor.tb3patch");
+}
+
+void o6MiniLayoutSavesAndOffersReceive(const std::filesystem::path& dir) {
+    MainComponent c;
+    c.setSize(720, 480);
+    MainComponentProbe::showPerformance(c);
+    MainComponentProbe::tick(c);
+    require(MainComponentProbe::mini(c), "O6: Mini layout not selected at 720 px");
+    auto& save = MainComponentProbe::saveButton(c);
+    auto& receive = MainComponentProbe::receiveButton(c);
+    require(save.isVisible() && save.isEnabled() && save.getWidth() >= 50, "O6: Save not usable in Mini");
+    require(receive.isVisible() && receive.getWidth() >= 50, "O6: Receive not laid out in Mini");
+    // Save through the button in Mini: one library file, the same path as in Full.
+    MainComponentProbe::patchName(c).setText("Mini Save", false);
+    save.onClick();
+    require(MainComponentProbe::transferStatus(c).getText().contains("Saved"),
+            "O6: Save in Mini failed: " + MainComponentProbe::transferStatus(c).getText().toStdString());
+    require(std::filesystem::exists(dir / "Library" / "minisave.tb3patch"), "O6: Save in Mini wrote no library file");
+    // Receive without a device: the button is laid out but disabled, a click starts nothing.
+    MainComponentProbe::refreshTransfer(c, false);
+    require(!receive.isEnabled(), "O6: Receive enabled in Mini without a connection");
+    const auto before = MainComponentProbe::engine(c).connectionState();
+    receive.onClick();
+    require(MainComponentProbe::engine(c).connectionState() == before
+                && before == studio::core::ConnectionState::Disconnected,
+            "O6: Receive click without a device changed the connection state");
+    std::filesystem::remove(dir / "Library" / "minisave.tb3patch");
+    std::cout << "PASS O6 Mini layout: Save writes the library file, Receive is laid out (disabled without device)\n";
+}
+
+// G2 2.3 (no hand result): values read from the device (DT1, stored scope) show the
+// solid turquoise trust line in Performance, Sound and Effects; values the TB-3 cannot
+// return by RQ1 never turn turquoise without an observation of their own.
+void g23ReadValuesShowTurquoiseTrustLine(const std::filesystem::path& dir) {
+    std::filesystem::remove(dir / "Library" / "working-state.tb3recovery"); // start without recovered values
+    MainComponent c;
+    c.setSize(1280, 760);
+    auto& state = MainComponentProbe::state(c);
+    const auto& registry = MainComponentProbe::engine(c).registry();
+    const auto turquoise = juce::Colour(0xff67d9e8);
+    // The device read: every RQ1-readable official parameter answers with its current (or minimum) value.
+    std::vector<std::string> readable;
+    for (const auto& parameter : registry.all()) {
+        if (parameter.protocol != studio::core::ProtocolClass::Official || !parameter.storedEndpoint) continue;
+        if (!state.contains(parameter.id)) continue;
+        const auto value = state.get(parameter.id).workingValue.value_or(parameter.rawMin);
+        state.observe(parameter.id, value, studio::core::ValueProvenance::DeviceDt1, studio::core::ObservationScope::Stored);
+        readable.push_back(parameter.id);
+    }
+    require(!readable.empty(), "2.3: no RQ1-readable parameter found");
+    int turquoiseSeen = 0, unreadableSeen = 0;
+    const double nowMs = juce::Time::getMillisecondCounterHiRes() + 100000.0;
+    for (int view = 0; view < 3; ++view) {
+        if (view == 0) MainComponentProbe::showPerformance(c);
+        if (view == 1) MainComponentProbe::showSound(c);
+        if (view == 2) MainComponentProbe::showEffects(c);
+        MainComponentProbe::tickAt(c, nowMs);
+        std::vector<ParameterControl*> controls;
+        collect(c, controls);
+        for (auto* control : controls) {
+            bool shown = true; // the test component is not on the desktop: walk the visibility chain
+            for (juce::Component* p = control; p != nullptr && p != &c; p = p->getParentComponent())
+                shown = shown && p->isVisible() && !p->getBounds().isEmpty();
+            if (!shown) continue;
+            const auto& parameter = registry.byId(control->parameterId());
+            if (parameter.protocol != studio::core::ProtocolClass::Official) continue;
+            const auto colour = control->trustLine().displayedColour(nowMs);
+            if (parameter.storedEndpoint) {
+                require(colour == turquoise, "2.3: read value not turquoise in view " + std::to_string(view) + ": "
+                                                 + parameter.id + " " + colour.toDisplayString(true).toStdString());
+                ++turquoiseSeen;
+            } else {
+                require(colour != turquoise, "2.3: value without read-back shown as read: " + parameter.id);
+                ++unreadableSeen;
+            }
+        }
+    }
+    require(turquoiseSeen > 0, "2.3: no read value was shown");
+    std::cout << "PASS G2 2.3 read values show the turquoise trust line (" << turquoiseSeen
+              << " controls), " << unreadableSeen << " controller value(s) without read-back stay non-turquoise\n";
+}
+
+// G2 3.4/3.5 through the real MainComponent: Load locally, Save -> edit -> Load, restart.
+void g2SaveThenLoadLocallyThroughTheUi(const std::filesystem::path& dir) {
+    {
+        MainComponent c;
+        auto& state = MainComponentProbe::state(c);
+        // The file from the G2 run (EFX1 compressor, leftover bytes in slots 9..12) is in the library.
+        std::filesystem::copy_file(std::filesystem::path(TB3_TEST_FIXTURE_DIR) / "g2test.tb3patch",
+                                   dir / "Library" / "g2test.tb3patch", std::filesystem::copy_options::overwrite_existing);
+        MainComponentProbe::refreshLibrary(c);
+        require(MainComponentProbe::libraryProblems(c).getText().isEmpty(), "3.4: fixture not readable");
+        require(MainComponentProbe::selectLibraryPatch(c, "G2 Test"), "3.4: fixture patch not listed");
+        MainComponentProbe::clickLoad(c);
+        MainComponentProbe::tick(c);
+        require(!MainComponentProbe::transferStatus(c).getText().contains("rejected"),
+                "3.4: Load locally rejected the patch the app saved: "
+                    + MainComponentProbe::transferStatus(c).getTooltip().toStdString());
+        require(state.get("patch-decay").workingValue == std::optional(62), "3.4: patch value not loaded");
+        require(state.get("patch-decay").confidence == studio::core::Confidence::Assumed, "3.4: loaded value not ASSUMED");
+        require(MainComponentProbe::dirty(c).getText().isEmpty(), "3.4: dirty dot after Load locally");
+        require(MainComponentProbe::patchName(c).getText() == "G2 Test", "3.4: patch name not taken over");
+        // Save the working state under a new name, change a value, load the saved patch again.
+        MainComponentProbe::patchName(c).setText("G2 Roundtrip", false);
+        MainComponentProbe::clickSave(c);
+        require(MainComponentProbe::transferStatus(c).getText().contains("Saved"),
+                "3.4: save failed: " + MainComponentProbe::transferStatus(c).getText().toStdString());
+        state.setIntended("patch-decay", 99, studio::core::ValueSource::Application, false);
+        MainComponentProbe::tick(c);
+        require(MainComponentProbe::dirty(c).getText().isNotEmpty(), "3.4: edit after save shows no dirty dot");
+        require(MainComponentProbe::selectLibraryPatch(c, "G2 Roundtrip"), "3.4: saved patch not listed");
+        MainComponentProbe::clickLoad(c);
+        MainComponentProbe::tick(c);
+        require(!MainComponentProbe::transferStatus(c).getText().contains("rejected"), "3.4: Save->Load rejected");
+        require(state.get("patch-decay").workingValue == std::optional(62), "3.4: Save->Load did not restore the saved value");
+        require(MainComponentProbe::dirty(c).getText().isEmpty(), "3.4: dirty dot after Save->Load");
+        require(MainComponentProbe::engine(c).connectionState() == studio::core::ConnectionState::Disconnected
+                    && !MainComponentProbe::transport(c).isOpen(), "3.4: load touched the connection");
+    } // app closed (3.5)
+    {
+        MainComponent restarted;
+        auto& state = MainComponentProbe::state(restarted);
+        require(MainComponentProbe::transferStatus(restarted).getText().contains("Arbeitsstand wiederhergestellt"),
+                "3.5: no recovery notice after restart: " + MainComponentProbe::transferStatus(restarted).getText().toStdString());
+        require(state.get("patch-decay").workingValue == std::optional(62)
+                    && state.get("patch-decay").confidence == studio::core::Confidence::Assumed,
+                "3.5: recovered value differs or is not ASSUMED");
+        require(state.get("efx1-parameter-8").workingValue == std::optional(50), "3.5: recovered EFX slot differs");
+        require(MainComponentProbe::patchName(restarted).getText() == "G2 Roundtrip", "3.5: patch name not recovered");
+    }
+    std::filesystem::remove(dir / "Library" / "g2test.tb3patch");
+    std::filesystem::remove(dir / "Library" / "g2roundtrip.tb3patch");
+    std::cout << "PASS G2 3.4/3.5 real MainComponent: the G2 file loads, Save->Load restores, restart recovers\n";
+}
+
+// ------------------------------------------------------------------ I1 Pattern Lab
+
+juce::var i1Object(std::initializer_list<std::pair<const char*, juce::var>> properties) {
+    auto* o = new juce::DynamicObject();
+    for (const auto& [k, v] : properties) o->setProperty(k, v);
+    return juce::var(o);
+}
+
+juce::var i1Dto(int seed) {
+    juce::Array<juce::var> steps;
+    for (int i = 0; i < 16; ++i)
+        steps.add(i1Object({{"e", i % 3 == 2 ? "r" : "n"}, {"p", 36 + (i * seed) % 12}}));
+    return i1Object({{"format", "apl-pattern"}, {"version", 1}, {"id", "mc-" + juce::String(seed)}, {"length", 16},
+                     {"stepsPerBeat", 4}, {"tempo", 126},
+                     {"context", i1Object({{"root", 36}, {"scale", juce::var(juce::Array<juce::var>({0, 2, 3, 5, 7, 8, 10}))}})},
+                     {"steps", juce::var(steps)}, {"generator", i1Object({{"seed", seed}, {"params", i1Object({{"fraction", 0.42}})}})}});
+}
+
+// Scripted page attached to the real MainComponent's controller (the test build has no WebView).
+struct I1Page {
+    tb3::patternlab::Controller& controller;
+    std::uint64_t id {};
+    std::vector<juce::var> received;
+    explicit I1Page(tb3::patternlab::Controller& c) : controller(c) {
+        controller.setPostFunction({}); // pump synchronously (no message loop in this test)
+        id = controller.attachView([this](const juce::String& text) {
+            juce::var v;
+            juce::JSON::parse(text, v);
+            received.push_back(v);
+            if (v.hasProperty("type")) {
+                auto* o = new juce::DynamicObject();
+                o->setProperty("v", 1);
+                o->setProperty("id", v["id"]);
+                o->setProperty("ok", true);
+                o->setProperty("result", i1Object({{"applied", true}}));
+                controller.receiveFromView(id, juce::JSON::toString(juce::var(o), true), [](const juce::String&) {});
+            }
+            return true;
+        });
+    }
+    juce::var send(const juce::String& type, const juce::var& payload) {
+        auto* o = new juce::DynamicObject();
+        o->setProperty("v", 1);
+        o->setProperty("id", "w-" + juce::String(static_cast<int>(received.size())) + type);
+        o->setProperty("type", type);
+        o->setProperty("payload", payload);
+        juce::var response;
+        controller.receiveFromView(id, juce::JSON::toString(juce::var(o), true), [&](const juce::String& t) { juce::JSON::parse(t, response); });
+        return response;
+    }
+};
+
+void i1PatternLabTabLayoutAndFallback(MainComponent& c) {
+    MainComponentProbe::showPatternLab(c);
+    auto& view = MainComponentProbe::patternLabView(c);
+    require(view.isVisible() && !view.getBounds().isEmpty(), "I1: Pattern Lab view not shown");
+    require(MainComponentProbe::patternLabButton(c).getToggleState(), "I1: Pattern Lab nav button not active");
+    require(!PatternLabComponent::webViewCompiledIn() && view.unavailableReason().contains("WebView2"),
+            "I1: test build must explain the missing WebView: " + view.unavailableReason().toStdString());
+    for (const auto size : {std::pair {1280, 760}, std::pair {900, 600}, std::pair {720, 480}}) {
+        c.setSize(size.first, size.second);
+        MainComponentProbe::showPatternLab(c);
+        require(!view.getBounds().isEmpty(), "I1: Pattern Lab not laid out at " + std::to_string(size.first));
+        requireNoOverlap(c, "I1 main " + std::to_string(size.first));
+        requireNoOverlap(view, "I1 pattern lab " + std::to_string(size.first));
+    }
+    c.setSize(1280, 760);
+    MainComponentProbe::showPerformance(c);
+    require(!view.isVisible(), "I1: Pattern Lab still visible on another view");
+    std::cout << "PASS I1 Pattern Lab tab is laid out at 1280/900/720 and explains a missing WebView\n";
+}
+
+void i1PlaybackLockedIsZeroBytes(MainComponent& c) {
+    auto& lab = MainComponentProbe::patternLab(c);
+    std::atomic<int> bytes {0};
+    // Ports "open" through the test seam, but no TB-3 identity in this session.
+    require(MainComponentProbe::transport(c).openWithSendFunctionForTesting(
+                [&](const std::vector<std::uint8_t>& m) { bytes += static_cast<int>(m.size()); }),
+            "I1: test transport did not open");
+    I1Page page(lab);
+    page.send("hello", i1Object({{"side", "web"}, {"maxVersion", 1}}));
+    require(page.send("savePattern", i1Object({{"pattern", i1Dto(5)}}))["ok"].equals(true), "I1: save failed");
+    auto r = page.send("play", i1Object({}));
+    require(r["ok"].equals(false) && r["error"]["message"].toString().contains("gesperrt"), "I1: locked play not refused");
+    lab.setHardwarePlaybackReleased(true);
+    r = page.send("play", i1Object({}));
+    require(r["ok"].equals(false) && r["error"]["message"].toString().contains("Identity"), "I1: unconfirmed play not refused");
+    lab.panic();
+    for (int i = 0; i < 20; ++i) MainComponentProbe::tick(c);
+    (void)MainComponentProbe::transport(c).flush();
+    require(bytes == 0, "I1: bytes left without identity/release: " + std::to_string(bytes.load()));
+    // The whole-patch Send is locked independently of Pattern Lab playback.
+    MainComponentProbe::tick(c);
+    require(!MainComponentProbe::sendButton(c).isEnabled()
+                && !MainComponentProbe::sendButton(c).getTooltip().contains("Pattern Lab"),
+            "I1: Send shows the pattern lock although no pattern plays");
+    lab.setHardwarePlaybackReleased(false);
+    lab.detachView(page.id);
+    MainComponentProbe::transport(c).close();
+    std::cout << "PASS I1 real MainComponent: playback without identity/release sends 0 bytes\n";
+}
+
+void i1TabSwitchKeepsOneListener(MainComponent& c) {
+    auto& lab = MainComponentProbe::patternLab(c);
+    c.addToDesktop(0);
+    c.setVisible(true);
+    for (int round = 0; round < 5; ++round) {
+        I1Page page(lab);
+        MainComponentProbe::showPatternLab(c);
+        MainComponentProbe::tick(c);
+        require(lab.viewVisible(), "I1: showing Pattern Lab not reported to the controller");
+        page.send("hello", i1Object({{"side", "web"}, {"maxVersion", 1}}));
+        require(lab.bridge().listenerCount() == 1, "I1: more than one listener after a tab switch");
+        MainComponentProbe::showSound(c);
+        require(!lab.viewVisible(), "I1: leaving the tab not reported (E3 visibility)");
+        lab.detachView(page.id);
+    }
+    c.removeFromDesktop();
+    MainComponentProbe::showPerformance(c);
+    std::cout << "PASS I1 tab switch x5: visibility reaches the controller without owning playback, one listener\n";
+}
+
+void s1GlobalTransportAndDiagnosticsDuringPlayback(MainComponent& c) {
+    auto& lab = MainComponentProbe::patternLab(c);
+    auto& transport = MainComponentProbe::transport(c);
+    std::vector<std::vector<std::uint8_t>> output;
+    require(transport.openWithSendFunctionForTesting([&](const std::vector<std::uint8_t>& message) { output.push_back(message); }),
+            "S1: fake output did not open");
+    const std::vector<std::uint8_t> identity {0xf0, 0x7e, 0x10, 0x06, 0x02, 0x41, 0x7b, 0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0xf7};
+    transport.injectForTesting(identity);
+    require(MainComponentProbe::engine(c).writesAllowed(), "S1: fake TB-3 identity not confirmed");
+
+    I1Page page(lab);
+    page.send("hello", i1Object({{"side", "web"}, {"maxVersion", 1}}));
+    require(page.send("savePattern", i1Object({{"pattern", i1Dto(15)}}))["ok"].equals(true), "S1: save failed");
+    lab.setHardwarePlaybackReleased(true);
+    const auto t0 = std::chrono::steady_clock::now();
+    lab.play(t0);
+    require(lab.player().playing(), "S1: playback did not start");
+
+    const auto checkTab = [&](int step) {
+        lab.tick(t0 + std::chrono::milliseconds(step * 40));
+        MainComponentProbe::tick(c);
+        require(lab.player().playing(), "S1: tab switch stopped playback");
+        require(MainComponentProbe::stopButton(c).isVisible() && MainComponentProbe::stopButton(c).isEnabled()
+                    && MainComponentProbe::panicButton(c).isVisible() && MainComponentProbe::panicButton(c).isEnabled(),
+                "S1: global Stop/Panic not reachable outside Pattern Lab");
+        require(!MainComponentProbe::receiveButton(c).isEnabled() && !MainComponentProbe::readButton(c).isEnabled()
+                    && !MainComponentProbe::sendButton(c).isEnabled(),
+                "S1: Receive/Read-all/Send not locked during playback");
+    };
+    MainComponentProbe::showSound(c); checkTab(1);
+    MainComponentProbe::showEffects(c); checkTab(2);
+    MainComponentProbe::showDevice(c); checkTab(3);
+    MainComponentProbe::showLibrary(c); checkTab(4);
+    MainComponentProbe::showPerformance(c); checkTab(5);
+    MainComponentProbe::showPatternLab(c); checkTab(6);
+    require(lab.player().playing(), "S1: returning to Pattern Lab lost the running state");
+
+    MainComponentProbe::showSound(c);
+    MainComponentProbe::log(c).add({studio::core::Clock::now(), studio::diagnostics::Direction::System, {},
+                                   "S1 playback logging marker", std::nullopt});
+    for (int i = 0; i < 12; ++i) MainComponentProbe::tick(c);
+    const auto logPath = std::filesystem::path(juce::SystemStats::getEnvironmentVariable("TB3EDITOR_DATA_DIR", {}).toStdString())
+        / "session-log.txt";
+    const auto logText = [&] {
+        std::ifstream input(logPath, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+    };
+    require(logText().find("S1 playback logging marker") == std::string::npos,
+            "S1: diagnostics wrote the session log during playback");
+    MainComponentProbe::clickStop(c);
+    require(!lab.player().playing() && MainComponentProbe::stopButton(c).getButtonText() == (MainComponentProbe::mini(c) ? "GO" : "Start"), "S1: global Stop did not stop");
+    require(transport.flush(), "S1: Stop messages did not flush");
+    for (int i = 0; i < 12; ++i) MainComponentProbe::tick(c);
+    require(logText().find("S1 playback logging marker") != std::string::npos,
+            "S1: diagnostics did not resume automatic logging after Stop");
+
+    lab.play(t0 + std::chrono::seconds(2));
+    MainComponentProbe::showEffects(c);
+    MainComponentProbe::tick(c);
+    MainComponentProbe::clickPanic(c);
+    require(!lab.player().playing(), "S1: global Panic did not stop on Effects tab");
+    require(transport.flush(), "S1: Panic messages did not flush");
+    require(std::any_of(output.begin(), output.end(), [](const auto& message) {
+                return message.size() == 3 && message[0] == 0xb1 && message[1] == 120 && message[2] == 0; }),
+            "S1: global Panic did not send All Sound Off");
+    lab.setHardwarePlaybackReleased(false);
+    lab.detachView(page.id);
+    transport.close();
+    std::cout << "PASS S1 global Stop/Panic across tabs, transfer locks, live return state and deferred diagnostics log\n";
+}
+
+void u2FixHardwareStartIsNotReportedAsConfirmed(MainComponent& c) {
+    auto& lab = MainComponentProbe::patternLab(c);
+    auto& transport = MainComponentProbe::transport(c);
+    std::vector<std::vector<std::uint8_t>> output;
+    require(transport.openWithSendFunctionForTesting([&](const std::vector<std::uint8_t>& message) { output.push_back(message); }),
+            "U2-FIX: fake output did not open");
+    const std::vector<std::uint8_t> identity {0xf0, 0x7e, 0x10, 0x06, 0x02, 0x41, 0x7b, 0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0xf7};
+    transport.injectForTesting(identity);
+    require(MainComponentProbe::engine(c).writesAllowed(), "U2-FIX: fake TB-3 identity not confirmed");
+    lab.setHardwarePlaybackReleased(true);
+    lab.setPlaybackSource("TB3");
+    output.clear();
+    lab.play();
+    MainComponentProbe::tick(c);
+    require(lab.playing() && lab.hardwareClockRunning(),
+            "U2-FIX2: TB-3 Start did not activate the hardware clock");
+    const auto status = MainComponentProbe::playbackStatus(c).getText();
+    require(status.contains("START GESENDET") && status.contains("UNBEST") && !status.contains("LÄUFT"),
+            "U2-FIX: global transport confirmed hardware playback without feedback: " + status.toStdString());
+    std::this_thread::sleep_for(std::chrono::milliseconds(80));
+    lab.stop();
+    require(transport.flush(), "U2-FIX: TB-3 Stop did not flush");
+    require(!output.empty() && output.front() == std::vector<std::uint8_t> {0xfa},
+            "U2-FIX2: TB-3 Start FA missing or not first");
+    const auto stop = std::find(output.begin(), output.end(), std::vector<std::uint8_t> {0xfc});
+    require(stop != output.end(), "U2-FIX2: TB-3 Stop FC missing");
+    require(std::any_of(output.begin(), stop, [](const auto& message) { return message == std::vector<std::uint8_t> {0xf8}; }),
+            "U2-FIX2: hardware transport emitted no MIDI Clock");
+    require(std::none_of(stop, output.end(), [](const auto& message) { return message == std::vector<std::uint8_t> {0xf8}; }),
+            "U2-FIX2: MIDI Clock continued after FC");
+    lab.setHardwarePlaybackReleased(false);
+    transport.close();
+    std::cout << "PASS U2-FIX2 TB-3 Start stays unconfirmed; FA, independent F8 clock, FC, no clock after stop\n";
+}
+
+void u2FixGlobalSelectionFollowsCandidateRemoval(MainComponent& c) {
+    auto& lab = MainComponentProbe::patternLab(c);
+    I1Page page(lab);
+    page.send("hello", i1Object({{"side", "web"}, {"maxVersion", 1}}));
+    const auto a = i1Dto(51);
+    const auto b = i1Dto(52);
+    const auto kept = i1Dto(53);
+    const auto save = [&](const juce::var& source, const juce::var& candidate, const juce::String& slot) {
+        return page.send("savePattern", i1Object({{"pattern", source}, {"candidatePattern", candidate},
+                                                 {"playbackPattern", slot == "B" ? candidate : source}, {"slot", slot}}));
+    };
+    require(save(a, b, "B")["ok"].equals(true), "U2-FIX: candidate setup failed");
+    lab.setPlaybackSource("B");
+    MainComponentProbe::tick(c);
+    require(MainComponentProbe::playbackSource(c).getSelectedId() == 3, "U2-FIX: global selector did not select B");
+    require(save(kept, juce::var(), "A")["ok"].equals(true), "U2-FIX: KEEP failed at the bridge");
+    MainComponentProbe::tick(c);
+    require(lab.playbackSource() == "A" && MainComponentProbe::playbackSource(c).getSelectedId() == 2
+                && !MainComponentProbe::playbackSource(c).isItemEnabled(3)
+                && MainComponentProbe::playbackStatus(c).getText().contains("Pattern Lab"),
+            "U2-FIX: native controller, global selector and status did not fall back to A after KEEP");
+    require(save(kept, b, "B")["ok"].equals(true) && save(kept, juce::var(), "A")["ok"].equals(true),
+            "U2-FIX: discard failed at the bridge");
+    MainComponentProbe::tick(c);
+    require(lab.playbackSource() == "A" && MainComponentProbe::playbackSource(c).getSelectedId() == 2
+                && !MainComponentProbe::playbackSource(c).isItemEnabled(3),
+            "U2-FIX: global selector did not fall back to A after discard");
+    lab.detachView(page.id);
+    std::cout << "PASS U2-FIX global source/status follow KEEP and discard to A\n";
+}
+
+void i1CloseAndReopenRestoresPattern(const std::filesystem::path& dir) {
+    const auto pattern = i1Dto(9);
+    {
+        MainComponent first;
+        I1Page page(MainComponentProbe::patternLab(first));
+        page.send("hello", i1Object({{"side", "web"}, {"maxVersion", 1}}));
+        require(page.send("savePattern", i1Object({{"pattern", pattern}}))["ok"].equals(true), "I1: save failed");
+        MainComponentProbe::patternLab(first).detachView(page.id);
+    } // app closed
+    require(std::filesystem::exists(dir / "PatternLab" / "current.tb3pattern"), "I1: pattern not in <data>/PatternLab");
+    require(!std::filesystem::exists(dir / "Library" / "current.tb3pattern"), "I1: pattern written into the Library");
+    {
+        MainComponent second; // app reopened
+        auto& lab = MainComponentProbe::patternLab(second);
+        require(juce::JSON::toString(lab.patternDto(), true) == juce::JSON::toString(pattern, true),
+                "I1: reopened app did not restore the same pattern/parameters");
+        I1Page page(lab);
+        page.send("hello", i1Object({{"side", "web"}, {"maxVersion", 1}}));
+        juce::var load;
+        for (const auto& m : page.received) if (m["type"] == "loadPattern") load = m;
+        require(load["payload"]["pattern"]["generator"]["params"]["fraction"].equals(0.42), "I1: page did not get the stored parameters");
+        lab.detachView(page.id);
+    }
+    std::cout << "PASS I1 close -> reopen restores the same pattern and generator parameters\n";
+}
+
+void productAndDiagnosticsModes(const std::filesystem::path& dir) {
+    const auto useDataDir = [](const std::filesystem::path& path) {
+        std::filesystem::create_directories(path / "Library");
+#ifdef _WIN32
+        _putenv_s("TB3EDITOR_DATA_DIR", path.string().c_str());
+#else
+        setenv("TB3EDITOR_DATA_DIR", path.string().c_str(), 1);
+#endif
+    };
+    const auto readText = [](const std::filesystem::path& path) {
+        std::ifstream input(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+    };
+    const auto normalDir = dir / "normal-mode";
+    useDataDir(normalDir);
+    {
+        MainComponent c;
+        require(!MainComponentProbe::diagnostics(c), "normal start enables diagnostics");
+        MainComponentProbe::showDevice(c);
+        for (const auto size : {juce::Rectangle<int>(0, 0, 1280, 760), juce::Rectangle<int>(0, 0, 900, 600),
+                                juce::Rectangle<int>(0, 0, 720, 480)}) {
+            c.setSize(size.getWidth(), size.getHeight());
+            MainComponentProbe::setMonitor(c, true);
+            MainComponentProbe::setExpert(c, true);
+            MainComponentProbe::select(c, "cutoff");
+            MainComponentProbe::tick(c);
+            for (auto* component : std::vector<juce::Component*> {&MainComponentProbe::monitor(c), &MainComponentProbe::monitorToggle(c),
+                                    &MainComponentProbe::expertMode(c), &MainComponentProbe::timeoutLabel(c),
+                                    &MainComponentProbe::timeoutSlider(c), &MainComponentProbe::exportButton(c),
+                                    &MainComponentProbe::exportStatusComponent(c), &MainComponentProbe::capability(c),
+                                    &MainComponentProbe::testHost(c)}) {
+                require(!component->isVisible() && component->getBounds().isEmpty(),
+                        "normal mode leaves a diagnostic component visible or laid out");
+            }
+            for (const auto& [component, name] : {
+                     std::pair {static_cast<juce::Component*>(&MainComponentProbe::inspectorPanel(c)), "Inspector"},
+                     std::pair {static_cast<juce::Component*>(&MainComponentProbe::resendButton(c)), "Resend"},
+                     std::pair {static_cast<juce::Component*>(&PatternLabProbe::release(MainComponentProbe::patternLabView(c))), "Release"},
+                     std::pair {static_cast<juce::Component*>(&PatternLabProbe::reload(MainComponentProbe::patternLabView(c))), "Reload"}})
+                require(!component->isVisible() && component->getBounds().isEmpty(),
+                        "S2: normal mode leaves " + std::string(name) + " visible or reserves space: visible="
+                            + std::to_string(component->isVisible()) + " bounds=" + component->getBounds().toString().toStdString());
+            require(!MainComponentProbe::inspector(c).getText().contains("CC: 74"),
+                    "normal mode exposes raw expert protocol details");
+            require(!MainComponentProbe::inspector(c).getText().contains("Editor → Device:"),
+                    "normal mode exposes endpoint capability diagnostics");
+            require(MainComponentProbe::logo(c).getTooltip().isEmpty(),
+                    "normal mode exposes the technical layout tooltip");
+            require(MainComponentProbe::connectionTitle(c).getText() == "Device / Connection",
+                    "normal Device title still advertises diagnostics");
+            require(!MainComponentProbe::extendedPanel(c).showsDiagnosticStatus(),
+                    "normal Extended Layer exposes capability diagnostics");
+            for (auto* component : {static_cast<juce::Component*>(&MainComponentProbe::saveButton(c)),
+                                    static_cast<juce::Component*>(&MainComponentProbe::receiveButton(c)),
+                                    static_cast<juce::Component*>(&MainComponentProbe::liveEditButton(c)),
+                                    static_cast<juce::Component*>(&MainComponentProbe::patternLabButton(c)),
+                                    static_cast<juce::Component*>(&MainComponentProbe::readButton(c)),
+                                    static_cast<juce::Component*>(&MainComponentProbe::stopButton(c)),
+                                    static_cast<juce::Component*>(&MainComponentProbe::panicButton(c))})
+                require(component->isVisible() && !component->getBounds().isEmpty(),
+                        "normal mode removed a regular user function");
+            require(!MainComponentProbe::sendButton(c).isEnabled(),
+                    "normal mode bypasses the whole-patch send lock");
+            requireNoOverlap(c, "normal mode");
+            requireNoOverlap(MainComponentProbe::devicePanel(c), "normal mode device");
+        }
+        for (const auto size : {std::pair {1280, 760}, std::pair {900, 600}, std::pair {720, 480}}) {
+            for (int view = 0; view < 6; ++view) {
+                c.setSize(size.first, size.second);
+                if (view == 0) MainComponentProbe::showPerformance(c);
+                if (view == 1) MainComponentProbe::showSound(c);
+                if (view == 2) MainComponentProbe::showEffects(c);
+                if (view == 3) MainComponentProbe::showLibrary(c);
+                if (view == 4) MainComponentProbe::showDevice(c);
+                if (view == 5) MainComponentProbe::showPatternLab(c);
+                MainComponentProbe::tick(c);
+                juce::Component* content = view == 3 ? static_cast<juce::Component*>(&MainComponentProbe::libraryPanel(c))
+                    : view == 4 ? static_cast<juce::Component*>(&MainComponentProbe::deviceViewport(c))
+                    : view == 5 ? static_cast<juce::Component*>(&MainComponentProbe::patternLabView(c))
+                                : static_cast<juce::Component*>(&MainComponentProbe::viewport(c));
+                require(content->isVisible() && content->getRight() == c.getWidth() - 10,
+                        "S2: normal content does not use the released Inspector width");
+                if (view == 1)
+                    require(MainComponentProbe::extendedPanel(c).isVisible()
+                                && !MainComponentProbe::extendedPanel(c).getBounds().isEmpty(),
+                            "normal Sound view lost the Extended enable/safety panel");
+                require(!MainComponentProbe::inspectorPanel(c).isVisible()
+                            && MainComponentProbe::inspectorPanel(c).getBounds().isEmpty(),
+                        "S2: normal Inspector is visible or laid out");
+                requireNoOverlap(c, "S2 normal all views");
+                if (view == 5) {
+                    requireNoOverlap(MainComponentProbe::patternLabView(c), "S2 normal Pattern Lab");
+                    std::vector<juce::TextButton*> buttons;
+                    collect(MainComponentProbe::patternLabView(c), buttons);
+                    require(std::none_of(buttons.begin(), buttons.end(), [](const auto* button) {
+                                return button->isVisible() && button->getButtonText().containsIgnoreCase("Panic"); }),
+                            "S2: Pattern Lab still has a local Panic button");
+                }
+            }
+        }
+        MainComponentProbe::showDevice(c);
+        MainComponentProbe::clickLiveEdit(c);
+        require(MainComponentProbe::liveEdit(c) && !MainComponentProbe::testHost(c).isEnabled(),
+                "normal Live-Edit enables the development test host");
+        MainComponentProbe::clickLiveEdit(c);
+        auto& lab = MainComponentProbe::patternLab(c);
+        auto& labView = MainComponentProbe::patternLabView(c);
+        require(!lab.player().playing() && !lab.player().hardwarePlaybackReleased(),
+                "S2: normal startup released or started playback automatically");
+        I1Page page(lab);
+        page.send("hello", i1Object({{"side", "web"}, {"maxVersion", 1}}));
+        require(page.send("savePattern", i1Object({{"pattern", i1Dto(23)}}))["ok"].equals(true), "S2: normal save failed");
+        MainComponentProbe::showPatternLab(c);
+        std::atomic<int> bytes {0};
+        require(MainComponentProbe::transport(c).openWithSendFunctionForTesting(
+                    [&](const std::vector<std::uint8_t>& message) { bytes += static_cast<int>(message.size()); }),
+                "S2: normal fake transport did not open");
+        PatternLabProbe::refresh(labView);
+        require(!PatternLabProbe::play(labView).isEnabled(), "S2: normal Play enabled without confirmed TB-3");
+        PatternLabProbe::play(labView).onClick();
+        require(!lab.player().playing() && !lab.player().hardwarePlaybackReleased() && bytes == 0,
+                "S2: normal Play without identity started playback or sent bytes");
+        const std::vector<std::uint8_t> identity {0xf0, 0x7e, 0x10, 0x06, 0x02, 0x41, 0x7b, 0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0xf7};
+        MainComponentProbe::transport(c).injectForTesting(identity);
+        MainComponentProbe::tick(c);
+        PatternLabProbe::refresh(labView);
+        require(PatternLabProbe::play(labView).isEnabled(), "S2: normal Play still needs a separate release");
+        PatternLabProbe::play(labView).onClick();
+        require(lab.player().playing() && lab.player().hardwarePlaybackReleased(),
+                "S2: conscious normal Play did not start action-scoped playback");
+        MainComponentProbe::showSound(c);
+        MainComponentProbe::tick(c);
+        MainComponentProbe::clickStop(c);
+        require(!lab.player().playing() && !lab.player().hardwarePlaybackReleased()
+                    && MainComponentProbe::stopButton(c).getButtonText() == (MainComponentProbe::mini(c) ? "GO" : "Start"),
+                "S2: global Stop did not synchronise normal transport and revoke its action release");
+        MainComponentProbe::showPatternLab(c);
+        PatternLabProbe::refresh(labView);
+        PatternLabProbe::play(labView).onClick();
+        require(lab.player().playing(), "S2: second conscious normal Play did not start playback");
+        PatternLabProbe::stop(labView).onClick();
+        MainComponentProbe::tick(c);
+        require(!lab.player().playing() && MainComponentProbe::stopButton(c).getButtonText() == (MainComponentProbe::mini(c) ? "GO" : "Start"),
+                "S2: local and global transport state are not synchronised");
+        (void)MainComponentProbe::transport(c).flush();
+        lab.detachView(page.id);
+        MainComponentProbe::transport(c).close();
+        MainComponentProbe::showDevice(c);
+        MainComponentProbe::log(c).add({studio::core::Clock::now(), studio::diagnostics::Direction::System, {},
+                                       "normal mode must not write this log", std::nullopt});
+        MainComponentProbe::exportDiagnostics(c);
+        for (int i = 0; i < 12; ++i) MainComponentProbe::tick(c);
+        require(!std::filesystem::exists(normalDir / "session-log.txt"), "normal mode wrote a session log");
+    }
+    require(!std::filesystem::exists(normalDir / "session-log.txt"), "normal shutdown wrote a session log");
+    std::cout << "PASS normal mode hides development/diagnostics UI, keeps user functions and send lock, writes no log\n";
+
+    const auto diagnosticsDir = dir / "diagnostics-mode";
+    useDataDir(diagnosticsDir);
+    {
+        MainComponent c(true);
+        require(MainComponentProbe::diagnostics(c), "diagnostics constructor flag ignored");
+        c.setSize(1280, 760);
+        MainComponentProbe::showDevice(c);
+        MainComponentProbe::setMonitor(c, true);
+        MainComponentProbe::tick(c);
+        for (auto* component : std::vector<juce::Component*> {&MainComponentProbe::monitor(c), &MainComponentProbe::monitorToggle(c),
+                                &MainComponentProbe::expertMode(c), &MainComponentProbe::timeoutLabel(c),
+                                &MainComponentProbe::timeoutSlider(c), &MainComponentProbe::exportButton(c),
+                                &MainComponentProbe::exportStatusComponent(c), &MainComponentProbe::capability(c),
+                                &MainComponentProbe::testHost(c)})
+            require(component->isVisible() && !component->getBounds().isEmpty(),
+                    "diagnostics mode lost an existing diagnostic component");
+        for (auto* component : {static_cast<juce::Component*>(&MainComponentProbe::inspectorPanel(c)),
+                                static_cast<juce::Component*>(&MainComponentProbe::inspector(c)),
+                                static_cast<juce::Component*>(&MainComponentProbe::resendButton(c))})
+            require(component->isVisible() && !component->getBounds().isEmpty(),
+                    "S2: diagnostics mode lost the complete Inspector");
+        MainComponentProbe::showPatternLab(c);
+        require(PatternLabProbe::release(MainComponentProbe::patternLabView(c)).isVisible()
+                    && !PatternLabProbe::release(MainComponentProbe::patternLabView(c)).getBounds().isEmpty()
+                    && PatternLabProbe::reload(MainComponentProbe::patternLabView(c)).isVisible()
+                    && !PatternLabProbe::reload(MainComponentProbe::patternLabView(c)).getBounds().isEmpty(),
+                "S2: diagnostics mode lost explicit playback release or view reload");
+        PatternLabProbe::refresh(MainComponentProbe::patternLabView(c));
+        require(!PatternLabProbe::play(MainComponentProbe::patternLabView(c)).isEnabled(),
+                "S2: diagnostics Play no longer requires explicit release and identity");
+        MainComponentProbe::showDevice(c);
+        require(MainComponentProbe::logo(c).getTooltip().contains("Layout:"),
+                "diagnostics mode lost the layout tooltip");
+        require(MainComponentProbe::extendedPanel(c).showsDiagnosticStatus(),
+                "diagnostics mode lost the Extended capability status");
+        MainComponentProbe::select(c, "cutoff");
+        require(MainComponentProbe::inspector(c).getText().contains("Editor → Device:"),
+                "diagnostics mode lost endpoint capability details");
+        MainComponentProbe::clickLiveEdit(c);
+        require(MainComponentProbe::testHost(c).isEnabled(), "diagnostics Live-Edit does not enable the test host");
+        MainComponentProbe::clickLiveEdit(c);
+        require(!MainComponentProbe::sendButton(c).isEnabled(), "diagnostics mode bypasses the send lock");
+        requireNoOverlap(c, "diagnostics mode");
+        requireNoOverlap(MainComponentProbe::devicePanel(c), "diagnostics mode device");
+
+        MainComponentProbe::log(c).add({studio::core::Clock::now(), studio::diagnostics::Direction::Output,
+                                       {0x91, 36, 64}, "automatic idle log marker", std::nullopt});
+        for (int i = 0; i < 10; ++i) MainComponentProbe::tick(c);
+        const auto idle = readText(diagnosticsDir / "session-log.txt");
+        require(idle.find("automatic idle log marker") != std::string::npos
+                    && idle.find("raw=[91 24 40]") != std::string::npos,
+                "diagnostics idle logging did not write the full raw event");
+        MainComponentProbe::log(c).add({studio::core::Clock::now(), studio::diagnostics::Direction::Output,
+                                       {0x81, 36, 0}, "shutdown MIDI log marker", std::nullopt});
+    }
+    const auto shutdown = readText(diagnosticsDir / "session-log.txt");
+    require(shutdown.find("automatic idle log marker") != std::string::npos
+                && shutdown.find("shutdown MIDI log marker") != std::string::npos
+                && shutdown.find("raw=[81 24 00]") != std::string::npos,
+            "regular shutdown lost the final MIDI log event");
+    std::cout << "PASS diagnostics mode restores tools, writes raw logs while idle and flushes on shutdown\n";
+
+    useDataDir(normalDir);
+    MainComponent restarted;
+    require(!MainComponentProbe::diagnostics(restarted), "diagnostics mode persisted into a later process/component");
+    useDataDir(dir);
+}
+
+} // namespace
+
+int main() {
+    std::filesystem::path dir;
+    try {
+        dir = isolatedDataDir();
+        juce::ScopedJuceInitialiser_GUI juce;
+        {
+            MainComponent component(true);
+            ac01StartWithoutDevice(component);
+            ac15EveryValueControlHasTrustLine(component);
+            ac13LayoutsWithoutOverlap(component);
+            g2LayoutsShowReadableTextInEveryView(component);
+            g2EveryParameterNameFitsTheNarrowestControl(component);
+            g2ReadAbortNoticeEndsWhenTheReconnectHasRead(component);
+            g2ExtendedParametersLiveInTheSoundView(component);
+            g2SendIsLocked(component);
+            ac03Ac04InspectorTimeSourceAndReplacement(component);
+            ac11StandardModeHidesProtocolTerms(component);
+            f10ReconnectSheetIsLaidOutWhenShown(component);
+            ac04ReplacementBlinksAmberFor600ms(component);
+            ac12ExtendedOffHasNoViolet(component);
+            s3DefectivePatchFileIsReported(component, dir);
+            r08PartialLoadLeavesNoDirtyDot(component);
+            f12ControlTypesFollowThePresentation(component);
+            i1PatternLabTabLayoutAndFallback(component);
+            i1PlaybackLockedIsZeroBytes(component);
+            i1TabSwitchKeepsOneListener(component);
+            s1GlobalTransportAndDiagnosticsDuringPlayback(component);
+            u2FixHardwareStartIsNotReportedAsConfirmed(component);
+            u2FixGlobalSelectionFollowsCandidateRemoval(component);
+        }
+        {
+            MainComponent fresh(true); // A1-D1: a new start is in View mode, whatever the last session did
+            a1d1ViewAndLiveEditAreSeparate(fresh);
+            u1KnobPrecisionHasNoThresholdOrFineModeJumps(fresh);
+            u1SoundPairsKeepSwitchAndLevelIndependent(fresh);
+            u1EffectsStayGroupedAndHideOnlyUnusedSlots(fresh);
+        }
+        g23ReadValuesShowTurquoiseTrustLine(dir);
+        h2FileChangesOnlyEfx1AndNoController(dir);
+        o6MiniLayoutSavesAndOffersReceive(dir);
+        i1CloseAndReopenRestoresPattern(dir);
+        g2SaveThenLoadLocallyThroughTheUi(dir);
+        productAndDiagnosticsModes(dir);
+        require(std::filesystem::exists(dir / "Library" / "working-state.tb3recovery"),
+                "shutdown autosave did not go to the isolated data folder");
+        std::filesystem::remove_all(dir);
+        std::cout << "PASS MainComponent tests\n";
+        return 0;
+    } catch (const std::exception& error) {
+        std::cerr << "FAIL " << error.what() << '\n';
+        if (!dir.empty()) std::filesystem::remove_all(dir);
+        return 1;
+    }
+}

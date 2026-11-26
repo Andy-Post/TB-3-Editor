@@ -1,0 +1,17 @@
+# Local primary-source copies are required for analysis but are not redistributed.
+/docs/primary/*.pdf
+
+# Build and inspection output
+/artifacts/
+/target/
+/tmp/
+/.mvn-cache/
+/build/
+/.tools/
+
+# IDE / operating-system metadata
+/.idea/
+/.vscode/
+*.iml
+.DS_Store
+Thumbs.db

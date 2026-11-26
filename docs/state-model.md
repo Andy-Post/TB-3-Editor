@@ -1,0 +1,37 @@
+# State-Modell
+
+Jeder registrierte Parameter beginnt als `UNKNOWN` und besitzt dann ausdrücklich keinen Zahlenwert.
+
+`ParameterState` hält getrennt:
+
+- `workingValue`: aktuell in der Oberfläche verwendeter Wert;
+- `observedDeviceValue`: zuletzt tatsächlich vom Gerät empfangener Wert;
+- `intendedValue`: noch nicht verifiziertes oder nach Konflikt erneut sendbares Soll;
+- `presetReferenceValue`: Basis für Dirty-Vergleich;
+- Source, Confidence, konkrete Provenance, Scope der letzten Gerätebeobachtung, Protocol, Dirty, Pending, Conflict, Zeit und fünf History-Einträge.
+
+Die Achsen sind absichtlich orthogonal:
+
+- `Confidence`: `UNKNOWN`, `WRITTEN`, `OBSERVED` oder `ASSUMED` beschreibt, was über den aktuellen Working-Wert bekannt ist.
+- `Provenance`: `DEVICE_CC`, `DEVICE_DT1`, `EDITOR_CC`, `EDITOR_DT1`, `PRESET`, `HOST` oder `UNKNOWN` beschreibt die konkrete Herkunft des letzten Wertübergangs.
+- `observedDeviceScope`: `LIVE` qualifiziert einen tatsächlich eingegangenen Geräte-CC; `STORED` qualifiziert einen per DT1 empfangenen lesbaren Blockwert. `NONE` ist keine Gerätebeobachtung.
+
+`observedDeviceProvenance` und `observedDeviceScope` gehören zum erhaltenen `observedDeviceValue`; `intendedProvenance` gehört zum gleichzeitig erhaltbaren `intendedValue`. Damit bleiben im Konflikt nicht nur Soll A und Hardwarewert B, sondern auch deren jeweilige Herkunft direkt rekonstruierbar. Ein nachfolgender Editor-Write darf den letzten Hardwarebefund nicht löschen, macht den neuen Working-Wert aber ausschließlich `WRITTEN`.
+
+## Übergänge
+
+- Preset Load → Working/Intended, `PRESET + ASSUMED`, kein MIDI.
+- lokale Bedienung verbunden → Send, `EDITOR_CC` oder `EDITOR_DT1` + `WRITTEN`.
+- lokale Bedienung getrennt → `ASSUMED + pending`, kein Send.
+- tatsächlich eingehender gemappter CC → `DEVICE_CC + OBSERVED/LIVE`; er wird neutral als Geräte-CC behandelt, nicht als bewiesene manuelle Reglerbewegung.
+- passende DT1-Read-Verifikation eines lesbaren Stored-Endpoints → `DEVICE_DT1 + OBSERVED/STORED`, Intended wird gelöscht.
+- abweichende Verifikation A→B → Working/Observed=B, Intended=A bleibt, Conflict=true.
+- erfolgreicher Send ohne Geräteantwort → bleibt `WRITTEN`; insbesondere erzeugt fehlendes CC-Echo niemals `OBSERVED`.
+- Disconnect → Werte, Herkunft und letzter beobachteter Wert bleiben erhalten, Confidence wird `ASSUMED`; lokale Änderungen bleiben Pending.
+- Reconnect → nur Reads; Pending wird niemals automatisch gesendet.
+
+Controller-RQ1/DT1-Antworten werden nicht in den State übernommen, weil ihre semantische Lesbarkeit real widerlegt wurde. Die formale Antwortpräsenz bleibt separat im Capability Report dokumentiert.
+
+Die globale Sync-Pill priorisiert Disconnect/Transferfehler/Konflikt/Busy und zeigt `Synchron` nur ohne Unknown. Nicht rücklesbare, selbst geschriebene Performance-Werte werden als Written erhalten.
+
+RE-Parameter verwenden denselben `StateStore` und dieselbe Trust-/Confidence-Semantik. Das Extended Gate ändert keine vorhandene Confidence und erhebt insbesondere `WRITTEN` nie zu `OBSERVED`. Bei deaktivierter Extended Layer werden eingehende RE-Werte nicht übernommen und Extended-Patchwerte nicht geladen. Ein späteres Abschalten darf lokal vorhandene Werte behalten, blendet sie aber aus und sperrt Reads, Writes und Patch-Anwendung; es löst selbst keine Hardwareaktion aus.

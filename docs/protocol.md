@@ -1,0 +1,85 @@
+# Offizielles TB-3-Protokoll
+
+Quelle der portierten Fakten ist `TB-3_MI_1.pdf`, Version 1.10. Die bestehende `PARAMETER-MAP.md` und `SYSEX-MAP.md` bleiben die ausführlichen Quellenbelege.
+
+- Hersteller: `41`
+- Model-ID: `00 00 7B`
+- Standard Device-ID: `10`, Broadcast: `7F`
+- RQ1: `11`, DT1: `12`
+- Checksumme: `(128 - (Summe mod 128)) mod 128`
+
+Für die vier offiziellen Blöcke wurde am 15.09.2026 auf einer realen TB-3 jeweils eine passende, checksum-valid DT1-Antwort auf RQ1 beobachtet:
+
+| Block | Start | Größe |
+|---|---|---:|
+| Patch | `00 20 00 00` | `0x21` |
+| Distortion | `00 20 10 00` | `0x07` |
+| EFX 1 | `00 20 20 00` | `0x1A` |
+| EFX 2 | `00 20 30 00` | `0x16` |
+
+Die sieben Controller-Adressen sind Nibble-Pairs 0…255. Reale RQ1-Probes ergaben 7/7 formal passende, checksum-valid DT1-Antworten. Nach deutlichen Hardware-Regleränderungen blieben diese Antworten jedoch bytegleich auf Wert 0. Daher ist nur `response-present = AVAILABLE`; `live-state-readable = UNAVAILABLE` für den beobachteten Versuch. Der Core ignoriert diese Daten als State-Quelle. Der UI-/CC-Weg bleibt strikt 0…127; eine unbelegte Skalierung zwischen beiden Räumen wird nicht erfunden. Die Performance-Oberfläche enthält außerdem die offiziellen CCs 1, 11, 68, 69, 102 und 103.
+
+Jeder Parameter kann unabhängig einen `LiveControlEndpoint` und einen `StoredEndpoint` besitzen. Der Live-Endpoint hält MIDI-Kanal, CC sowie getrennte Device→Host-, Host→Device- und Echo-Capabilities. Der Stored-Endpoint hält SysEx-Adresse sowie Read-, Write- und Verify-Capability. Diese Statuswerte stammen ausschließlich aus realen Befunden; die älteren `ReadCapability`-/`WriteCapability`-Felder beschreiben lediglich den Vertrag der jeweils ausdrücklich bezeichneten Protokollquelle und sind keine Hardwareevidenz.
+
+Für Live-Controls ist die bloße Existenz eines CC-Mappings keine Schreibfreigabe. `Tb3Engine` sendet ausschließlich bei `LiveControlEndpoint.hostToDevice == AVAILABLE`. Dies gilt nach den realen Gates vom 16.–17.09.2026 für Cutoff, Resonance, Accent, Effect, ENV MOD X/Y, Tuning sowie Scatter Type/Depth. Andere nicht getestete CC-Funktionen bleiben ausgangsseitig blockiert.
+
+Aktueller evidenzbasierter Ausschnitt:
+
+| Parameter | Endpoint | Read/Input | Write/Output | Verify/Echo |
+|---|---|---|---|---|
+| Cutoff | Live CC 74, Kanal 2 | `AVAILABLE` | `AVAILABLE` | Echo `UNAVAILABLE` |
+| Resonance | Live CC 71, Kanal 2 | `AVAILABLE` | `AVAILABLE` | Echo `UNAVAILABLE` |
+| Accent | Live CC 16, Kanal 2 | `AVAILABLE` | `AVAILABLE` | Echo `UNAVAILABLE` |
+| Effect | Live CC 17, Kanal 2 | `AVAILABLE` | `AVAILABLE` | Echo `UNAVAILABLE` |
+| ENV MOD X/Y | Live CC 12/13, Kanal 2 | `AVAILABLE` | `AVAILABLE` | Echo `UNAVAILABLE` |
+| Tuning | Live CC 104, Kanal 2 | `UNTESTED` | `AVAILABLE` | Echo `UNAVAILABLE` |
+| Scatter Type | Live CC 68, Kanal 2 | `UNAVAILABLE` | `AVAILABLE` | Echo `UNAVAILABLE` |
+| Scatter Depth | Live CC 69, Kanal 2 | `UNAVAILABLE` | `AVAILABLE` | Echo `UNAVAILABLE` |
+| Distortion Drive | Stored `00 20 10 02` | `AVAILABLE` | `AVAILABLE` | Verify `AVAILABLE` |
+| übrige Parameter in vier RQ1-Blöcken | Stored | `AVAILABLE` | `UNTESTED` | `UNTESTED` |
+
+Der Universal Identity Reply `F0 7E 10 06 02 41 7B 02 00 00 00 03 01 00 F7` wird anhand Hersteller `41`, Family Code `7B 02` und Family Member `00 00` als Roland TB-3 erkannt. Die Software-Revision-Bytes `00 03 01 00` bleiben Rohdaten und werden nicht als Firmware interpretiert.
+
+T2 bestätigte für reale manuelle Hardwarebewegungen auf MIDI-Kanal 2: Cutoff CC 74, Resonance CC 71, Accent CC 16, Effect CC 17 sowie ENV MOD X/Y als gekoppeltes Paar CC 12/13. Diese Nachrichten erschienen auf `TB-3` und `TB-3 CTRL`. Scatter-Bewegung erzeugte im gestoppten und laufenden Test keine unterscheidbare ausgehende CC-68/69-Nachricht. CC 102/103 und Noten während der Wiedergabe waren auch ohne Padberührung vorhanden und gelten deshalb als Pattern-Ausgabe, nicht als Scatter-Evidenz.
+
+Reversible Host→Device-Tests bestätigten zunächst Cutoff CC 74 und Effect CC 17 auf Kanal 2 über beide Output-Ports. Am 17.09.2026 wurden Resonance CC 71, Accent CC 16 und ENV MOD X/Y CC 12/13 ebenfalls mit hörbarer Wirkung und erfolgreichem Restore bestätigt. Für keinen der sechs Performance-CCs erschien ein Echo auf `TB-3` oder `TB-3 CTRL`. Die Output-Port-Differenzierung der ergänzten vier Tests wurde im übermittelten Befund nicht weiter spezifiziert und wird nicht erfunden. Ebenfalls am 17.09.2026 bestätigte ein separater Test Tuning CC 104 auf Kanal 2 über Output `TB-3`: die Sequenz `WRITTEN`-Baseline 64 → 32 → 64 → 96 → Baseline 64 erzeugte eindeutige Tonhöhenänderungen; auf keinem der beiden Inputs erschien ein CC104-Echo. Scatter Depth CC 69 wirkte über Output `TB-3` mit Baseline 0 und den Werten 32/64/96 deutlich hörbar. Scatter Type CC 68 zeigte bei Depth nahe 0 keine hörbare Wirkung, erzeugte aber bei kontrollierter Depth 64 mit den Werten 0/16/32/48/64/80/96/112 sehr deutliche unterschiedliche Effekte. Auch CC68/69 erschienen auf keinem Input als Echo. Die Originalzustände blieben `UNKNOWN`; finale Baselines waren nur `WRITTEN`. Daraus folgt weder eine Hardware→App-Fähigkeit für Tuning oder Scatter noch eine Aussage zu anderen Output-Ports. Gerätewirkung und Echo bleiben getrennte Eigenschaften; andere CCs bleiben ungetestet.
+
+Die Eingangsrouting-Reihenfolge trennt Clock/Realtime, CC, Notes, SysEx und sonstige Diagnostics vor jeder State-Änderung. Nur ein auf Kanal 2 gemappter Parameter-CC kann `OBSERVED/LIVE` erzeugen. Clock und Notes werden diagnostisch protokolliert, verändern aber keinen Parameter-State. Da Patternbetrieb ebenfalls CCs und Notes erzeugt, wird ein Geräte-CC nicht als manuelle Benutzeraktion bezeichnet.
+
+ENV MOD bleibt in der Protocol Map als zwei unabhängige Endpoints (X/CC 12 und Y/CC 13) erhalten. Das PresentationSchema ordnet beide dem logischen Control `env-mod-xy` mit expliziten Dimensionen `X` und `Y` zu. Eine Achse kann dadurch allein beobachtet und dargestellt werden; gemeinsame Ankunft wird nicht vorausgesetzt.
+
+Für `distortion-drive` an `00 20 10 02` ist die reversible Sequenz `Read 0 → Write 1 → Read 1 → Restore 0 → Read 0` real bestätigt. Andere DT1-Parameter bleiben hinsichtlich ihrer realen Schreibwirkung ungetestet.
+
+EFX 1/2 besitzen eine zentrale, typabhängige Slot-Matrix aus der offiziellen EFX-Liste. Name, Nutzbarkeit und Wertebereich eines Slots werden aus dem beobachteten/geladenen EFX-Typ abgeleitet und vor jedem Einzel-DT1 geprüft.
+
+Codec und Parser prüfen Rahmen, Manufacturer, Device, Model, Command, 7-Bit-Daten, Checksumme und Whitelist. Request/Response werden über ID, Adresse, Länge und Timeout korreliert. Falsche oder verspätete Antworten schließen keinen offenen Request ab.
+
+## Extended-/RE-Grenze
+
+Undokumentierte Funktionen werden nicht in die offizielle Map gemischt. Dieselbe `ParameterRegistry` führt dafür `ProtocolClass` und `CapabilityStatus`; die gemeinsame Gate-Entscheidung ergibt `HIDDEN`, `EXPERIMENTAL` oder `NORMAL`. Offizielle Einträge bleiben davon unberührt. Ein RE-Eintrag kann nur bei ausdrücklich aktivierter Extended Layer sichtbar werden. `UNTESTED` und `UNAVAILABLE` bleiben verborgen, `EXPERIMENTAL` wird entsprechend gekennzeichnet und nur `RE_VERIFIED + AVAILABLE` wird normal und schreibbar behandelt.
+
+Die Extended Layer ist standardmäßig aus. Aktivierung erzeugt weder RQ1 noch DT1 oder CC. Der automatische Initial-Read bleibt auf die vier offiziellen Blöcke begrenzt. Decoder-Whitelist, eingehende State-Übernahme, Einzelwrites, Patch-Load/-Send und Blockreads prüfen dasselbe Gate. Die stabile Host-API und damit das VST3 exponieren weiterhin ausschließlich offizielle Parameter.
+
+Das Patchschema bleibt bei `schema: 1`. Nur wenn tatsächlich Extended-Werte vorhanden sind, kommt ein getrenntes Objekt hinzu:
+
+```json
+"extended": {
+  "protocolVersion": 1,
+  "values": {}
+}
+```
+
+Offizielle Patches ohne dieses Objekt werden unverändert gelesen und geschrieben. Extended-Werte werden bei deaktivierter Layer weder geladen noch gesendet; unbekannte oder nicht verifizierte Einträge passieren die Registry-/Capability-Gates auch bei aktiviertem Opt-in nicht.
+
+Der eng begrenzte Slice-12-RE-Ausschnitt stammt ausschließlich aus **Dope Robot – Unofficial TB-3 MIDI Sysex Implementation v1.4.1 (23.08.2024)**. Diese Quelle ist ausdrücklich inoffizielles Reverse Engineering und keine Roland-Dokumentation. Registry-Einträge, Block-Provenienz und Testausgabe führen sie deshalb ausschließlich als `RE/Extended`; die vier offiziellen Blöcke und ihre Evidenz bleiben unverändert getrennt.
+
+| RE-Block | Start | Payload | Codec-erzeugtes RQ1 | Hardwareevidenz 26.09.2026 |
+|---|---|---:|---|---|
+| Extended LFO | `10 00 00 00` | 13 Byte (`00 00 00 0D`) | `F0 41 10 00 00 7B 11 10 00 00 00 00 00 00 0D 63 F7` | `RE_VERIFIED + AVAILABLE`; exakter 13-Byte-Read und Retrigger-Restore bestätigt |
+| Extended VCF | `10 00 0A 00` | 11 Byte (`00 00 00 0B`) | `F0 41 10 00 00 7B 11 10 00 0A 00 00 00 00 0B 5B F7` | `RE_VERIFIED + AVAILABLE` ausschließlich für den exakten 11-Byte-Read |
+
+Die veröffentlichten RQ1-Frames werden nicht als Raw-Konstanten gesendet. Tests belegen, dass der vorhandene `RolandCodec` aus Adresse und Größe exakt diese Frames einschließlich der Checksummen `63` und `5B` erzeugt. DT1-Antworten durchlaufen denselben Decoder, die Extended-Whitelist sowie zusätzlich exakte Adress-, Payloadlängen- und Parameterbereichsprüfungen.
+
+Der LFO-Block enthält die 13 belegten Bytes Rate, Delay, Saw, Square, Triangle, Sine, CV Offset, S&H, Depth VCO/VCF/VCA (`0..127`) sowie BPM Sync und Retrigger (`0|1`). Der VCF-Block enthält drei kanonische Nibble-Pairs für Cutoff, Resonance und Envelope Depth (`0..255`) sowie Attack, Decay, Sustain, Release und Key Follow (`0..127`). Es wurden keine weiteren RE-Blöcke ergänzt.
+
+Als einziger schreibbarer RE-Endpunkt ist `LFO RETRIGGER` an `10 00 00 0C` mit `0|1` registriert. Alle anderen LFO- und sämtliche VCF-RE-Parameter bleiben technisch read-only. Der reale T4-Lauf bestätigte nur für Retrigger `Baseline 0 → Write 1 → Read 1 → Restore 0 → Read 0`; der vollständige finale LFO-Payload war bytegleich zur persistenten Baseline. Der reguläre Editor-/Patch-Pfad erlaubt diesen Endpunkt nur nach ausdrücklichem Extended-Opt-in und expliziter Benutzeraktion; die Host-API exponiert weiterhin keine RE-Parameter.
