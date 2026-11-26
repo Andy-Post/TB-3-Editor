@@ -4,15 +4,15 @@
 
 **English** | [Deutsch](README.de.md)
 
-> **Development status:** **Standalone U1/U2 functional acceptance PASS**, recorded on production commit `3de45ba` and generator commit `bfa4897`. Repository cleanup/review continued through `192a75e` without changing the accepted standalone product code. Public distribution still requires the remaining packaging, rights and clean-machine checks. See [Current status and evidence](#current-status-and-evidence).
+> **Development status:** **Standalone U1/U2 functional acceptance PASS**, recorded on production commit `3de45ba` and generator commit `bfa4897`. Repository cleanup/review continued through `192a75e` without changing the accepted standalone product code. Version v0.1.0 is available; clean-machine runtime testing and current U2 screenshots remain pending. See [Current status and evidence](#current-status-and-evidence).
 
 ## Download (Windows 10/11 x64)
 
-**[Zu den Releases / Downloads](https://github.com/Andy-Post/TB-3-Editor/releases)**
+**[Download v0.1.0 for Windows x64 (ZIP, 38.2 MiB)](https://github.com/Andy-Post/TB-3-Editor/releases/download/v0.1.0/TB3-Standalone-Editor-0.1.0-3de45ba.zip)** · [Release notes](https://github.com/Andy-Post/TB-3-Editor/releases/tag/v0.1.0)
 
-Der Standalone-Editor **v0.1.0** wurde am 26.11.2026 funktional mit einer realen TB-3 abgenommen. Das fertige Windows-Paket `TB3-Standalone-Editor-0.1.0-3de45ba.zip` ist derzeit noch nicht öffentlich als Release bereitgestellt.
+The standalone editor **v0.1.0** passed functional acceptance on a real TB-3 on 26 November 2026. The published package is the exact accepted ZIP, with SHA-256 `460247bdb1d6136c6f7d65f73dbeb1af0314156230da2bddcb30b418af5a9a24`.
 
-Sobald das ZIP dort verfügbar ist: herunterladen, vollständig entpacken und `TB-3 Standalone Editor.exe` starten. Der Ordner `PatternLab` muss neben der EXE bleiben. Zum Ausführen des fertigen Pakets sind weder CMake noch Visual Studio erforderlich.
+Download and extract the entire ZIP, then start `TB-3 Standalone Editor.exe`. Keep the `PatternLab` folder next to the executable. No CMake, Visual Studio or compilation is needed; the Microsoft Edge WebView2 Runtime is required for Pattern Lab.
 
 ## Why this editor exists
 
@@ -71,7 +71,7 @@ The curated images below are **historical**, not captures of the accepted U2 int
 
 ![Historical Pattern Lab diagnostics build 3c6e193](docs/screenshots/pattern-lab-diagnostics-3c6e193.png)
 
-*The accepted U2 interface adds the global transport row and direct A/B editor controls, and also refines knobs and effect groups. Current captures are required before public release; see the [screenshot plan](docs/SCREENSHOTS.md).*
+*The accepted U2 interface adds the global transport row and direct A/B editor controls, and also refines knobs and effect groups. Current U2 captures remain pending; see the [screenshot plan](docs/SCREENSHOTS.md).*
 
 ## System requirements
 
@@ -146,7 +146,7 @@ The documentation distinguishes four levels: **implemented**, **software-tested*
 - The documented title-bar delay remains a non-acceptance-blocking UI issue. The clean-machine test is still open.
 - The separate VST3 target does **not** include Pattern Lab or host MIDI/SysEx routing. It must not be treated as equivalent to the standalone application.
 
-See the [release checklist](docs/RELEASE_CHECKLIST.md) for publication blockers and the final delta-review list.
+See the [release checklist](docs/RELEASE_CHECKLIST.md) for the release-readiness review and remaining checks.
 
 ## Besonderer Dank / Special thanks
 
@@ -164,4 +164,4 @@ The application uses JUCE 9.0.2, Preact, Microsoft WebView2 and the VST3 SDK int
 
 The existing project decision licenses the standalone editor, VST3 and Pattern Lab under the **GNU Affero General Public License, version 3 (AGPLv3)**. Copyright (C) 2026 AndyPost. See [LICENSE.md](LICENSE.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-The Windows package is designed to include the corresponding source and third-party notices. Redistributions must preserve the applicable license and source-offer obligations. Open rights/publication checks — especially the full repository history, generator source availability and asset provenance — are listed in the [release checklist](docs/RELEASE_CHECKLIST.md); no new licensing decision is made here.
+The published Windows package includes the corresponding editor and Pattern Lab source archives, build instructions and third-party notices. Redistributions must preserve the applicable license and source-offer obligations. The [release checklist](docs/RELEASE_CHECKLIST.md) records the publication scope and remaining checks; no new licensing decision is made here.
