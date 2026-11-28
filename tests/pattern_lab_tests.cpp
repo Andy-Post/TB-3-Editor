@@ -7,6 +7,8 @@
 #include "PatternLabController.h"
 #include "PatternStore.h"
 #include "studio/midi/FakeMidiTransport.h"
+#include "tb3/library/PatchLibrary.h"
+#include "tb3/pattern/PrmFile.h"
 #include "tb3/protocol/RolandCodec.h"
 
 #include <juce_core/juce_core.h>
@@ -23,6 +25,7 @@
 #include <functional>
 #include <iostream>
 #include <stdexcept>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -1107,7 +1110,187 @@ private:
     DisconnectHandler disconnect_;
 };
 
+void recordingFallbackTests() {
+    run("MIDI-Fallback/controller refuses the recording test without release and sends zero bytes", [] {
+        const auto root = freshDir("recording-locked");
+        EngineRig rig;
+        rig.connect();
+        Controller c(rig.engine, rig.transport, root, 2);
+        const auto before = rig.transport.sent().size();
+        c.startRecordingTest();
+        require(!c.recordingTestActive() && c.lastStatus().error, "locked recording test was not refused");
+        require(rig.transport.sent().size() == before, "locked recording test sent MIDI");
+        std::filesystem::remove_all(root);
+    });
+
+    run("MIDI-Fallback/controller sends FA, clock, one eight-step pass and FC", [] {
+        const auto root = freshDir("recording-pass");
+        EngineRig rig;
+        rig.connect();
+        Controller c(rig.engine, rig.transport, root, 2);
+        c.setHardwarePlaybackReleased(true);
+        const auto before = rig.transport.sent().size();
+        const auto t0 = Clock::now();
+        c.startRecordingTest(t0);
+        require(c.recordingTestActive() && c.player().playing() && c.hardwareClockRunning(), "recording test did not start");
+        require(waitForClocks(rig.transport, clockCount(rig.transport.sent()), 1), "recording test sent no MIDI clock");
+        for (int ms = 0; ms <= 1700; ms += 5) c.tick(t0 + std::chrono::milliseconds(ms));
+        const auto out = rig.transport.sent();
+        require(!c.recordingTestActive() && !c.player().playing() && !c.hardwareClockRunning(), "recording test did not finish");
+        require(!c.lastStatus().error, "recording test reported an error after a complete pass");
+        require(std::count(out.begin(), out.end(), Bytes {0xfa}) == 1, "recording test must send exactly one FA");
+        const auto firstStart = std::find(out.begin(), out.end(), Bytes {0xfa});
+        const auto firstNote = std::find_if(out.begin(), out.end(), isNoteOn);
+        require(firstStart < firstNote, "first Note On was emitted before FA");
+        require(std::count(out.begin(), out.end(), Bytes {0xfc}) == 1, "recording test must send exactly one FC");
+        require(std::count_if(out.begin(), out.end(), isNoteOn) == 5, "controller recording pass Note On count wrong");
+        require(std::count_if(out.begin(), out.end(), [](const Bytes& m) {
+                    return m.size() == 3 && m[0] == 0xb1 && (m[1] == 102 || m[1] == 103); }) == 16,
+                "controller recording pass articulation CC count wrong");
+        require(std::none_of(out.begin() + static_cast<std::ptrdiff_t>(before), out.end(), [](const Bytes& m) {
+                    return !m.empty() && m[0] == 0xf0; }), "recording test sent SysEx");
+        requireNoClockAfterLastStop(out);
+        require(openNotes(out) == 0, "recording test left a hanging note");
+        std::filesystem::remove_all(root);
+    });
+
+    run("MIDI-Fallback/manual abort stops clock and is never reported as success", [] {
+        const auto root = freshDir("recording-abort");
+        EngineRig rig;
+        rig.connect();
+        Controller c(rig.engine, rig.transport, root, 2);
+        c.setHardwarePlaybackReleased(true);
+        const auto t0 = Clock::now();
+        c.startRecordingTest(t0);
+        c.tick(t0 + std::chrono::milliseconds(600));
+        c.stop();
+        require(!c.recordingTestActive() && !c.hardwareClockRunning() && c.lastStatus().error,
+                "manual abort was not handled as an incomplete recording");
+        const auto out = rig.transport.sent();
+        require(std::count(out.begin(), out.end(), Bytes {0xfc}) == 1, "manual abort did not send FC");
+        requireNoClockAfterLastStop(out);
+        require(openNotes(out) == 0, "manual abort left a hanging note");
+        std::filesystem::remove_all(root);
+    });
+    run("MIDI-Fallback/disconnect aborts without cleanup writes or replay", [] {
+        const auto root = freshDir("recording-disconnect");
+        EngineRig rig;
+        rig.connect();
+        Controller c(rig.engine, rig.transport, root, 2);
+        c.setHardwarePlaybackReleased(true);
+        const auto t0 = Clock::now();
+        c.startRecordingTest(t0);
+        c.tick(t0 + std::chrono::milliseconds(600));
+        rig.transport.simulateDisconnect();
+        const auto disconnected = rig.transport.sent().size();
+        c.tick(t0 + std::chrono::milliseconds(605));
+        require(!c.recordingTestActive() && !c.hardwareClockRunning() && c.lastStatus().error,
+                "disconnect did not abort the recording test");
+        require(rig.transport.sent().size() == disconnected, "disconnect cleanup wrote into the lost session");
+        for (int ms = 610; ms <= 3000; ms += 10) c.tick(t0 + std::chrono::milliseconds(ms));
+        require(rig.transport.sent().size() == disconnected, "recording test replayed after disconnect");
+        std::filesystem::remove_all(root);
+    });
+}
+
 // G1 finding B1: the self-test must never release playback while a MIDI session exists.
+void directSysexControllerTests() {
+    run("R2/direct SysEx controller: separate pitch release, cancel without DT1 and live result", [] {
+        const auto root = freshDir("direct-sysex-probe");
+        EngineRig rig;
+        rig.connect();
+        Controller c(rig.engine, rig.transport, root, 2);
+        tb3::pattern::PrmDocument initial;
+        initial.lastStep = 7;
+        initial.gateWidth = 67;
+        initial.patch = -1;
+        for (auto& step : initial.steps) step = {36, 0, 0, 0};
+        const auto answer = [&](const tb3::pattern::PrmDocument& document) {
+            const auto frames = tb3::pattern::encodePatternDump(document);
+            int guard = 0;
+            while (auto pending = rig.engine.pendingRequest()) {
+                require(++guard <= 5 && pending->patternBlock, "controller pattern reads did not drain");
+                rig.transport.inject(frames[tb3::pattern::patternBlockIndex(*pending->patternBlock)]);
+            }
+        };
+        const auto start = rig.transport.sent().size();
+        require(c.requestPitchProbeRead(), "pitch baseline rejected");
+        answer(initial);
+        c.tick();
+        require(c.pitchProbeConfirmationPending() && c.pitchProbeBaseline() == 36 && c.pitchProbeTarget() == 37,
+                "probe baseline/target not exposed");
+        require(!c.confirmPitchProbeWrite(false), "cancel not reflected in return value");
+        require(rig.transport.sent().size() == start + 5 && !c.pitchProbeConfirmationPending(),
+                "cancel sent data or retained write confirmation");
+        require(c.requestPitchProbeRead(), "fresh baseline after cancel rejected");
+        answer(initial);
+        c.tick();
+        require(c.confirmPitchProbeWrite(true), "released pitch DT1 rejected");
+        auto changed = initial;
+        changed.steps[0].pitch = 37;
+        answer(changed);
+        c.tick();
+        require(c.patternTransferStatus().state == tb3::engine::PatternTransferState::Verified,
+                "controller did not report live verification");
+        const auto messages = rig.transport.sent();
+        require(std::count_if(messages.begin() + static_cast<std::ptrdiff_t>(start), messages.end(), [](const Bytes& m) {
+                    return m.size() > 7 && m[0] == 0xf0 && m[6] == tb3::protocol::dt1Command; }) == 1,
+                "controller probe did not send exactly one DT1");
+        std::filesystem::remove_all(root);
+    });
+
+    run("R2/direct SysEx controller: B to current slot preserves A/playback and sends verified 196 bytes", [] {
+        const auto root = freshDir("direct-sysex-full");
+        EngineRig rig;
+        rig.connect();
+        Controller c(rig.engine, rig.transport, root, 2);
+        ScriptedView view(c);
+        view.send("hello", obj({{"side", "web"}, {"maxVersion", 1}}));
+        const auto a = noteDto("source-a", {36, 38, 40, 41});
+        const auto b = noteDto("candidate-b", {48, 50, 51, 53});
+        require(view.send("savePattern", obj({{"pattern", a}, {"candidatePattern", b}, {"slot", "A"}}))["ok"].equals(true),
+                "A/B setup failed");
+        c.setPlaybackSource("TB3");
+        const auto beforeA = json(c.patternDto());
+        tb3::pattern::PrmDocument initial;
+        initial.lastStep = 7;
+        initial.gateWidth = 71;
+        initial.patch = -1;
+        for (std::size_t i = 0; i < initial.steps.size(); ++i)
+            initial.steps[i] = {60, 1, static_cast<int>(i >= 4), 1};
+        const auto answer = [&](const tb3::pattern::PrmDocument& document) {
+            const auto frames = tb3::pattern::encodePatternDump(document);
+            int guard = 0;
+            while (auto pending = rig.engine.pendingRequest()) {
+                require(++guard <= 5 && pending->patternBlock, "full transfer reads did not drain");
+                rig.transport.inject(frames[tb3::pattern::patternBlockIndex(*pending->patternBlock)]);
+            }
+        };
+        require(c.prepareDirectTransfer("B", 34), "direct B read rejected");
+        answer(initial);
+        c.tick();
+        require(c.directTransferConfirmationPending(), "full write was not held for separate confirmation");
+        const auto writeStart = rig.transport.sent().size();
+        require(c.confirmDirectTransfer(true), "confirmed B transfer rejected");
+        const auto target = tb3::pattern::prepareStepTransfer(tb3::patternlab::toPatternData(c.candidatePatternDto()),
+                                                              initial, 34, "B").document;
+        const auto expected = tb3::pattern::encodePatternDump(target);
+        const auto sent = rig.transport.sent();
+        for (std::size_t i = 0; i < 5; ++i) require(sent[writeStart + i] == expected[i], "controller full DT1 content wrong");
+        answer(target);
+        c.tick();
+        require(c.patternTransferStatus().state == tb3::engine::PatternTransferState::Verified,
+                "controller full transfer not verified");
+        require(c.lastStatus().text.contains("REALTIME REC") && c.lastStatus().text.contains("rEC")
+                    && c.lastStatus().text.contains("kaltstarten"),
+                "full transfer completion lacks the guided REALTIME REC cold-start save sequence");
+        require(json(c.patternDto()) == beforeA && c.playbackSource() == "TB3", "direct B changed A or playback source");
+        require(target.gateWidth == 71 && target.steps[4] == initial.steps[4],
+                "read target template did not preserve gate width/inactive steps");
+        std::filesystem::remove_all(root);
+    });
+}
+
 void selfTestGuardTests() {
     const auto prepare = [](Controller& c) {
         ScriptedView view(c);
@@ -1220,13 +1403,200 @@ void mixedQueueTests() {
     });
 }
 
+juce::var hashes(const std::filesystem::path& directory) {
+    auto* result = new juce::DynamicObject();
+    for (int slot = 1; slot <= 64; ++slot) {
+        const auto file = juce::File(juce::String(tb3::pattern::prmPath(directory, slot).wstring().c_str()));
+        juce::MemoryBlock bytes;
+        require(file.loadFileAsData(bytes), "cannot hash " + file.getFullPathName().toStdString());
+        result->setProperty(file.getFileName(), juce::String(tb3::library::sha256Hex(
+            std::string_view(static_cast<const char*>(bytes.getData()), bytes.getSize()))));
+    }
+    return juce::var(result);
+}
+
+int evaluateRecordingCommand(const std::filesystem::path& before, const std::filesystem::path& recorded,
+                             const std::filesystem::path& cold, const std::filesystem::path& operatorPath,
+                             const std::filesystem::path& reportPath) {
+    const auto reportFile = juce::File(juce::String(reportPath.wstring().c_str()));
+    require(!reportFile.exists(), "report already exists: " + reportFile.getFullPathName().toStdString());
+    auto evaluation = tb3::pattern::evaluateRecordingEvidence(before, recorded, cold);
+    juce::var operatorConfirmation;
+    tb3::pattern::RecordingEvidenceCheck operatorCheck {"operator", false, {}};
+    try {
+        const auto operatorFile = juce::File(juce::String(operatorPath.wstring().c_str()));
+        operatorConfirmation = parse(operatorFile.loadFileAsString());
+        const auto requiredTrue = {"blankBaselineBackupCaptured", "slotClearedBeforeRecording", "noLeadInUsed",
+                                   "recordingRunCompleted", "realtimeRecordingExited", "coldStartWithoutUsbOrMidi",
+                                   "slotReselectedAfterColdStart", "twoLoopsObserved"};
+        bool valid = operatorConfirmation.isObject()
+                     && operatorConfirmation.getProperty("schema", 0).equals(1)
+                     && operatorConfirmation.getProperty("route", "").toString() == "external-midi-realtime-recording"
+                     && operatorConfirmation.getProperty("slot", 0).equals(34)
+                     && operatorConfirmation.getProperty("firmware", "").toString() == "1.10";
+        for (const auto* field : requiredTrue) valid = valid && operatorConfirmation.getProperty(field, false).equals(true);
+        operatorCheck.passed = valid;
+        operatorCheck.detail = valid ? "Bediener bestätigt CLEAR-Baseline, Aufnahme ohne Vorzähler, regulären Kaltstart ohne USB/MIDI, Slotwechsel und zwei Umläufe"
+                                     : "Pflichtbestätigungen für CLEAR-Baseline, Aufnahme ohne Vorzähler und Kaltstart fehlen oder sind false";
+    } catch (const std::exception& error) {
+        operatorCheck.detail = std::string("Bedienerbestätigung nicht lesbar: ") + error.what();
+    }
+    evaluation.checks.push_back(operatorCheck);
+    evaluation.passed = evaluation.passed && operatorCheck.passed;
+    juce::Array<juce::var> checks;
+    for (const auto& check : evaluation.checks)
+        checks.add(obj({{"id", juce::String(check.id)}, {"passed", check.passed}, {"detail", juce::String(check.detail)}}));
+    auto* root = new juce::DynamicObject();
+    root->setProperty("schema", 1);
+    root->setProperty("route", "external-midi-realtime-recording");
+    root->setProperty("slot", 34);
+    root->setProperty("fieldModel", "F2=Slide/Tie; F3=Rest; F4=Accent (P1 hypothesis under test)");
+    root->setProperty("status", evaluation.passed ? "PASS" : "FAIL");
+    root->setProperty("passed", evaluation.passed);
+    root->setProperty("before", juce::File(juce::String(before.wstring().c_str())).getFullPathName());
+    root->setProperty("recorded", juce::File(juce::String(recorded.wstring().c_str())).getFullPathName());
+    root->setProperty("cold", juce::File(juce::String(cold.wstring().c_str())).getFullPathName());
+    root->setProperty("operator", operatorConfirmation);
+    root->setProperty("checks", checks);
+    auto* evidenceHashes = new juce::DynamicObject();
+    evidenceHashes->setProperty("before", hashes(before));
+    evidenceHashes->setProperty("recorded", hashes(recorded));
+    evidenceHashes->setProperty("cold", hashes(cold));
+    root->setProperty("sha256", evidenceHashes);
+    reportFile.getParentDirectory().createDirectory();
+    require(reportFile.replaceWithText(juce::JSON::toString(juce::var(root), true), false, false, "\n"),
+            "cannot write report " + reportFile.getFullPathName().toStdString());
+    std::cout << (evaluation.passed ? "PASS " : "FAIL ") << reportFile.getFullPathName() << '\n';
+    for (const auto& check : evaluation.checks)
+        std::cout << (check.passed ? "  PASS " : "  FAIL ") << check.id << ": " << check.detail << '\n';
+    return evaluation.passed ? 0 : 2;
+}
+
+int countOccurrences(const juce::String& text, const juce::String& needle) {
+    int count = 0;
+    int from = 0;
+    while ((from = text.indexOf(from, needle)) >= 0) {
+        ++count;
+        from += needle.length();
+    }
+    return count;
+}
+
+int evaluateSysexProbeCommand(const std::filesystem::path& logPath, const std::filesystem::path& before,
+                              const std::filesystem::path& live, const std::filesystem::path& cold,
+                              const std::filesystem::path& operatorPath, const std::filesystem::path& reportPath) {
+    const auto reportFile = juce::File(juce::String(reportPath.wstring().c_str()));
+    require(!reportFile.exists(), "report already exists: " + reportFile.getFullPathName().toStdString());
+    const auto logFile = juce::File(juce::String(logPath.wstring().c_str()));
+    const auto logText = logFile.loadFileAsString();
+    require(logFile.existsAsFile(), "session log not found");
+    const auto operatorFile = juce::File(juce::String(operatorPath.wstring().c_str()));
+    const auto operatorConfirmation = parse(operatorFile.loadFileAsString());
+    const int baselinePitch = operatorConfirmation.getProperty("baselinePitch", 0);
+    const int targetPitch = operatorConfirmation.getProperty("targetPitch", 0);
+    auto evaluation = tb3::pattern::evaluateSysexPitchProbeEvidence(before, live, cold, targetPitch);
+    const auto checkPassed = [&](const char* id) {
+        return std::any_of(evaluation.checks.begin(), evaluation.checks.end(), [&](const auto& check) {
+            return check.id == id && check.passed;
+        });
+    };
+
+    const auto expectedDt1 = tb3::protocol::hex(tb3::pattern::encodePatternStepDt1(tb3::pattern::PatternBlock::Pitch, 0, targetPitch));
+    const auto expectedRq1 = tb3::protocol::hex(tb3::pattern::encodePatternRq1(tb3::pattern::PatternBlock::Pitch));
+    const auto singleLine = "OUT Pattern single-step DT1 slot=34 step=1 value=" + juce::String(targetPitch)
+        + " raw=[" + expectedDt1 + "]";
+    const bool logValid = countOccurrences(logText, singleLine) == 1
+        && countOccurrences(logText, "OUT Pattern single-step DT1") == 1
+        && countOccurrences(logText, "OUT Pattern DT1 ") == 0
+        && countOccurrences(logText, "raw=[" + expectedRq1 + "]") == 3
+        && logText.contains(juce::String::fromUTF8("Live-R\xC3\xBC" "cklesung bytegleich"));
+    evaluation.checks.push_back({"session_log", logValid,
+        "Genau ein bestätigter Step-1-DT1, kein Vollblock-DT1, drei Pitch-RQ1 (Baseline/Live/Kaltstart) und Live-Verifikation erwartet"});
+
+    const auto liveFields = {"slot34SelectedBeforeEveryReadOrWrite", "baselineMatchesBeforeBackup",
+                             "singleDt1DialogConfirmed", "liveReadTargetObserved", "livePlaybackChecked"};
+    const auto coldFields = {"coldStartWithoutUsbOrMidi", "slotReselectedAfterColdStart", "coldReadTargetObserved",
+                             "coldPlaybackChecked", "noPrmRestoreOrManualStepEntry"};
+    bool identity = operatorConfirmation.isObject() && operatorConfirmation.getProperty("schema", 0).equals(1)
+        && operatorConfirmation.getProperty("route", "").toString() == "direct-sysex-pattern-pitch"
+        && operatorConfirmation.getProperty("firmware", "").toString() == "1.10"
+        && operatorConfirmation.getProperty("slot", 0).equals(34)
+        && operatorConfirmation.getProperty("step", 0).equals(1)
+        && baselinePitch != targetPitch;
+    bool liveOperator = identity;
+    for (const auto* field : liveFields) liveOperator = liveOperator && operatorConfirmation.getProperty(field, false).equals(true);
+    bool coldOperator = identity;
+    for (const auto* field : coldFields) coldOperator = coldOperator && operatorConfirmation.getProperty(field, false).equals(true);
+    const auto beforeDocument = tb3::pattern::parsePrm(juce::File(juce::String(
+        tb3::pattern::prmPath(before, 34).wstring().c_str())).loadFileAsString().toStdString());
+    const bool pitchesValid = beforeDocument.steps[0].pitch == baselinePitch
+        && (targetPitch == 37 || targetPitch == 38) && targetPitch != baselinePitch;
+    liveOperator = liveOperator && pitchesValid;
+    coldOperator = coldOperator && pitchesValid;
+    evaluation.checks.push_back({"operator_live", liveOperator,
+        "Bediener muss Slot, PRM-Baseline, separate DT1-Freigabe, Live-Read und Live-Wiedergabe bestätigen"});
+    evaluation.checks.push_back({"operator_cold", coldOperator,
+        "Bediener muss Kaltstart ohne USB/MIDI, Slotwechsel, Cold-Read, Wiedergabe und fehlenden Restore/manuelle Eingabe bestätigen"});
+    const bool livePassed = checkPassed("baseline") && checkPassed("live_target_only") && checkPassed("live_neighbours")
+        && logValid && liveOperator;
+    const bool persistencePassed = livePassed && checkPassed("persistent_target") && checkPassed("cold_neighbours") && coldOperator;
+    evaluation.passed = livePassed && persistencePassed;
+
+    juce::Array<juce::var> checks;
+    for (const auto& check : evaluation.checks)
+        checks.add(obj({{"id", juce::String(check.id)}, {"passed", check.passed}, {"detail", juce::String(check.detail)}}));
+    auto* root = new juce::DynamicObject();
+    root->setProperty("schema", 1);
+    root->setProperty("route", "direct-sysex-pattern-pitch");
+    root->setProperty("slot", 34);
+    root->setProperty("step", 1);
+    root->setProperty("baselinePitch", baselinePitch);
+    root->setProperty("targetPitch", targetPitch);
+    root->setProperty("livePassed", livePassed);
+    root->setProperty("persistencePassed", persistencePassed);
+    root->setProperty("status", evaluation.passed ? "PASS" : "FAIL");
+    root->setProperty("passed", evaluation.passed);
+    root->setProperty("operator", operatorConfirmation);
+    root->setProperty("checks", checks);
+    auto* evidenceHashes = new juce::DynamicObject();
+    evidenceHashes->setProperty("before", hashes(before));
+    evidenceHashes->setProperty("live", hashes(live));
+    evidenceHashes->setProperty("cold", hashes(cold));
+    juce::MemoryBlock logBytes;
+    require(logFile.loadFileAsData(logBytes), "cannot hash session log");
+    evidenceHashes->setProperty("sessionLog", juce::String(tb3::library::sha256Hex(
+        std::string_view(static_cast<const char*>(logBytes.getData()), logBytes.getSize()))));
+    root->setProperty("sha256", evidenceHashes);
+    reportFile.getParentDirectory().createDirectory();
+    require(reportFile.replaceWithText(juce::JSON::toString(juce::var(root), true), false, false, "\n"),
+            "cannot write report " + reportFile.getFullPathName().toStdString());
+    std::cout << (evaluation.passed ? "PASS " : "FAIL ") << reportFile.getFullPathName()
+              << " live=" << (livePassed ? "PASS" : "FAIL")
+              << " persistence=" << (persistencePassed ? "PASS" : "FAIL") << '\n';
+    for (const auto& check : evaluation.checks)
+        std::cout << (check.passed ? "  PASS " : "  FAIL ") << check.id << ": " << check.detail << '\n';
+    return evaluation.passed ? 0 : 2;
+}
+
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
     try {
+        if (argc == 7 && std::string_view(argv[1]) == "--evaluate-recording")
+            return evaluateRecordingCommand(argv[2], argv[3], argv[4], argv[5], argv[6]);
+        if (argc == 8 && std::string_view(argv[1]) == "--evaluate-sysex-probe")
+            return evaluateSysexProbeCommand(argv[2], argv[3], argv[4], argv[5], argv[6], argv[7]);
+        if (argc != 1) {
+            std::cerr << "usage: " << argv[0]
+                      << " [--evaluate-recording <before-dir> <recorded-dir> <cold-dir> <operator.json> <new-report.json>]"
+                      << " [--evaluate-sysex-probe <session-log.txt> <before-dir> <live-dir> <cold-dir> <operator.json> <new-report.json>]\n";
+            return 2;
+        }
         bridgeTests();
         storeTests();
         controllerTests();
+        recordingFallbackTests();
+        directSysexControllerTests();
         selfTestGuardTests();
         mixedQueueTests();
         std::cout << "PASS pattern lab tests (" << passed << ")\n";

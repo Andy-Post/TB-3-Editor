@@ -2,7 +2,39 @@
 
 [English](CHANGELOG.md)
 
-## 0.1.0 — Funktional abgenommen, öffentliche Veröffentlichung noch offen
+## 0.3.0 — R1+R2-Standalone-Release
+
+- Step-Anleitung unmittelbar aus dem aktuellen A oder B unabhängig von der Wiedergabe und ohne Backup: nur eine lokale Markdown-Datei, keine PRM-/Manifest-Ausgabe und keine MIDI-Ausgabe.
+- Separater PRM-Export mit expliziter Bank/Platz und unveränderten Sicherheitsprüfungen: vollständiges 64er-Backup, SHA-256-Manifest, geschützte Zielvorlage und neuer leerer Ausgabeordner; keine Step-Anleitung, kein Restore und keine MIDI-Ausgabe.
+- Strikter PRM-Parser/-Serializer bewahrt den echten 64er-Korpus bytegleich einschließlich Zeilenenden, Metadaten, inaktiven Steps und latenten Rest-Pitches. F2 quellseitig Slide/Tie, F3 Rest, F4 Accent; Längen-, Raster- und Pitchgrenzen sind explizit.
+- PRM-Rückimport mit Vorschau und bestätigtem A/B-Ziel; Gegenpattern und Wiedergabequelle bleiben erhalten. Ausstehende Bridge-Edits sperren veraltete Exporte; Abbruch und ungültige Eingaben verändern nichts.
+- `--offline-data-dir` wählt einen isolierten Datenstamm und sperrt reale MIDI-Enumeration, Port-Opens und Sends.
+- Neue CTest-Gates `tb3_r2_prm_roundtrip`, `tb3_r2_mapping`, `tb3_r2_ab_selection`, `tb3_r2_target_guard`, `tb3_r2_no_midi` und `tb3_r2_import`. Für die Release-Anwendung bestanden alle 20 integrierten Baseline-/R1-/R2-/VST3-Grundlagentests und der echte Offline-WebView-Selbsttest. Der öffentliche Standalone-Quellbaum enthält keine internen VST3-Entwicklungsdateien.
+- Direkter Pattern-SysEx nach Dope Robot Editor 2.21: fünf DT1-Blöcke mit 196 Bytes, originale RQ1 einschließlich Pitch-Requestgröße 50, Einzel-Step-DT1, Read-before-write, bestätigte Identity/Slotwahl und Live-Verifikation im bestehenden MIDI-Stack. Nach SYSEX-P6 produktiv mit geführtem REALTIME-REC-/Kaltstart-Speichern freigegeben.
+- Bedienerseitiger SYSEX-P4-Minimaltest auf Slot 34: Baseline-RQ1 und separat freigegebener Step-1-Pitch-DT1 bestätigten live 36→37 sowie 63/63 unveränderte Nichtziel-Slots im Live-Backup. Das Ziel-PRM nach dem ersten Power-Cycle blieb bytegleich bei Pitch 36: Persistenz **FAIL**; Test vor regulärem Cold-Read gestoppt, kein Retry oder Restore.
+- SYSEX-P5 mit Roland-recherchierter REALTIME-REC-Speicheraktion: Ein Druck bei STOP nach dem SysEx-DT1 öffnete `rEC`-Aufnahmebereitschaft; ohne Noten oder laufende Aufnahme war Pitch 37 nach regulärem Kaltstart per RQ1 und im finalen PRM persistent, 63/63 Nichtziel-Slots bytegleich.
+- SYSEX-P6 bestätigte den vollständigen deterministischen 17-Step-Fünfblocktransfer auf Slot 34: exakt 196 Bytes, alle fünf Live-/Cold-Blöcke, finales PRM und 63/63 Nichtziel-Slots. Produktive Freigabe mit bestätigtem Zielslot und geführtem REALTIME-REC-/Kaltstart-Speichern; F2-/F4-Wiremapping bestätigt, musikalische Semantik weiterhin getrenntes R2-Mapping.
+- P2 USB-Restore und der frühere externe MIDI-Artikulationstransfer bleiben historisch FAIL und werden nicht verwendet. Der persistente Fünfblocktransfer ist durch P6 abgenommen; geführte Paneleingabe bleibt als Alternative verfügbar. Eine Original-Rücksicherung ist nicht Bestandteil des Releases.
+
+## 0.2.0 — R1-Umfang, vollständig in 0.3.0 enthalten
+
+### Sichere Presetverwaltung
+
+- Neue Patches, Receive und Duplikate erhalten freie, namensunabhängige IDs; gleiche oder ähnliche Namen und Unicode kollidieren nicht.
+- Library-Einträge führen tatsächlichen Quellpfad und SHA-256-Digest. Manuell umbenannte Dateien, doppelte interne Alt-IDs und Windows-Groß-/Kleinschreibung bleiben sicher; Traversal-, Symlink-/Reparse- und Recovery-Ziele werden abgelehnt.
+- `Save` bestätigt das konkret geladene/gespeicherte Ziel unabhängig von Auswahl und Filter. Veraltete oder gelöschte Referenzen führen zu `Save As`; Abbruch und Fehler ändern weder Datei noch Dirty-/Arbeitszustand.
+- `Save As` verwendet den Arbeitszustand, `Duplicate` den markierten gespeicherten Patch. Rename und Metadaten bewahren ID, Rohblöcke, Performance, Extended, Complete/Partial, Herkunft, alte Zeitwerte und unbekannte kompatible JSON-Felder.
+- Papierkorb auf demselben Volume mit eindeutigen Einträgen, Originalbytes und Originalnamen. Restore nach Neustart, Konflikt wahlweise `Keep both` oder `Abort`; keine automatische Leerung. Replace sichert die erwartete Vorversion vor dem atomaren Commit und prüft sie unmittelbar davor erneut.
+- Recovery speichert Dateiname und Digest der Arbeitsreferenz; Auswahl, Arbeitsdaten und Hardwarezustand bleiben getrennt. Sämtliche Library-Aktionen senden keine MIDI-Nachrichten und werden nach Reconnect nicht nachgeholt.
+- Sichtbare, in Full/Compact/Mini erreichbare Aktionen Save/Save As, Rename, Duplicate, Metadata, Trash und Restore; der Library-Inhalt scrollt bei kleinen Fenstern.
+
+### Software-Nachweise und Grenzen
+
+- Neue einzeln aufrufbare CTest-Fälle: `tb3_r1_identity`, `tb3_r1_trash`, `tb3_r1_save_targets`, `tb3_r1_failure_atomic`, `tb3_r1_metadata`, `tb3_r1_no_midi`.
+- Tests nutzen ausschließlich isolierte temporäre Libraries und Fake-Transport, einschließlich injizierter Schreibfehler, gesperrter Dateien, echter no-clobber-/Replace-Races, Fixture-Hashes und Playback-Kontrolllauf.
+- Lokaler Release-Kandidat, keine Veröffentlichung und keine neue Hardwareabnahme. Clean-Machine-Verhalten und der endgültige Paket-/Controller-Check bleiben separat. Die historische 0.1.0-Hardwareevidenz bleibt unverändert.
+
+## 0.1.0 — Funktional abgenommen; historische öffentliche Veröffentlichung
 
 Funktional abgenommener Produktionskandidat: `3de45babe949c77eedd865426b9ebec344a2a4e7` (26. November 2026). Eingebetteter Generator: `bfa4897b68017b1eb8b10f898057428999686ba3`. Dokumentations-/Repository-Review bis `192a75e7cb4ba51caab920ae11e66440873a2bcd`.
 
@@ -28,7 +60,7 @@ Funktional abgenommener Produktionskandidat: `3de45babe949c77eedd865426b9ebec344
 - FIX2.01–FIX2.04 `PASS`, FIX2.05 `PASS im protokollierten Umfang`: Hardware-Start/Stop, Live-Tempo, Hardware-/Softwarewechsel, Panic und Disconnect/Reconnect.
 - Finale Exporte: sechsmal `FA`/`FC`, 75 ausgehende Pattern Note On/Off, Panic mit All Sound Off und erfolgreicher Reconnect. Ausgehende `F8` nicht einzeln protokolliert.
 - Paket `TB3-Standalone-Editor-0.1.0-3de45ba.zip`, SHA-256 `460247bdb1d6136c6f7d65f73dbeb1af0314156230da2bddcb30b418af5a9a24`; ZIP-Test und alle 23 internen Prüfsummen bestanden.
-- Nachweise: [docs/U2_MANUELLE_ABNAHME.md](docs/U2_MANUELLE_ABNAHME.md).
+- Die historischen Abnahmeergebnisse bleiben hier zusammengefasst; rohe Hardwarenachweise gehören nicht zum öffentlichen Quellbaum.
 
 ### U3 — Repository-Bereinigung
 
@@ -47,7 +79,7 @@ Funktional abgenommener Produktionskandidat: `3de45babe949c77eedd865426b9ebec344
 
 ### Einschränkungen und bekannte Punkte
 
-- Gesamtpatch-Send bleibt deaktiviert; kein Schreiben in internen TB-3-Pattern-Speicher, keine Pattern-/Tone-Auswahl und kein Host-MIDI/SysEx im VST3.
+- In 0.1.0 blieb Gesamtpatch-Send deaktiviert; Schreiben in internen Pattern-Speicher und Pattern-/Tone-Auswahl waren nicht verfügbar.
 - Pattern Lab A/B folgt keiner eingehenden MIDI Clock; `FA`/`F8`/`FC` existieren nur für TB-3-intern.
 - A und B bleiben erhalten; Generierungshistory, Masken und manuelle Undo-/Redo-Stapel werden nicht wiederhergestellt.
 - SMF-Export schreibt weiterhin Quelle A mit einem Loop, unabhängig von der Wiedergabeauswahl.

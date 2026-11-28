@@ -114,6 +114,9 @@ struct PatternLabProbe {
     static juce::Component& reload(PatternLabComponent& c) { return c.reloadButton_; }
     static juce::TextButton& play(PatternLabComponent& c) { return c.playButton_; }
     static juce::TextButton& stop(PatternLabComponent& c) { return c.stopButton_; }
+    static juce::Component& directTransfer(PatternLabComponent& c) { return c.directTransferButton_; }
+    static juce::Component& probeRead(PatternLabComponent& c) { return c.probeReadButton_; }
+    static juce::Component& probeWrite(PatternLabComponent& c) { return c.probeWriteButton_; }
     static void refresh(PatternLabComponent& c) { c.refreshControls(); }
 };
 
@@ -1166,7 +1169,10 @@ void o6MiniLayoutSavesAndOffersReceive(const std::filesystem::path& dir) {
     save.onClick();
     require(MainComponentProbe::transferStatus(c).getText().contains("Saved"),
             "O6: Save in Mini failed: " + MainComponentProbe::transferStatus(c).getText().toStdString());
-    require(std::filesystem::exists(dir / "Library" / "minisave.tb3patch"), "O6: Save in Mini wrote no library file");
+    const auto savedFiles = std::count_if(std::filesystem::directory_iterator(dir / "Library"), {},
+        [](const auto& entry) { return entry.path().extension() == ".tb3patch"; });
+    require(savedFiles == 1 && !std::filesystem::exists(dir / "Library" / "minisave.tb3patch"),
+            "O6/R1: Save in Mini did not create exactly one independent patch id");
     // Receive without a device: the button is laid out but disabled, a click starts nothing.
     MainComponentProbe::refreshTransfer(c, false);
     require(!receive.isEnabled(), "O6: Receive enabled in Mini without a connection");
@@ -1343,6 +1349,11 @@ void i1PatternLabTabLayoutAndFallback(MainComponent& c) {
     require(MainComponentProbe::patternLabButton(c).getToggleState(), "I1: Pattern Lab nav button not active");
     require(!PatternLabComponent::webViewCompiledIn() && view.unavailableReason().contains("WebView2"),
             "I1: test build must explain the missing WebView: " + view.unavailableReason().toStdString());
+    require(PatternLabProbe::directTransfer(view).isVisible() && !PatternLabProbe::directTransfer(view).getBounds().isEmpty(),
+            "released full pattern SysEx transfer is not visible and laid out");
+    require(PatternLabProbe::probeRead(view).isVisible() == MainComponentProbe::patternLab(c).diagnosticsMode()
+                && PatternLabProbe::probeWrite(view).isVisible() == MainComponentProbe::patternLab(c).diagnosticsMode(),
+            "slot-34 probe controls do not follow diagnostics mode");
     for (const auto size : {std::pair {1280, 760}, std::pair {900, 600}, std::pair {720, 480}}) {
         c.setSize(size.first, size.second);
         MainComponentProbe::showPatternLab(c);
@@ -1607,7 +1618,9 @@ void productAndDiagnosticsModes(const std::filesystem::path& dir) {
                      std::pair {static_cast<juce::Component*>(&MainComponentProbe::inspectorPanel(c)), "Inspector"},
                      std::pair {static_cast<juce::Component*>(&MainComponentProbe::resendButton(c)), "Resend"},
                      std::pair {static_cast<juce::Component*>(&PatternLabProbe::release(MainComponentProbe::patternLabView(c))), "Release"},
-                     std::pair {static_cast<juce::Component*>(&PatternLabProbe::reload(MainComponentProbe::patternLabView(c))), "Reload"}})
+                     std::pair {static_cast<juce::Component*>(&PatternLabProbe::reload(MainComponentProbe::patternLabView(c))), "Reload"},
+                     std::pair {static_cast<juce::Component*>(&PatternLabProbe::probeRead(MainComponentProbe::patternLabView(c))), "Probe RQ1"},
+                     std::pair {static_cast<juce::Component*>(&PatternLabProbe::probeWrite(MainComponentProbe::patternLabView(c))), "Probe DT1"}})
                 require(!component->isVisible() && component->getBounds().isEmpty(),
                         "S2: normal mode leaves " + std::string(name) + " visible or reserves space: visible="
                             + std::to_string(component->isVisible()) + " bounds=" + component->getBounds().toString().toStdString());
@@ -1666,6 +1679,9 @@ void productAndDiagnosticsModes(const std::filesystem::path& dir) {
                     require(std::none_of(buttons.begin(), buttons.end(), [](const auto* button) {
                                 return button->isVisible() && button->getButtonText().containsIgnoreCase("Panic"); }),
                             "S2: Pattern Lab still has a local Panic button");
+                    require(PatternLabProbe::directTransfer(MainComponentProbe::patternLabView(c)).isVisible()
+                                && !PatternLabProbe::directTransfer(MainComponentProbe::patternLabView(c)).getBounds().isEmpty(),
+                            "normal mode does not expose the released guided pattern transfer");
                 }
             }
         }

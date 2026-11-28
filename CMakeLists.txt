@@ -1,13 +1,12 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(TB3StandaloneEditor VERSION 0.1.0 LANGUAGES C CXX)
+project(TB3StandaloneEditor VERSION 0.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(TB3_BUILD_APP "Build the JUCE 9 standalone application" ON)
-option(TB3_BUILD_VST3 "Build the JUCE 9 VST3 plugin" ON)
 option(TB3_FETCH_JUCE "Fetch JUCE 9.0.2 when no local JUCE package is available" ON)
 
 # Source commit as seen at configure time (reconfigure after a new commit).
@@ -31,7 +30,6 @@ message(STATUS "TB3 source commit: ${TB3_SOURCE_COMMIT}")
 
 add_library(tb3_core STATIC
     src/automation/HostParameterApi.cpp
-    src/vst3/Vst3HostAdapter.cpp
     src/core/StateStore.cpp
     src/midi/FakeMidiTransport.cpp
     src/protocol/MidiMessageRouter.cpp
@@ -41,6 +39,8 @@ add_library(tb3_core STATIC
     src/library/PatchLibrary.cpp
     src/pattern/PatternModel.cpp
     src/pattern/PatternPlayer.cpp
+    src/pattern/PrmFile.cpp
+    src/pattern/StepTransfer.cpp
     src/diagnostics/CcTestRunner.cpp
     src/diagnostics/ExtendedT4Runner.cpp
     src/diagnostics/HarnessAdapters.cpp
@@ -67,11 +67,7 @@ add_executable(tb3_pattern_core_tests tests/pattern_core_tests.cpp)
 target_link_libraries(tb3_pattern_core_tests PRIVATE tb3_core)
 add_test(NAME tb3_pattern_core_tests COMMAND tb3_pattern_core_tests)
 
-add_executable(tb3_vst3_adapter_tests tests/vst3_adapter_tests.cpp)
-target_link_libraries(tb3_vst3_adapter_tests PRIVATE tb3_core)
-add_test(NAME tb3_vst3_adapter_tests COMMAND tb3_vst3_adapter_tests)
-
-if(TB3_BUILD_APP OR TB3_BUILD_VST3)
+if(TB3_BUILD_APP)
     find_package(JUCE 9 CONFIG QUIET)
     if(NOT JUCE_FOUND AND TB3_FETCH_JUCE)
         include(FetchContent)
@@ -148,6 +144,7 @@ if(TB3_BUILD_APP)
         JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:TB3Editor,JUCE_PRODUCT_NAME>"
         JUCE_APPLICATION_VERSION_STRING="${PROJECT_VERSION}"
         TB3_SOURCE_COMMIT="${TB3_SOURCE_COMMIT}"
+        JUCE_MODAL_LOOPS_PERMITTED=1
         JUCE_USE_CURL=0)
     if(tb3_pattern_lab_webview)
         target_compile_definitions(TB3Editor PRIVATE
@@ -201,9 +198,66 @@ if(TB3_BUILD_APP)
         JUCE_APPLICATION_VERSION_STRING="${PROJECT_VERSION}"
         TB3_SOURCE_COMMIT="${TB3_SOURCE_COMMIT}"
         TB3_TEST_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
+        JUCE_MODAL_LOOPS_PERMITTED=1
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0)
     add_test(NAME tb3_main_component_tests COMMAND tb3_main_component_tests)
+
+    add_executable(tb3_r1_tests
+        tests/r1_tests.cpp
+        app/MainComponent.cpp
+        app/ExtendedLayerPanel.cpp
+        app/HardwareMidiClock.cpp
+        app/JuceMidiTransport.cpp
+        app/PatternLabBridge.cpp
+        app/PatternStore.cpp
+        app/PatternLabController.cpp
+        app/PatternLabComponent.cpp)
+    target_include_directories(tb3_r1_tests PRIVATE include app)
+    target_link_libraries(tb3_r1_tests PRIVATE
+        tb3_core
+        juce::juce_audio_devices
+        juce::juce_gui_extra
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags)
+    target_compile_definitions(tb3_r1_tests PRIVATE
+        JUCE_APPLICATION_VERSION_STRING="${PROJECT_VERSION}"
+        TB3_SOURCE_COMMIT="${TB3_SOURCE_COMMIT}"
+        TB3_TEST_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
+        JUCE_MODAL_LOOPS_PERMITTED=1
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0)
+    foreach(r1_test IN ITEMS identity trash save_targets failure_atomic metadata no_midi)
+        add_test(NAME tb3_r1_${r1_test} COMMAND tb3_r1_tests tb3_r1_${r1_test})
+    endforeach()
+
+    add_executable(tb3_r2_tests
+        tests/r2_tests.cpp
+        app/MainComponent.cpp
+        app/ExtendedLayerPanel.cpp
+        app/HardwareMidiClock.cpp
+        app/JuceMidiTransport.cpp
+        app/PatternLabBridge.cpp
+        app/PatternStore.cpp
+        app/PatternLabController.cpp
+        app/PatternLabComponent.cpp)
+    target_include_directories(tb3_r2_tests PRIVATE include app)
+    target_link_libraries(tb3_r2_tests PRIVATE
+        tb3_core
+        juce::juce_audio_devices
+        juce::juce_gui_extra
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags)
+    target_compile_definitions(tb3_r2_tests PRIVATE
+        JUCE_APPLICATION_VERSION_STRING="${PROJECT_VERSION}"
+        TB3_SOURCE_COMMIT="${TB3_SOURCE_COMMIT}"
+        TB3_TEST_PRM_CORPUS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/prm-corpus"
+        JUCE_MODAL_LOOPS_PERMITTED=1
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0)
+    foreach(r2_test IN ITEMS prm_roundtrip mapping ab_selection target_guard no_midi import)
+        add_test(NAME tb3_r2_${r2_test} COMMAND tb3_r2_tests tb3_r2_${r2_test})
+    endforeach()
 
     # I1: Pattern Lab native units (bridge v1, store, controller) without a WebView.
     add_executable(tb3_pattern_lab_tests
@@ -237,55 +291,4 @@ if(TB3_BUILD_APP)
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0)
     add_test(NAME tb3_async_midi_sender_tests COMMAND tb3_async_midi_sender_tests)
-endif()
-
-if(TB3_BUILD_VST3)
-    juce_add_plugin(TB3VST3
-        COMPANY_NAME "TB3 Editor"
-        BUNDLE_ID "com.tb3editor.vst3"
-        PLUGIN_MANUFACTURER_CODE TbEd
-        PLUGIN_CODE Tb3V
-        FORMATS VST3
-        PRODUCT_NAME "TB-3 Editor"
-        IS_SYNTH FALSE
-        NEEDS_MIDI_INPUT FALSE
-        NEEDS_MIDI_OUTPUT FALSE
-        IS_MIDI_EFFECT FALSE
-        COPY_PLUGIN_AFTER_BUILD FALSE)
-
-    target_sources(TB3VST3 PRIVATE
-        plugin/PluginProcessor.cpp
-        plugin/PluginEditor.cpp
-        app/JuceMidiTransport.cpp)
-    target_include_directories(TB3VST3 PRIVATE include app plugin)
-    target_link_libraries(TB3VST3 PRIVATE
-        tb3_core
-        juce::juce_audio_devices
-        juce::juce_audio_processors
-        juce::juce_gui_extra
-        juce::juce_recommended_config_flags
-        juce::juce_recommended_warning_flags)
-    target_compile_definitions(TB3VST3 PRIVATE
-        JUCE_WEB_BROWSER=0
-        JUCE_USE_CURL=0
-        JUCE_VST3_CAN_REPLACE_VST2=0)
-
-    add_executable(tb3_vst3_juce_tests tests/vst3_juce_tests.cpp)
-    target_include_directories(tb3_vst3_juce_tests PRIVATE include app plugin)
-    target_link_libraries(tb3_vst3_juce_tests PRIVATE
-        TB3VST3
-        juce::juce_audio_processors
-        juce::juce_events
-        juce::juce_gui_extra
-        juce::juce_recommended_config_flags
-        juce::juce_recommended_warning_flags)
-    target_compile_definitions(tb3_vst3_juce_tests PRIVATE
-        JUCE_WEB_BROWSER=0
-        JUCE_USE_CURL=0
-        JUCE_VST3_CAN_REPLACE_VST2=0)
-    if(MSVC)
-        target_compile_options(tb3_vst3_juce_tests PRIVATE /FS)
-    endif()
-    add_dependencies(tb3_vst3_juce_tests TB3VST3_VST3)
-    add_test(NAME tb3_vst3_juce_tests COMMAND tb3_vst3_juce_tests)
 endif()

@@ -8,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <sstream>
+#include <cstdlib>
 
 namespace {
 constexpr auto background = 0xff111313;
@@ -670,6 +671,40 @@ void ParameterGrid::resized() {
     }
 }
 
+namespace tb3::app {
+bool configureOfflineDataDirectory(const juce::StringArray& parameters, juce::String& error) {
+    const auto index = parameters.indexOf("--offline-data-dir");
+    if (index < 0) return true;
+    if (parameters.indexOf("--offline-data-dir", false, index + 1) >= 0 || index + 1 >= parameters.size()) {
+        error = "--offline-data-dir verlangt genau einen absoluten Ordnerpfad";
+        return false;
+    }
+    juce::File directory(parameters[index + 1]);
+    const auto defaultData = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("TB3Editor");
+    if (!juce::File::isAbsolutePath(parameters[index + 1]) || directory == directory.getParentDirectory() || directory.getFullPathName() == defaultData.getFullPathName()) {
+        error = "Offline-Datenordner muss ein isolierter absoluter Pfad außerhalb des produktiven TB3Editor-Datenordners sein";
+        return false;
+    }
+    if (directory.existsAsFile()) {
+        error = "Offline-Datenordner ist eine Datei, kein Ordner";
+        return false;
+    }
+    const auto created = directory.createDirectory();
+    if (created.failed()) {
+        error = "Offline-Datenordner kann nicht erzeugt werden: " + created.getErrorMessage();
+        return false;
+    }
+#ifdef _WIN32
+    _putenv_s("TB3EDITOR_DATA_DIR", directory.getFullPathName().toStdString().c_str());
+    _putenv_s("TB3EDITOR_OFFLINE", "1");
+#else
+    setenv("TB3EDITOR_DATA_DIR", directory.getFullPathName().toStdString().c_str(), 1);
+    setenv("TB3EDITOR_OFFLINE", "1", 1);
+#endif
+    return true;
+}
+} // namespace tb3::app
+
 std::filesystem::path MainComponent::dataRoot() {
     // Native test runs use an isolated data folder so that a user's library,
     // recovery file, patterns and exports are never touched (G2 test plan).
@@ -723,8 +758,8 @@ MainComponent::MainComponent(bool diagnosticsMode)
     setSize(1280, 760);
     setOpaque(true);
 
-    const std::array<juce::Component*, 30> rootComponents {&logo_, &deviceChip_, &syncPill_, &patchName_, &dirtyIndicator_,
-        &saveButton_, &sendButton_, &receiveButton_, &settingsButton_, &liveEditButton_, &performanceButton_, &soundButton_, &effectsButton_,
+    const std::array<juce::Component*, 31> rootComponents {&logo_, &deviceChip_, &syncPill_, &patchName_, &dirtyIndicator_,
+        &saveButton_, &saveAsButton_, &sendButton_, &receiveButton_, &settingsButton_, &liveEditButton_, &performanceButton_, &soundButton_, &effectsButton_,
         &libraryButton_, &deviceButton_, &patternLabButton_, &playbackSource_, &stopButton_, &playbackStatus_, &panicButton_, &viewport_, &libraryPanel_, &deviceViewport_, &patternLabView_,
         &inspector_, &monitor_, &monitorToggle_, &testHost_, &reconnectSheet_, &transferStatus_};
     for (auto* component : rootComponents) addAndMakeVisible(component);
@@ -763,6 +798,16 @@ MainComponent::MainComponent(bool diagnosticsMode)
     panicButton_.setTooltip(diagnosticsMode_ ? "Sofort aus jedem Editor-Tab: Note Off + All Notes Off + All Sound Off"
                                              : "Alle Noten sofort stoppen – in jedem Editor-Tab");
     saveButton_.onClick = [this] { savePatch(); };
+    saveAsButton_.onClick = [this] { savePatchAs(); };
+    confirmReplace_ = [this](const juce::String& message) {
+        return juce::AlertWindow::showOkCancelBox(juce::MessageBoxIconType::WarningIcon, "Replace library patch?", message, "Replace", "Cancel", this, nullptr);
+    };
+    confirmTrash_ = [this](const juce::String& message) {
+        return juce::AlertWindow::showOkCancelBox(juce::MessageBoxIconType::WarningIcon, "Move patch to Trash?", message, "Move to Trash", "Cancel", this, nullptr);
+    };
+    confirmRestoreKeepBoth_ = [this](const juce::String& message) {
+        return juce::AlertWindow::showOkCancelBox(juce::MessageBoxIconType::WarningIcon, "Restore conflict", message, "Keep both", "Abort", this, nullptr);
+    };
     sendButton_.onClick = [this] { sendPatch(); };
     receiveButton_.onClick = [this] { receivePatch(); };
     settingsButton_.onClick = [this] { showView(View::Device); };
@@ -793,42 +838,64 @@ MainComponent::MainComponent(bool diagnosticsMode)
     deviceViewport_.setViewedComponent(&devicePanel_, false);
     deviceViewport_.setScrollBarsShown(true, false);
 
-    libraryPanel_.addAndMakeVisible(libraryTitle_);
-    libraryPanel_.addAndMakeVisible(search_);
-    libraryPanel_.addAndMakeVisible(patchList_);
-    libraryPanel_.addAndMakeVisible(completeness_);
-    libraryPanel_.addAndMakeVisible(libraryProblems_);
+    libraryPanel_.addAndMakeVisible(libraryViewport_);
+    libraryViewport_.setViewedComponent(&libraryContent_, false);
+    libraryViewport_.setScrollBarsShown(true, false);
+    for (auto* component : {static_cast<juce::Component*>(&libraryTitle_), static_cast<juce::Component*>(&search_),
+                            static_cast<juce::Component*>(&patchList_), static_cast<juce::Component*>(&completeness_),
+                            static_cast<juce::Component*>(&libraryProblems_), static_cast<juce::Component*>(&selectedName_),
+                            static_cast<juce::Component*>(&tags_), static_cast<juce::Component*>(&category_),
+                            static_cast<juce::Component*>(&notes_), static_cast<juce::Component*>(&favorite_),
+                            static_cast<juce::Component*>(&favoritesOnly_), static_cast<juce::Component*>(&loadButton_),
+                            static_cast<juce::Component*>(&renameButton_), static_cast<juce::Component*>(&duplicateButton_),
+                            static_cast<juce::Component*>(&trashButton_), static_cast<juce::Component*>(&restoreButton_),
+                            static_cast<juce::Component*>(&metadataButton_), static_cast<juce::Component*>(&trashList_),
+                            static_cast<juce::Component*>(&compareText_)})
+        libraryContent_.addAndMakeVisible(*component);
     libraryProblems_.setColour(juce::Label::textColourId, juce::Colour(hardError));
     libraryProblems_.setMinimumHorizontalScale(0.7f);
-    libraryPanel_.addAndMakeVisible(tags_);
-    libraryPanel_.addAndMakeVisible(favorite_);
-    libraryPanel_.addAndMakeVisible(favoritesOnly_);
-    libraryPanel_.addAndMakeVisible(loadButton_);
-    libraryPanel_.addAndMakeVisible(compareText_);
     libraryTitle_.setText("Library", juce::dontSendNotification);
     libraryTitle_.setFont(juce::Font(juce::FontOptions(24.0f).withStyle("Bold")));
     search_.setTextToShowWhenEmpty("Search patches", juce::Colour(textMuted));
+    selectedName_.setTextToShowWhenEmpty("Selected patch name", juce::Colour(textMuted));
     tags_.setTextToShowWhenEmpty("Tags, comma separated", juce::Colour(textMuted));
+    category_.setTextToShowWhenEmpty("Category", juce::Colour(textMuted));
+    notes_.setTextToShowWhenEmpty("Notes", juce::Colour(textMuted));
+    trashList_.setTextWhenNothingSelected("Trash is empty");
     compareText_.setMultiLine(true);
     compareText_.setReadOnly(true);
-    compareText_.setText("Select a patch to compare it with the working state.", false);
+    compareText_.setText("Selection only compares. Load explicitly to change the working state.", false);
     search_.onTextChange = [this] { refreshLibrary(); };
     favoritesOnly_.onClick = [this] { refreshLibrary(); };
-    search_.setTooltip("Searches name, category, notes and tags");
+    search_.setTooltip("Searches name, category, notes and tags; selecting never loads");
     patchList_.onChange = [this] {
         const int index = patchList_.getSelectedItemIndex();
-        if (index >= 0 && index < static_cast<int>(searchResults_.size())) {
-            currentPatch_ = searchResults_[static_cast<std::size_t>(index)];
+        selectedEntry_.reset();
+        currentPatch_.reset();
+        if (index >= 0 && index < static_cast<int>(searchEntries_.size())) {
+            selectedEntry_ = searchEntries_[static_cast<std::size_t>(index)];
+            currentPatch_ = selectedEntry_->patch;
             completeness_.setText(currentPatch_->completeness == tb3::library::Completeness::Complete ? "Complete" : "Partial",
                                   juce::dontSendNotification);
+            selectedName_.setText(juce::String::fromUTF8(currentPatch_->metadata.name.c_str()), false);
+            category_.setText(juce::String::fromUTF8(currentPatch_->metadata.category.c_str()), false);
+            notes_.setText(juce::String::fromUTF8(currentPatch_->metadata.notes.c_str()), false);
             juce::StringArray tagList;
-            for (const auto& tag : currentPatch_->metadata.tags) tagList.add(tag);
+            for (const auto& tag : currentPatch_->metadata.tags) tagList.add(juce::String::fromUTF8(tag.c_str()));
             tags_.setText(tagList.joinIntoString(", "), false);
             favorite_.setToggleState(currentPatch_->metadata.favorite, juce::dontSendNotification);
-            refreshLibraryComparison();
         }
+        for (auto* button : {&loadButton_, &renameButton_, &duplicateButton_, &trashButton_, &metadataButton_})
+            button->setEnabled(selectedEntry_.has_value());
+        refreshLibraryComparison();
     };
     loadButton_.onClick = [this] { loadPatch(); };
+    renameButton_.onClick = [this] { renamePatch(); };
+    duplicateButton_.onClick = [this] { duplicatePatch(); };
+    trashButton_.onClick = [this] { trashPatch(); };
+    restoreButton_.onClick = [this] { restorePatch(); };
+    metadataButton_.onClick = [this] { saveMetadata(); };
+    patchList_.onChange();
 
     const std::array<juce::Component*, 14> deviceComponents {&connectionTitle_, &inputPorts_, &outputPorts_,
         &refreshPortsButton_, &connectButton_, &autoReconnect_, &expertMode_, &timeoutLabel_, &timeoutSlider_,
@@ -977,19 +1044,19 @@ void MainComponent::resized() {
     auto topBar = getLocalBounds().removeFromTop(60).reduced(10, 8);
     // AC13: the Compact budget (880 px inside at 900) leaves the patch name >= 80 px;
     // Settings duplicates the Device view button and is dropped there.
-    logo_.setBounds(topBar.removeFromLeft(layout_ == Layout::Mini ? 100 : compact ? 120 : 140));
-    deviceChip_.setBounds(topBar.removeFromLeft(layout_ == Layout::Mini ? 105 : compact ? 130 : 180));
+    logo_.setBounds(topBar.removeFromLeft(layout_ == Layout::Mini ? 90 : compact ? 110 : 140));
+    deviceChip_.setBounds(topBar.removeFromLeft(layout_ == Layout::Mini ? 95 : compact ? 120 : 180));
     // A1-D1: the View / Live-Edit switch is visible in every layout, next to the device.
     liveEditButton_.setButtonText(mini ? "Live" : "Live-Edit");
     liveEditButton_.setBounds(topBar.removeFromLeft(mini ? 56 : 92).reduced(3, 1));
     // G2 6.2: 36 px showed "S..." in Mini; Settings duplicates the Device button there too.
     settingsButton_.setBounds(topBar.removeFromRight(layout_ == Layout::Full ? 86 : 0));
-    syncPill_.setBounds(topBar.removeFromRight(layout_ == Layout::Mini ? 42 : compact ? 160 : 210).reduced(4, 2));
-    // O6 (17 Nov 2026): Save and Receive are top-bar actions, not views, and stay reachable in
-    // every layout. Mini had them at width 0 since E1; at the narrowest window (720 px) the
-    // patch name still keeps more than 200 px.
+    syncPill_.setBounds(topBar.removeFromRight(layout_ == Layout::Mini ? 36 : compact ? 140 : 210).reduced(4, 2));
     receiveButton_.setBounds(topBar.removeFromRight(75).reduced(3, 1));
     sendButton_.setBounds(topBar.removeFromRight(64).reduced(3, 1));
+    saveAsButton_.setButtonText(mini ? "As" : "Save As");
+    saveAsButton_.setBounds(topBar.removeFromRight(mini ? 64 : 86).reduced(3, 1));
+    saveAsButton_.setTooltip("Save As: always creates a new patch id from the current working state");
     saveButton_.setBounds(topBar.removeFromRight(60).reduced(3, 1));
     dirtyIndicator_.setBounds(topBar.removeFromRight(18));
     patchName_.setBounds(topBar.reduced(8, 1));
@@ -1050,7 +1117,12 @@ void MainComponent::resized() {
                                std::max(contentBounds.getHeight(), required));
     }
 
-    auto lib = libraryPanel_.getLocalBounds().reduced(14);
+    libraryViewport_.setBounds(libraryPanel_.getLocalBounds());
+    const int libraryContentHeight = 630;
+    const bool libraryScroll = libraryContentHeight > libraryViewport_.getHeight();
+    libraryContent_.setSize(std::max(100, libraryViewport_.getWidth() - (libraryScroll ? libraryViewport_.getScrollBarThickness() : 0)),
+                            libraryContentHeight);
+    auto lib = libraryContent_.getLocalBounds().reduced(14);
     libraryTitle_.setBounds(lib.removeFromTop(42));
     auto searchRow = lib.removeFromTop(38);
     favoritesOnly_.setBounds(searchRow.removeFromRight(140).reduced(6, 3));
@@ -1059,10 +1131,21 @@ void MainComponent::resized() {
     else libraryProblems_.setBounds({});
     patchList_.setBounds(lib.removeFromTop(42).reduced(0, 3));
     completeness_.setBounds(lib.removeFromTop(32));
+    selectedName_.setBounds(lib.removeFromTop(38).reduced(0, 3));
     tags_.setBounds(lib.removeFromTop(38).reduced(0, 3));
+    category_.setBounds(lib.removeFromTop(38).reduced(0, 3));
+    notes_.setBounds(lib.removeFromTop(38).reduced(0, 3));
     favorite_.setBounds(lib.removeFromTop(30));
-    loadButton_.setBounds(lib.removeFromTop(38).removeFromLeft(140));
-    compareText_.setBounds(lib.reduced(0, 6));
+    auto actionRow = lib.removeFromTop(38);
+    loadButton_.setBounds(actionRow.removeFromLeft(120).reduced(2));
+    renameButton_.setBounds(actionRow.removeFromLeft(90).reduced(2));
+    duplicateButton_.setBounds(actionRow.removeFromLeft(95).reduced(2));
+    trashButton_.setBounds(actionRow.removeFromLeft(85).reduced(2));
+    auto trashRow = lib.removeFromTop(38);
+    metadataButton_.setBounds(trashRow.removeFromLeft(100).reduced(2));
+    restoreButton_.setBounds(trashRow.removeFromLeft(100).reduced(2));
+    trashList_.setBounds(trashRow.reduced(2));
+    compareText_.setBounds(lib.withHeight(145).reduced(0, 6));
 
     auto device = devicePanel_.getLocalBounds().reduced(14);
     connectionTitle_.setBounds(device.removeFromTop(44));
@@ -1241,8 +1324,10 @@ bool MainComponent::selectionMatchesSession() const {
 }
 
 void MainComponent::refreshLibrary() {
+    const auto previousPath = selectedEntry_ ? selectedEntry_->sourcePath : std::filesystem::path {};
     auto report = library_.searchReport(search_.getText().toStdString(), std::nullopt, favoritesOnly_.getToggleState());
     searchResults_ = std::move(report.patches);
+    searchEntries_ = std::move(report.entries);
     juce::String problems, problemDetail;
     if (!report.unreadable.empty()) {
         problems = juce::String(static_cast<int>(report.unreadable.size()))
@@ -1263,14 +1348,34 @@ void MainComponent::refreshLibrary() {
                       std::nullopt});
         resized();
     }
-    patchList_.clear();
+    patchList_.clear(juce::dontSendNotification);
     int id = 1;
-    for (const auto& patch : searchResults_) patchList_.addItem(patch.metadata.name, id++);
-    if (!searchResults_.empty()) patchList_.setSelectedItemIndex(0);
+    int selectedIndex = -1;
+    for (std::size_t index = 0; index < searchEntries_.size(); ++index) {
+        patchList_.addItem(juce::String::fromUTF8(searchEntries_[index].patch.metadata.name.c_str()), id++);
+        if (!previousPath.empty() && searchEntries_[index].sourcePath == previousPath) selectedIndex = static_cast<int>(index);
+    }
+    if (selectedIndex >= 0) patchList_.setSelectedItemIndex(selectedIndex, juce::dontSendNotification);
+    patchList_.onChange();
+    refreshTrash();
+}
+
+void MainComponent::refreshTrash() {
+    trashEntries_ = library_.trash();
+    trashList_.clear(juce::dontSendNotification);
+    int id = 1;
+    for (const auto& entry : trashEntries_)
+        trashList_.addItem(juce::String::fromUTF8(entry.originalName.c_str()), id++);
+    trashList_.setTextWhenNothingSelected(trashEntries_.empty() ? "Trash is empty" : juce::String(static_cast<int>(trashEntries_.size())) + " item(s) in Trash");
+    if (!trashEntries_.empty()) trashList_.setSelectedItemIndex(0, juce::dontSendNotification);
+    restoreButton_.setEnabled(!trashEntries_.empty());
 }
 
 void MainComponent::refreshLibraryComparison() {
-    if (!currentPatch_) return;
+    if (!currentPatch_) {
+        compareText_.setText("Selection only compares. Load explicitly to change the working state.", false);
+        return;
+    }
     const auto differences = tb3::library::compare(*currentPatch_, state_, engine_.extendedLayerEnabled());
     std::ostringstream out;
     out << "Compare: patch / working / trust\n";
@@ -1284,32 +1389,200 @@ void MainComponent::refreshLibraryComparison() {
     compareText_.setText(out.str(), false);
 }
 
-void MainComponent::savePatch() {
-    const auto name = patchName_.getText().isEmpty() ? juce::String("Untitled") : patchName_.getText();
-    auto id = name.toLowerCase().retainCharacters("abcdefghijklmnopqrstuvwxyz0123456789-_").toStdString();
-    if (id.empty()) id = "patch";
-    auto patch = engine_.captureCurrentPatch(id, name.toStdString());
-    const auto rawTags = juce::StringArray::fromTokens(tags_.getText(), ",", "\"");
+void MainComponent::showLibraryStatus(const juce::String& message, const juce::String& detail, bool error) {
+    transferStatus_.setColour(juce::Label::textColourId, juce::Colour(error ? hardError : observed));
+    transferStatus_.setText(message, juce::dontSendNotification);
+    transferStatus_.setTooltip(detail);
+}
+
+void MainComponent::clearPatchReference() {
+    referencePatchId_.clear();
+    referencePatchName_.clear();
+    referencePatchPath_.clear();
+    referencePatchDigest_.clear();
+}
+
+void MainComponent::adoptPatchReference(const tb3::library::LibraryEntry& entry) {
+    referencePatchId_ = entry.patch.metadata.id;
+    referencePatchName_ = entry.patch.metadata.name;
+    referencePatchPath_ = entry.sourcePath;
+    referencePatchDigest_ = entry.digest;
+    workingMetadata_ = entry.patch.metadata;
+}
+
+tb3::library::PatchMetadata MainComponent::metadataFromEditors() const {
+    auto metadata = selectedEntry_ ? selectedEntry_->patch.metadata : tb3::library::PatchMetadata {};
+    metadata.name = selectedName_.getText().toStdString();
+    metadata.category = category_.getText().toStdString();
+    metadata.notes = notes_.getText().toStdString();
+    metadata.tags.clear();
+    auto rawTags = juce::StringArray::fromTokens(tags_.getText(), ",", "\"");
     for (auto tag : rawTags) {
         tag = tag.trim();
-        if (tag.isNotEmpty()) patch.metadata.tags.insert(tag.toStdString());
+        if (tag.isNotEmpty()) metadata.tags.insert(tag.toStdString());
     }
-    patch.metadata.favorite = favorite_.getToggleState();
-    // R2 F07/F09: "Saved", the selection and the new reference only after commit.
-    const auto outcome = tb3::ui::savePatchAndAdoptReference(engine_, library_, patch);
-    transferStatus_.setColour(juce::Label::textColourId, juce::Colour(outcome.saved ? observed : hardError));
-    transferStatus_.setText(juce::String::fromUTF8(tb3::ui::saveStatusText(outcome, patch.metadata.name).c_str()),
-                            juce::dontSendNotification);
-    transferStatus_.setTooltip(juce::String::fromUTF8(outcome.error.c_str()));
-    if (!outcome.saved) {
-        log_.add({studio::core::Clock::now(), studio::diagnostics::Direction::System, {},
-                  "Library save failed: " + outcome.error, std::nullopt});
+    metadata.favorite = favorite_.getToggleState();
+    return metadata;
+}
+
+void MainComponent::savePatch() {
+    if (referencePatchId_.empty() || referencePatchPath_.empty()
+        || patchName_.getText() != juce::String::fromUTF8(referencePatchName_.c_str())) {
+        savePatchAs();
         return;
     }
-    currentPatch_ = patch;
-    referencePatchId_ = patch.metadata.id;
-    referencePatchName_ = patch.metadata.name;
+    std::optional<tb3::library::LibraryEntry> expected;
+    try {
+        expected = library_.verify(referencePatchPath_, referencePatchDigest_);
+    } catch (const std::exception&) {
+        clearPatchReference();
+        savePatchAs();
+        return;
+    }
+    const auto name = patchName_.getText().isEmpty() ? juce::String("Untitled") : patchName_.getText();
+    const auto target = juce::String::fromUTF8(expected->patch.metadata.name.c_str());
+    if (!confirmReplace_ || !confirmReplace_("Replace '" + target + "' with the current working state?\n\n"
+            "The previous file version will be kept in Trash. Selecting another library entry does not change this target.")) {
+        showLibraryStatus("Save abgebrochen · Arbeitsstand und Datei unverändert", {}, true);
+        return;
+    }
+    auto patch = engine_.captureCurrentPatch(expected->patch.metadata.id, name.toStdString());
+    patch.metadata = workingMetadata_;
+    patch.metadata.id = expected->patch.metadata.id;
+    patch.metadata.name = name.toStdString();
+    const auto outcome = tb3::ui::replacePatchAndAdoptReference(engine_, library_, *expected, patch);
+    if (!outcome.saved) {
+        showLibraryStatus("Save failed · previous file and working state unchanged", juce::String::fromUTF8(outcome.error.c_str()), true);
+        log_.add({studio::core::Clock::now(), studio::diagnostics::Direction::System, {},
+                  "Library replace failed: " + outcome.error, std::nullopt});
+        return;
+    }
+    adoptPatchReference(*outcome.entry);
+    selectedEntry_ = *outcome.entry;
+    currentPatch_ = outcome.entry->patch;
+    showLibraryStatus("Saved · " + target, juce::File(outcome.entry->sourcePath.wstring().c_str()).getFullPathName());
     refreshLibrary();
+}
+
+void MainComponent::savePatchAs() {
+    const auto name = patchName_.getText().isEmpty() ? juce::String("Untitled") : patchName_.getText();
+    auto patch = engine_.captureCurrentPatch({}, name.toStdString());
+    patch.metadata = workingMetadata_;
+    patch.metadata.id.clear();
+    patch.metadata.name = name.toStdString();
+    const auto outcome = tb3::ui::createPatchAndAdoptReference(engine_, library_, patch);
+    if (!outcome.saved) {
+        showLibraryStatus("Save As failed · no file changed", juce::String::fromUTF8(outcome.error.c_str()), true);
+        log_.add({studio::core::Clock::now(), studio::diagnostics::Direction::System, {},
+                  "Library Save As failed: " + outcome.error, std::nullopt});
+        return;
+    }
+    adoptPatchReference(*outcome.entry);
+    selectedEntry_ = *outcome.entry;
+    currentPatch_ = outcome.entry->patch;
+    showLibraryStatus("Saved as new · " + name,
+                      juce::String::fromUTF8(outcome.entry->patch.metadata.id.c_str()) + " · "
+                          + juce::File(outcome.entry->sourcePath.wstring().c_str()).getFullPathName());
+    refreshLibrary();
+}
+
+void MainComponent::duplicatePatch() {
+    if (!selectedEntry_) return;
+    try {
+        const auto verified = library_.verify(selectedEntry_->sourcePath, selectedEntry_->digest);
+        auto copy = library_.duplicate(verified, verified.patch.metadata.name + " Copy");
+        selectedEntry_ = copy;
+        currentPatch_ = copy.patch;
+        showLibraryStatus("Duplicated saved patch · working state unchanged",
+                          juce::File(copy.sourcePath.wstring().c_str()).getFullPathName());
+        refreshLibrary();
+    } catch (const std::exception& error) {
+        showLibraryStatus("Duplicate failed · source unchanged", juce::String::fromUTF8(error.what()), true);
+    }
+}
+
+void MainComponent::trashPatch() {
+    if (!selectedEntry_) return;
+    const auto name = juce::String::fromUTF8(selectedEntry_->patch.metadata.name.c_str());
+    if (!confirmTrash_ || !confirmTrash_("Move '" + name + "' to Trash?\n\nThe working state is kept and no MIDI is sent.")) return;
+    try {
+        const auto sourcePath = selectedEntry_->sourcePath;
+        const auto trashed = library_.moveToTrash(*selectedEntry_);
+        if (referencePatchPath_ == sourcePath) clearPatchReference();
+        selectedEntry_.reset();
+        currentPatch_.reset();
+        showLibraryStatus("Moved to Trash · " + name, juce::File(trashed.path.wstring().c_str()).getFullPathName());
+        refreshLibrary();
+    } catch (const std::exception& error) {
+        showLibraryStatus("Move to Trash failed · original unchanged", juce::String::fromUTF8(error.what()), true);
+    }
+}
+
+void MainComponent::restorePatch() {
+    const int index = trashList_.getSelectedItemIndex();
+    if (index < 0 || index >= static_cast<int>(trashEntries_.size())) return;
+    auto conflict = tb3::library::RestoreConflict::Abort;
+    const auto& entry = trashEntries_[static_cast<std::size_t>(index)];
+    if (std::filesystem::exists(entry.originalPath)) {
+        if (!confirmRestoreKeepBoth_ || !confirmRestoreKeepBoth_(juce::String::fromUTF8(entry.originalName.c_str())
+                + " already exists. Keep both by restoring under a new filename? Abort leaves both files untouched.")) {
+            showLibraryStatus("Restore abgebrochen · beide Dateien bleiben erhalten");
+            return;
+        }
+        conflict = tb3::library::RestoreConflict::KeepBoth;
+    }
+    try {
+        auto restored = library_.restore(entry, conflict);
+        selectedEntry_ = restored;
+        currentPatch_ = restored.patch;
+        showLibraryStatus("Restored · working state unchanged", juce::File(restored.sourcePath.wstring().c_str()).getFullPathName());
+        refreshLibrary();
+    } catch (const std::exception& error) {
+        showLibraryStatus("Restore failed · both files kept", juce::String::fromUTF8(error.what()), true);
+    }
+}
+
+void MainComponent::renamePatch() {
+    if (!selectedEntry_) return;
+    try {
+        auto metadata = selectedEntry_->patch.metadata;
+        metadata.name = selectedName_.getText().toStdString();
+        if (metadata.name.empty()) throw std::invalid_argument("Patch name is empty");
+        const auto oldPath = selectedEntry_->sourcePath;
+        auto renamed = library_.updateMetadata(*selectedEntry_, metadata);
+        if (referencePatchPath_ == oldPath) {
+            referencePatchPath_ = renamed.sourcePath;
+            referencePatchDigest_ = renamed.digest;
+            referencePatchId_ = renamed.patch.metadata.id;
+            referencePatchName_ = renamed.patch.metadata.name;
+        }
+        selectedEntry_ = renamed;
+        currentPatch_ = renamed.patch;
+        showLibraryStatus("Renamed saved patch · id and working state unchanged");
+        refreshLibrary();
+    } catch (const std::exception& error) {
+        showLibraryStatus("Rename failed · original unchanged", juce::String::fromUTF8(error.what()), true);
+    }
+}
+
+void MainComponent::saveMetadata() {
+    if (!selectedEntry_) return;
+    try {
+        const auto oldPath = selectedEntry_->sourcePath;
+        auto updated = library_.updateMetadata(*selectedEntry_, metadataFromEditors());
+        if (referencePatchPath_ == oldPath) {
+            referencePatchPath_ = updated.sourcePath;
+            referencePatchDigest_ = updated.digest;
+            referencePatchId_ = updated.patch.metadata.id;
+            referencePatchName_ = updated.patch.metadata.name;
+        }
+        selectedEntry_ = updated;
+        currentPatch_ = updated.patch;
+        showLibraryStatus("Metadata saved · device data and working state unchanged");
+        refreshLibrary();
+    } catch (const std::exception& error) {
+        showLibraryStatus("Metadata save failed · original unchanged", juce::String::fromUTF8(error.what()), true);
+    }
 }
 
 // R2 F08: restore the working state from the recovery file, locally and
@@ -1334,6 +1607,9 @@ void MainComponent::restoreRecoveryAtStartup() {
         const auto restored = engine_.restoreRecovery(*recovery.snapshot);
         referencePatchId_ = recovery.snapshot->referenceId;
         referencePatchName_ = recovery.snapshot->referenceName;
+        referencePatchDigest_ = recovery.snapshot->referenceDigest;
+        referencePatchPath_ = recovery.snapshot->referenceFile.empty() ? std::filesystem::path {}
+            : library_.root() / std::filesystem::path(juce::String::fromUTF8(recovery.snapshot->referenceFile.c_str()).toWideCharPointer());
         if (!referencePatchName_.empty()) patchName_.setText(juce::String::fromUTF8(referencePatchName_.c_str()), false);
         report(false, "Arbeitsstand wiederhergestellt \xC2\xB7 " + std::to_string(restored) + " Werte unbest\xC3\xA4tigt",
                recovery.legacy ? "legacy autosave (no pending context)" : "");
@@ -1347,7 +1623,9 @@ void MainComponent::restoreRecoveryAtStartup() {
 void MainComponent::autosave() {
     try {
         library_.saveRecovery(tb3::library::captureRecovery(state_, engine_.registry(), engine_.extendedLayerEnabled(),
-                                                            referencePatchId_, referencePatchName_));
+            referencePatchId_, referencePatchName_,
+            referencePatchPath_.empty() ? std::string() : juce::File(referencePatchPath_.wstring().c_str()).getFileName().toStdString(),
+            referencePatchDigest_));
         autosaveFailing_ = false;
     } catch (const std::exception& error) {
         // Never silent (R2 F08): logged every time, shown once per failure streak.
@@ -1366,16 +1644,26 @@ void MainComponent::autosave() {
 void MainComponent::loadPatch() {
     if (!currentPatch_) return;
     try {
-        engine_.loadPreset(*currentPatch_); // atomic: on error nothing changed (R2 F09)
+        std::optional<tb3::library::LibraryEntry> verified;
+        if (selectedEntry_) verified = library_.verify(selectedEntry_->sourcePath, selectedEntry_->digest);
+        engine_.loadPreset(verified ? verified->patch : *currentPatch_);
+        if (verified) {
+            selectedEntry_ = *verified;
+            currentPatch_ = verified->patch;
+            adoptPatchReference(*verified);
+        } else {
+            clearPatchReference();
+            referencePatchId_ = currentPatch_->metadata.id;
+            referencePatchName_ = currentPatch_->metadata.name;
+            workingMetadata_ = currentPatch_->metadata;
+        }
     } catch (const std::exception& error) {
         transferStatus_.setColour(juce::Label::textColourId, juce::Colour(hardError));
         transferStatus_.setText("Load rejected \xC2\xB7 nothing changed", juce::dontSendNotification);
         transferStatus_.setTooltip(juce::String::fromUTF8(error.what()));
         return;
     }
-    referencePatchId_ = currentPatch_->metadata.id;
-    referencePatchName_ = currentPatch_->metadata.name;
-    patchName_.setText(currentPatch_->metadata.name, false);
+    patchName_.setText(juce::String::fromUTF8(currentPatch_->metadata.name.c_str()), false);
 }
 
 void MainComponent::sendPatch() {
@@ -1454,11 +1742,8 @@ void MainComponent::refreshReceiveStatus(bool connected) {
         transferStatus_.setTooltip(detail);
         if (saved) {
             currentPatch_ = outcome->patch;
+            selectedEntry_ = outcome->entry;
             refreshLibrary();
-            // Keep the received patch selected so the list does not replace it as the current patch.
-            for (std::size_t index = 0; index < searchResults_.size(); ++index)
-                if (searchResults_[index].metadata.id == outcome->patch->metadata.id)
-                    patchList_.setSelectedItemIndex(static_cast<int>(index), juce::dontSendNotification);
         }
         juce::AlertWindow::showMessageBoxAsync(
             saved ? juce::MessageBoxIconType::InfoIcon : juce::MessageBoxIconType::WarningIcon,

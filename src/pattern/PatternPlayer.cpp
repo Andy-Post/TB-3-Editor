@@ -42,6 +42,20 @@ double PatternPlayer::elapsedMs(Clock::time_point now) const {
 }
 
 PlayOutcome PatternPlayer::play(const PatternData& pattern, Clock::time_point now) {
+    return start(pattern, 0, false, now);
+}
+
+PlayOutcome PatternPlayer::playRecordingPass(const PatternData& pattern, int leadInSteps, Clock::time_point now) {
+    if (pattern.steps.size() > 32)
+        return {false, PlayRefusal::InvalidPattern, "Externe MIDI-Aufnahme ist auf 32 Steps begrenzt"};
+    if (pattern.stepsPerBeat != 3 && pattern.stepsPerBeat != 4)
+        return {false, PlayRefusal::InvalidPattern, "Externe MIDI-Aufnahme verlangt 3 oder 4 Steps pro Viertelnote"};
+    if (leadInSteps < 0 || leadInSteps > 16)
+        return {false, PlayRefusal::InvalidPattern, "Vorzähler außerhalb 0..16 Steps"};
+    return start(pattern, leadInSteps, true, now);
+}
+
+PlayOutcome PatternPlayer::start(const PatternData& pattern, int leadInSteps, bool recording, Clock::time_point now) {
     if (!released_)
         return {false, PlayRefusal::NotReleased,
                 "Hardware-Playback ist gesperrt (Freigabe nur f\xC3\xBCr diese Sitzung)"};
@@ -53,22 +67,24 @@ PlayOutcome PatternPlayer::play(const PatternData& pattern, Clock::time_point no
     current_ = pattern;
     nextPattern_.reset();
     playing_ = true;
+    recordingPass_ = recording;
+    recordingPassComplete_ = false;
     lastStopReason_ = StopReason::None;
     cleanupPending_ = false;
     startedAt_ = now;
     generation_ = engine_.connectionGeneration();
     nextLoop_ = 0;
-    nextLoopStartMs_ = 0.0;
+    nextLoopStartMs_ = static_cast<double>(leadInSteps) * stepMilliseconds(current_);
     lastElapsedMs_ = 0.0;
     queue_.clear();
     skippedNotes_.clear();
     scheduleLoop();
-    tick(now);
+    if (!recording) tick(now);
     return {playing_, playing_ ? PlayRefusal::None : PlayRefusal::EngineRefused, playing_ ? "" : "Playback abgebrochen"};
 }
 
 void PatternPlayer::updatePattern(const PatternData& pattern) {
-    if (validate(pattern)) return;
+    if (recordingPass_ || validate(pattern)) return;
     if (!playing_) {
         current_ = pattern;
         return;
@@ -79,9 +95,10 @@ void PatternPlayer::updatePattern(const PatternData& pattern) {
     if (boundary < lastElapsedMs_) return;
     std::set<std::uint64_t> replacedNotes;
     for (const auto& [key, event] : queue_)
-        if (event.on && key.timeMs >= boundary) replacedNotes.insert(event.noteId);
+        if (event.kind == Event::Kind::NoteOn && key.timeMs >= boundary) replacedNotes.insert(event.noteId);
     for (auto it = queue_.begin(); it != queue_.end();) {
-        if ((it->second.on && it->first.timeMs >= boundary) || (!it->second.on && replacedNotes.contains(it->second.noteId)))
+        if ((it->second.kind == Event::Kind::NoteOn && it->first.timeMs >= boundary)
+            || (it->second.kind == Event::Kind::NoteOff && replacedNotes.contains(it->second.noteId)))
             it = queue_.erase(it);
         else
             ++it;
@@ -91,18 +108,31 @@ void PatternPlayer::updatePattern(const PatternData& pattern) {
 }
 
 void PatternPlayer::scheduleLoop() {
+    if (recordingPass_ && nextLoop_ > 0) return;
     if (nextPattern_) {
         current_ = *nextPattern_;
         nextPattern_.reset();
     }
     const double tickMs = stepMilliseconds(current_) / static_cast<double>(ticksPerStep(profile_));
     const double loopStart = nextLoopStartMs_;
+    if (recordingPass_) {
+        const auto stepMs = stepMilliseconds(current_);
+        for (std::size_t i = 0; i < current_.steps.size(); ++i) {
+            const auto& step = current_.steps[i];
+            const auto at = loopStart + static_cast<double>(i) * stepMs;
+            queue_.emplace(Key {at, 0, sequence_++},
+                           Event {Event::Kind::Control, 0, step.s ? 127 : 0, 102, 0});
+            queue_.emplace(Key {at, 0, sequence_++},
+                           Event {Event::Kind::Control, 0, step.a ? 127 : 0, 103, 0});
+        }
+    }
     for (const auto& note : buildLoopNotes(current_, profile_)) {
         const auto id = nextNoteId_++;
+        const auto velocity = recordingPass_ ? profile_.velocityNormal : note.velocity;
         queue_.emplace(Key {loopStart + note.onTick * tickMs, 1, sequence_++},
-                       Event {true, note.pitch, note.velocity, id});
+                       Event {Event::Kind::NoteOn, note.pitch, velocity, 0, id});
         queue_.emplace(Key {loopStart + note.offTick * tickMs, 2, sequence_++},
-                       Event {false, note.pitch, 0, id});
+                       Event {Event::Kind::NoteOff, note.pitch, 0, 0, id});
     }
     nextLoopStartMs_ = loopStart + static_cast<double>(current_.steps.size()) * stepMilliseconds(current_);
     ++nextLoop_;
@@ -118,6 +148,8 @@ void PatternPlayer::abortWithoutSending(StopReason reason) {
     skippedNotes_.clear();
     nextPattern_.reset();
     playing_ = false;
+    recordingPass_ = false;
+    recordingPassComplete_ = false;
     lastStopReason_ = reason;
     engine_.endPatternPlayback();
 }
@@ -138,18 +170,30 @@ void PatternPlayer::tick(Clock::time_point now) {
     const double elapsed = elapsedMs(now);
     lastElapsedMs_ = elapsed;
     const double loopMs = static_cast<double>(current_.steps.size()) * stepMilliseconds(current_);
-    // Fell behind by more than a loop (stalled thread): skip whole loops instead of a burst.
-    while (nextLoopStartMs_ + loopMs <= elapsed) {
-        nextLoopStartMs_ += loopMs;
-        ++nextLoop_;
+    if (!recordingPass_) {
+        // Fell behind by more than a loop (stalled thread): skip whole loops instead of a burst.
+        while (nextLoopStartMs_ + loopMs <= elapsed) {
+            nextLoopStartMs_ += loopMs;
+            ++nextLoop_;
+        }
+        while (nextLoopStartMs_ <= elapsed + loopMs) scheduleLoop();
     }
-    while (nextLoopStartMs_ <= elapsed + loopMs) scheduleLoop();
 
     while (!queue_.empty() && queue_.begin()->first.timeMs <= elapsed) {
         const auto [key, event] = *queue_.begin();
         queue_.erase(queue_.begin());
-        const auto status = static_cast<std::uint8_t>((event.on ? 0x90 : 0x80) | (channel_ - 1));
-        if (event.on) {
+        if (event.kind == Event::Kind::Control) {
+            const std::array<std::uint8_t, 3> message {static_cast<std::uint8_t>(0xb0 | (channel_ - 1)),
+                                                       static_cast<std::uint8_t>(event.controller),
+                                                       static_cast<std::uint8_t>(event.velocity)};
+            if (!engine_.sendPatternMessage(message)) {
+                abortWithoutSending(StopReason::Disconnected);
+                return;
+            }
+            continue;
+        }
+        const auto status = static_cast<std::uint8_t>((event.kind == Event::Kind::NoteOn ? 0x90 : 0x80) | (channel_ - 1));
+        if (event.kind == Event::Kind::NoteOn) {
             if (elapsed - key.timeMs > lateLimitMs) {
                 ++skippedLate_;
                 skippedNotes_.push_back(event.noteId);
@@ -179,6 +223,11 @@ void PatternPlayer::tick(Clock::time_point now) {
             if (--open->second <= 0) sounding_.erase(open);
             ++notesOff_;
         }
+    }
+    if (recordingPass_ && elapsed >= nextLoopStartMs_) {
+        recordingPassComplete_ = true;
+        stop(StopReason::User);
+        recordingPassComplete_ = true;
     }
 }
 
@@ -210,6 +259,8 @@ void PatternPlayer::stop(StopReason reason) {
     skippedNotes_.clear();
     nextPattern_.reset();
     playing_ = false;
+    recordingPass_ = false;
+    recordingPassComplete_ = false;
     lastStopReason_ = reason;
     engine_.endPatternPlayback();
 }

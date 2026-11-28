@@ -2,9 +2,9 @@
 
 **English** | [Deutsch](BUILD.de.md)
 
-This guide builds the **standalone editor** from the public repository on Windows. The documented toolchain is Windows x64, CMake 4.1.3, Visual Studio 2019 Build Tools (MSVC 19.29/v142), Windows SDK 10.0.19041, JUCE 9.0.2 and WebView2 SDK 1.0.3485.44. Newer compatible MSVC toolsets are accepted by the source but are not covered by the recorded release evidence.
+This guide builds the **standalone editor** from the public repository on Windows. The documented toolchain is Windows x64, CMake 3.31.12, Visual Studio 2019 Build Tools (MSVC 19.29/v142), Windows SDK 10.0.19041, JUCE 9.0.2 and WebView2 SDK 1.0.3485.44. Newer compatible MSVC toolsets are accepted by the source but are not covered by the recorded release evidence.
 
-No build or test was run while preparing or updating this documentation. Results quoted here belong to accepted production commit `3de45ba` and embedded generator commit `bfa4897`, not to a new environment.
+The 0.3.0 release package was built and verified on origin commit `d541cec63f0b601e3997092e5c55bd8902eb0fb6` with embedded generator commit `bfa4897`. Historical 0.1.0 results remain bound to `3de45ba`; neither result is a promise about other build environments.
 
 ## 1. Prerequisites
 
@@ -48,7 +48,6 @@ From the repository root in PowerShell:
 ```powershell
 cmake -S . -B build/standalone -G "Visual Studio 16 2019" -A x64 `
   -DTB3_BUILD_APP=ON `
-  -DTB3_BUILD_VST3=OFF `
   -DTB3_PATTERN_LAB_WEBVIEW=ON `
   -DTB3_FETCH_JUCE=ON
 ```
@@ -94,7 +93,6 @@ Use the exact JUCE 9.0.2 source tree and prevent network access:
 ```powershell
 cmake -S . -B build/standalone -G "Visual Studio 16 2019" -A x64 `
   -DTB3_BUILD_APP=ON `
-  -DTB3_BUILD_VST3=OFF `
   -DTB3_FETCH_JUCE=ON `
   -DFETCHCONTENT_FULLY_DISCONNECTED=ON `
   -DFETCHCONTENT_SOURCE_DIR_JUCE="D:\tb3-dependencies\JUCE-9.0.2" `
@@ -110,7 +108,6 @@ The editor can compile without WebView2, but Pattern Lab will show the documente
 ```powershell
 cmake -S . -B build/no-webview -G "Visual Studio 16 2019" -A x64 `
   -DTB3_BUILD_APP=ON `
-  -DTB3_BUILD_VST3=OFF `
   -DTB3_PATTERN_LAB_WEBVIEW=OFF
 ```
 
@@ -123,7 +120,6 @@ The public repository exposes only the product options below. There are no `TB3_
 | Option | Default | Purpose |
 |---|---:|---|
 | `TB3_BUILD_APP` | ON | Standalone JUCE application |
-| `TB3_BUILD_VST3` | ON | Separate, non-equivalent VST3 editor |
 | `TB3_FETCH_JUCE` | ON | Fetch pinned JUCE 9.0.2 if no package is found |
 | `TB3_PATTERN_LAB_WEBVIEW` | ON | Embed Pattern Lab when the SDK is available |
 | `TB3_WEBVIEW2_PACKAGE_LOCATION` | empty | Optional local parent of the WebView2 package; otherwise public download |
@@ -132,23 +128,12 @@ The public repository exposes only the product options below. There are no `TB3_
 
 ```powershell
 cmake -S . -B build/core `
-  -DTB3_BUILD_APP=OFF `
-  -DTB3_BUILD_VST3=OFF
+  -DTB3_BUILD_APP=OFF
 cmake --build build/core --config Release
 ctest --test-dir build/core -C Release --output-on-failure
 ```
 
-This runs the hardware-free Core, Pattern Core and VST3 adapter tests without JUCE or WebView2.
-
-### VST3
-
-Enable `TB3_BUILD_VST3=ON` in a JUCE-enabled configuration. The output is normally under:
-
-```text
-build/<config>/TB3VST3_artefacts/Release/VST3/TB-3 Editor.vst3
-```
-
-The VST3 has no Pattern Lab and no host MIDI/SysEx bus. Its earlier host evidence does not replace standalone or current hardware verification.
+This runs the hardware-free Core and Pattern Core tests without JUCE or WebView2. The public source tree contains only standalone-product targets.
 
 ## 6. Rebuild Pattern Generator V5 (optional)
 
@@ -200,7 +185,7 @@ The source package includes build instructions in `source/BAUEN.txt`. In outline
 
 1. Extract the editor, generator, JUCE and Preact archives.
 2. Extract the `.nupkg` into `<sdk>/Microsoft.Web.WebView2.1.0.3485.44`.
-3. Configure with `TB3_BUILD_APP=ON` and `TB3_BUILD_VST3=OFF`.
+3. Configure with `TB3_BUILD_APP=ON` and `TB3_PATTERN_LAB_WEBVIEW=ON`.
 4. Use `FETCHCONTENT_FULLY_DISCONNECTED=ON` and `FETCHCONTENT_SOURCE_DIR_JUCE` for offline JUCE resolution.
 5. Set `TB3_WEBVIEW2_PACKAGE_LOCATION` to the SDK parent.
 6. Build Release, run CTest and compare the staged Pattern Lab hashes.

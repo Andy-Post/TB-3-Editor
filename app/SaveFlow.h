@@ -14,6 +14,7 @@ namespace tb3::ui {
 struct SaveOutcome {
     bool saved { false };
     std::string error;
+    std::optional<library::LibraryEntry> entry;
 };
 
 inline SaveOutcome savePatchAndAdoptReference(engine::Tb3Engine& engine, library::PatchLibrary& library,
@@ -26,6 +27,34 @@ inline SaveOutcome savePatchAndAdoptReference(engine::Tb3Engine& engine, library
         return outcome;
     }
     engine.adoptSavedReference(patch);
+    outcome.saved = true;
+    return outcome;
+}
+
+inline SaveOutcome createPatchAndAdoptReference(engine::Tb3Engine& engine, library::PatchLibrary& library,
+                                                const library::Patch& patch) {
+    SaveOutcome outcome;
+    try {
+        outcome.entry = library.create(patch);
+    } catch (const std::exception& error) {
+        outcome.error = error.what();
+        return outcome;
+    }
+    engine.adoptSavedReference(outcome.entry->patch);
+    outcome.saved = true;
+    return outcome;
+}
+
+inline SaveOutcome replacePatchAndAdoptReference(engine::Tb3Engine& engine, library::PatchLibrary& library,
+                                                 const library::LibraryEntry& expected, const library::Patch& patch) {
+    SaveOutcome outcome;
+    try {
+        outcome.entry = library.replace(expected, patch);
+    } catch (const std::exception& error) {
+        outcome.error = error.what();
+        return outcome;
+    }
+    engine.adoptSavedReference(outcome.entry->patch);
     outcome.saved = true;
     return outcome;
 }

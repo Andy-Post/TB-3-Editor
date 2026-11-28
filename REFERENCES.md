@@ -19,4 +19,4 @@ Diese Quelle ist weder offizielle Roland-Dokumentation noch Grundlage für nicht
 
 ## Softwarequellen
 
-JUCE, Preact, Microsoft WebView2 und die VST3-Integration sind mit Versionen, Fundorten und Lizenzinformationen in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) aufgeführt.
+JUCE, Preact und Microsoft WebView2 sind mit Versionen, Fundorten und Lizenzinformationen in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) aufgeführt.

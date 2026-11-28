@@ -219,14 +219,16 @@ void receiveRunsReadAllOnceThenSavesOnePatch() {
     require(outcome && outcome->result == tb3::ui::ReceiveResult::Saved && !flow.active(), "complete receive not saved");
     require(outcome->summary.blocksRead == 4 && outcome->summary.unknownRq1Readable == 0,
             "Receive summary does not reflect the complete read");
-    require(patchCount() == 1 && library.load("received-1").completeness == tb3::library::Completeness::Partial
-                && outcome->patch && outcome->patch->metadata.id == "received-1",
-            "Receive did not store exactly one received patch");
+    require(patchCount() == 1 && outcome->entry && outcome->patch
+                && library.verify(outcome->entry->sourcePath, outcome->entry->digest).patch.completeness == tb3::library::Completeness::Partial
+                && outcome->patch->metadata.id == outcome->entry->patch.metadata.id
+                && outcome->patch->metadata.id != "received-1",
+            "Receive did not store exactly one patch under a new independent id");
     require(!flow.poll(engine, state, library, true, "Untitled", "received-2") && patchCount() == 1,
             "Receive stored a second patch after completion");
     require(tb3::ui::receiveStatusText(*outcome).find("gespeichert") != std::string::npos
                 && tb3::ui::receiveStatusText(*outcome).find("nicht") == std::string::npos
-                && tb3::ui::receiveDetailText(*outcome).find("received-1") != std::string::npos,
+                && tb3::ui::receiveDetailText(*outcome).find(outcome->patch->metadata.id) != std::string::npos,
             "Receive success feedback is missing");
     require(transport.sent().size() == sentBefore + sent.size(), "Receive sent MIDI after completion");
 

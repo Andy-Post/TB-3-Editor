@@ -69,3 +69,17 @@ Alle mehrbyteigen 0..255-Werte der mit `#` markierten Adressen sind als zwei 4-B
 <!-- GENERATED:END -->
 
 Die Effektparameter behalten die stabilen Namen `EFX1 Parameter n` und `EFX2 Parameter n`. Ihre aktuelle Bedeutung und ihr zulässiger Rohbereich folgen dem gewählten Typ aus der ebenfalls kanonischen EFX-Liste; nicht belegte Zwischenwert-Umrechnungen werden nicht ergänzt.
+
+## Direkter Pattern-Puffer (inoffiziell, Dope Robot Editor 2.21)
+
+Diese Adressen gehören nicht zur offiziellen Map. Sie bezeichnen den aktuell am Instrument gewählten Pattern-Puffer und enthalten keine Slotnummer.
+
+| Block | Adresse | DT1-Payload | RQ1-Größe | DT1-Frame |
+|---|---|---:|---:|---:|
+| Settings: Triplet, Last Step, Gate Width | `30 00 00 00` | 3 | 3 | 16 Bytes |
+| Pitch Steps 1–32 | `30 00 02 00` | 32 | 50 | 45 Bytes |
+| Slide Steps 1–32 | `30 00 04 00` | 32 | 32 | 45 Bytes |
+| Gate Steps 1–32 (`0=ON`, `1=OFF`) | `30 00 06 00` | 32 | 32 | 45 Bytes |
+| Accent Steps 1–32 | `30 00 08 00` | 32 | 32 | 45 Bytes |
+
+Die fünf DT1-Frames umfassen insgesamt 196 Bytes. Einzel-Step-DT1 addiert den nullbasierten Stepindex zur Blockadresse und sendet ein Datenbyte. Die Originalpanel-Pitchgrenzen sind 12–108. Framing und Checksumme kommen aus demselben `RolandCodec`. SYSEX-P4 bestätigte am 28.11.2026 die Live-Pufferänderung 36→37 und 63/63 unveränderte Nichtziel-Slots im Live-Backup. Das Ziel-PRM nach dem ersten Power-Cycle blieb bytegleich zum Ausgangsstand bei Pitch 36: Persistenz **FAIL**. Regulärer Cold-Read und Cold-Backup wurden gemäß Stop-Regel nicht ausgeführt. SYSEX-P5 belegte danach für Slot 34, Step 1, Pitch: Ein REALTIME-REC-Druck bei STOP öffnete `rEC`-Aufnahmebereitschaft; ohne Noten oder laufende Aufnahme war Pitch 37 nach regulärem Kaltstart per RQ1 und im finalen PRM persistent, 63/63 Nichtziel-Slots blieben bytegleich. SYSEX-P6 bestätigte anschließend den vollständigen Fünfblocktransfer auf Slot 34: exakte 196 Bytes, alle fünf Live-/Cold-Blöcke, finales PRM und 63/63 Nichtziel-Slots. Der produktive Transfer ist mit geführtem REALTIME-REC-/Kaltstart-Speichern freigegeben. F2/F3/F4-Wiremapping ist bestätigt; musikalische F2-Slide-/Tie- und F4-Accent-Semantik folgt dem bestehenden R2-Mapping und wurde nicht unabhängig akustisch neu abgenommen.

@@ -5,10 +5,16 @@
 class TB3EditorApplication final : public juce::JUCEApplication {
 public:
     const juce::String getApplicationName() override { return "TB-3 Standalone Editor"; }
-    const juce::String getApplicationVersion() override { return "0.1.0"; }
+    const juce::String getApplicationVersion() override { return JUCE_APPLICATION_VERSION_STRING; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise(const juce::String&) override {
+        juce::String offlineError;
+        if (!tb3::app::configureOfflineDataDirectory(getCommandLineParameterArray(), offlineError)) {
+            juce::NativeMessageBox::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Ungültiger Offline-Datenordner", offlineError);
+            quit();
+            return;
+        }
         const bool diagnostics = getCommandLineParameterArray().contains("--diagnostics");
         window_ = std::make_unique<Window>(getApplicationName(), diagnostics);
     }

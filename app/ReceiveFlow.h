@@ -21,6 +21,7 @@ struct ReceiveOutcome {
     ReceiveResult result { ReceiveResult::Aborted };
     ReadAllSummary summary;
     std::optional<library::Patch> patch;
+    std::optional<library::LibraryEntry> entry;
     std::string saveError; // set for SaveFailed
 };
 
@@ -75,17 +76,17 @@ public:
             return outcome;
         }
         auto patch = engine.receiveAsPatch(patchName);
-        patch.metadata.id = patchId;
-        // R2 F07: Saved only after the library committed the file.
+        (void)patchId;
         try {
-            library.save(patch);
+            const auto saved = library.create(patch);
+            outcome.patch = saved.patch;
+            outcome.entry = saved;
         } catch (const std::exception& error) {
             outcome.result = ReceiveResult::SaveFailed;
             outcome.saveError = error.what();
             return outcome;
         }
         outcome.result = ReceiveResult::Saved;
-        outcome.patch = std::move(patch);
         return outcome;
     }
 

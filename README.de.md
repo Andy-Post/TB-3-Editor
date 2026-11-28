@@ -4,13 +4,13 @@
 
 [English](README.md) | **Deutsch**
 
-> **Entwicklungsstand:** **Standalone U1/U2: FUNCTIONAL ACCEPTANCE PASS**, dokumentiert auf Produktionscommit `3de45ba` und Generator-Commit `bfa4897`. Repository-Bereinigung und Review reichen bis `192a75e`, ohne den abgenommenen Standalone-Produktcode zu verändern. Version v0.1.0 ist öffentlich verfügbar; Clean-Machine-Test und aktuelle U2-Screenshots stehen noch aus. Siehe [Aktueller Stand und Nachweise](#aktueller-stand-und-nachweise).
+> **Release-Status:** Version **0.3.0** ist das Standalone-R1+R2-Release mit sicherer Presetverwaltung, PRM-/A/B-Patternfunktionen und dem zuvor durch SYSEX-P6 abgenommenen persistenten Fünfblocktransfer. Die Release-Anwendung wurde auf Ausgangscommit `d541cec63f0b601e3997092e5c55bd8902eb0fb6` verifiziert. Clean-Machine-Test und aktuelle Screenshots stehen weiterhin aus. Siehe [Aktueller Stand und Nachweise](#aktueller-stand-und-nachweise) und die [Release Notes 0.3.0](RELEASE_NOTES.de.md).
 
 ## Download (Windows 10/11 x64)
 
-**[v0.1.0 für Windows x64 herunterladen (ZIP, 38,2 MiB)](https://github.com/Andy-Post/TB-3-Editor/releases/download/v0.1.0/TB3-Standalone-Editor-0.1.0-3de45ba.zip)** · [Release Notes](https://github.com/Andy-Post/TB-3-Editor/releases/tag/v0.1.0)
+**[v0.3.0 für Windows x64 herunterladen (ZIP)](https://github.com/Andy-Post/TB-3-Editor/releases/download/v0.3.0/TB3-Standalone-Editor-0.3.0-rc-d541cec63f0b.zip)** · [Release Notes](https://github.com/Andy-Post/TB-3-Editor/releases/tag/v0.3.0) · [SHA-256-Prüfsumme](https://github.com/Andy-Post/TB-3-Editor/releases/download/v0.3.0/TB3-Standalone-Editor-0.3.0-rc-d541cec63f0b.zip.sha256)
 
-Der Standalone-Editor **v0.1.0** wurde am 26.11.2026 funktional mit einer realen TB-3 abgenommen. Veröffentlicht ist das unveränderte Abnahme-ZIP mit SHA-256 `460247bdb1d6136c6f7d65f73dbeb1af0314156230da2bddcb30b418af5a9a24`.
+Version **0.3.0** bestand 20/20 CTests und jeweils 27/27 Offline-WebView-Selbsttests der Build- und der entpackten Paketanwendung. ZIP und internes SHA-256-Manifest sind geprüft. Für dieses Paket wurde keine neue Hardwareabnahme durchgeführt.
 
 ZIP herunterladen, vollständig entpacken und `TB-3 Standalone Editor.exe` starten. Der Ordner `PatternLab` muss neben der EXE bleiben. Weder CMake noch Visual Studio oder eine eigene Kompilierung sind nötig; das Pattern Lab benötigt die Microsoft Edge WebView2 Runtime.
 
@@ -36,7 +36,7 @@ Die Anwendung emuliert keine TB-3 und ersetzt nicht ihre Audio-Engine. Für Ger�
 - **Sound:** unabhängige Oszillator-Switch-/Level-Paare, Decay und Volume sowie ein Extended-Sicherheitsbereich in derselben Section.
 - **Effects:** Distortion sowie zwei unabhängige Multieffektblöcke mit dokumentierten Typnamen, effektabhängigen Parameternamen, Wertebereichen und Prüfung. Tatsächlich unbenutzte Slots werden ohne Platzhalter ausgeblendet.
 - **Extended Layer:** optional aktivierbare, manuell gelesene LFO-/VCF-Werte auf Grundlage von Reverse Engineering. Nur für LFO Retrigger existiert ein bestätigter Einzelwert-Schreibpfad; alle anderen Extended-Werte sind schreibgeschützt.
-- **Library:** lokale `.tb3patch`-Dateien, Suche, Tags, Favoriten, Complete-/Partial-Anzeige und Vergleich zwischen Patch und Arbeitszustand.
+- **Library:** lokale `.tb3patch`-Dateien mit namensunabhängigen IDs, quellpfad-/Digest-prüfendem Save/Save As, bestätigtem Replace, Papierkorb/Restore, Rename/Duplicate und verlustfreien Metadaten; Suche, Tags, Favoriten, Complete-/Partial-Anzeige und Vergleich bleiben erhalten.
 - **Recovery:** atomare Speicherung, Autosave des Arbeitsstands alle fünf Sekunden, Speichern beim Schließen und Quarantäne defekter Recovery-Dateien — niemals automatisches Replay an die Hardware.
 - **Direkte Pattern-Bearbeitung:** Gate/Tie/Rest, Pitch, Oktave, Accent, Slide, Rotate, Transpose und Last Step für A und B. A-Edits werden Teil der Generierungshistory; B besitzt unabhängiges manuelles Undo/Redo.
 - **Pattern Generator V5:** MIDI-/JSON-Import, Mutation mit Seed, fünf Abstandszonen, deterministische Ein-Eingriff-Nachbarn, Masken, Distanzvergleich, Verlauf und SMF-Export.
@@ -51,7 +51,7 @@ Die fünf Zonen heißen **Nuance**, **Variante**, **Geschwister**, **Neuinterpre
 
 Du kannst auch ganz ohne Generierung arbeiten: **B aus A anlegen** erzeugt eine bearbeitbare Kopie, und A wie B lassen sich direkt in der Pattern-Darstellung ändern. Das native Projektformat Version 2 speichert A, B, deren aktuelle Werte, gewählten Slot/Quelle, Tempo und Generatorparameter atomar mit Vorabstand und Recovery. Generierungshistory, Masken und manuelle Undo-/Redo-Stapel bleiben sitzungsbezogen.
 
-Pattern Lab ist keine DAW und kein Librarian für den TB-3-Pattern-Speicher. Der interne Pattern-Speicher der TB-3 wird niemals beschrieben. Der Generator benötigt eine vorhandene Quelle; einen Ein-Klick-Generator für leere Patterns gibt es nicht.
+Pattern Lab ist keine DAW. A/B-Playback und TB-3-Transport allein schreiben nicht in den internen Pattern-Speicher. Der separate, ausdrücklich bestätigte Fünfblock-SysEx-Patterntransfer ist nach SYSEX-P6 mit Read-before-write, 196-Byte-Live-Verifikation und geführtem REALTIME-REC-/Kaltstart-Speichervorgang freigegeben. Der Generator benötigt eine vorhandene Quelle; einen Ein-Klick-Generator für leere Patterns gibt es nicht.
 
 [Pattern Generator V5 und direkte Bearbeitung](docs/USER_GUIDE.de.md#13-pattern-generator-v5-im-detail) · [Vollständige Funktionsübersicht](docs/FEATURES.de.md)
 
@@ -116,15 +116,15 @@ Für die Diagnose wird dieselbe EXE aus PowerShell gestartet:
 | Screenshot-Bestand und Shotlist | [SCREENSHOTS.md](docs/SCREENSHOTS.md) | [SCREENSHOTS.de.md](docs/SCREENSHOTS.de.md) |
 | Veröffentlichungsreife und Lizenzprüfung | [RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) | [RELEASE_CHECKLIST.de.md](docs/RELEASE_CHECKLIST.de.md) |
 | Änderungsverlauf | [CHANGELOG.md](CHANGELOG.md) | [CHANGELOG.de.md](CHANGELOG.de.md) |
-| U2-Funktionsabnahme | [U2_MANUELLE_ABNAHME.md](docs/U2_MANUELLE_ABNAHME.md) | Deutsches Original |
 
-Protokolltabellen, Architektur und datierte Hardwarenachweise bleiben für Entwickler verfügbar: [PARAMETER-MAP.md](PARAMETER-MAP.md), [SYSEX-MAP.md](SYSEX-MAP.md), [docs/architecture.md](docs/architecture.md), [docs/state-model.md](docs/state-model.md), [docs/testing.md](docs/testing.md) und der öffentliche [U2-Abnahmebericht](docs/U2_MANUELLE_ABNAHME.md). Historische Planungs- und Abnahmeunterlagen unter `artifacts/` in älteren Revisionen sind keine aktuelle Benutzerdokumentation. Mit U3 wurden Legacy-Java-/Maven-Quellen und Entwicklungsartefakte aus dem aktiven reproduzierbaren C++-Checkout in ein externes Archiv verschoben.
+Protokolltabellen, Architektur und Softwaretest-Dokumentation bleiben für Entwickler verfügbar: [PARAMETER-MAP.md](PARAMETER-MAP.md), [SYSEX-MAP.md](SYSEX-MAP.md), [docs/architecture.md](docs/architecture.md), [docs/state-model.md](docs/state-model.md) und [docs/testing.md](docs/testing.md). Historische Abnahmeergebnisse sind in dieser README und im Changelog zusammengefasst; rohe Hardwareberichte, internes Entwicklungsmaterial und Release-Binärdateien werden nicht im öffentlichen Quellbaum versioniert.
 
 ## Aktueller Stand und Nachweise
 
 Die Dokumentation unterscheidet vier Ebenen: **implementiert**, **per Software getestet**, **auf einem bestimmten Hardwarebuild bestätigt** und **geplant/nicht verfügbar**.
 
-- Abgenommener Standalone-Produktionscommit: `3de45babe949c77eedd865426b9ebec344a2a4e7`.
+- Standalone-Release 0.3.0: Binär-Ausgangscommit `d541cec63f0b601e3997092e5c55bd8902eb0fb6`; 20/20 CTests und je 27/27 Offline-Selbsttests von Build und entpacktem Paket bestanden. Der historische SYSEX-P6-Lauf bestätigte den persistenten Fünfblocktransfer auf Slot 34 mit 63/63 unveränderten Nichtziel-Slots; es wird kein neuer Hardwarelauf behauptet.
+- Abgenommener Standalone-0.1.0-Produktionscommit: `3de45babe949c77eedd865426b9ebec344a2a4e7`.
 - Quellstand des eingebetteten Pattern Lab: `bfa4897b68017b1eb8b10f898057428999686ba3`.
 - Dokumentation/Repository-Review bis `192a75e7cb4ba51caab920ae11e66440873a2bcd`; die späteren U3-Änderungen sind Bereinigung/Dokumentation, keine erneute Hardwareabnahme.
 - Finale manuelle U2-FIX2-Abnahme vom 26. November 2026: **FIX2.01–FIX2.04 PASS; FIX2.05 PASS im protokollierten Umfang**. Geprüft wurden Hardware-Start/Stop, Live-Tempo, Hardware-/Softwarewechsel, Panic und Disconnect/Reconnect.
@@ -136,7 +136,7 @@ Die Dokumentation unterscheidet vier Ebenen: **implementiert**, **per Software g
 ### Bekannte Einschränkungen
 
 - Der Gesamtpatch-`Send` ist bewusst deaktiviert. Einzelne unterstützte Parameter werden nur durch bewusste Live-Edit-Aktionen nach bestätigter TB-3-Identity geschrieben.
-- Interne TB-3-Patterns lassen sich weder importieren noch in den Gerätespeicher schreiben. Program Change, Pattern-/Tone-Auswahl, Factory Reset, Firmware und Bootloader werden nicht gesteuert. Der globale TB-3-Transport startet das bereits am Instrument gewählte Pattern.
+- Der direkte Pattern-Fünfblocktransfer ist nach SYSEX-P6 mit bestätigtem Zielslot, Live-Rücklesung und geführtem REALTIME-REC-/Kaltstart-Speichern freigegeben. Die Hardwareabnahme erfolgte auf Slot 34; andere Slots wurden nicht einzeln getestet. Program Change, Pattern-/Tone-Auswahl, Factory Reset, Firmware und Bootloader werden nicht gesteuert. Der globale TB-3-Transport startet das bereits am Instrument gewählte Pattern, ohne Pattern-Speicher zu schreiben.
 - Nicht alle Live-CC-Werte sind per RQ1 lesbar. Fehlende Geräte-Echos werden nicht simuliert; ein gesendeter Wert kann deshalb `WRITTEN` statt `OBSERVED` bleiben.
 - `Modulation`, `Expression` sowie ausgehende `Pattern Slide`-/`Pattern Accent`-Steuerung sind nicht freigegeben. Für Scatter existiert kein aussagekräftiges Inbound-Mapping von Hardwarebewegungen.
 - Natives Pattern-Lab-A/B-Playback verwendet ausschließlich Note On/Off, ohne Slide-CC#102. Nur die Quelle TB-3-interner-Sequencer erzeugt `FA`/`F8`/`FC`. Software-Pattern-Lab-Playback folgt keiner eingehenden MIDI Clock.
@@ -144,7 +144,6 @@ Die Dokumentation unterscheidet vier Ebenen: **implementiert**, **per Software g
 - Generierungshistory, Masken und manuelle Undo-/Redo-Stapel werden durch native Persistenz nicht wiederhergestellt. A, B und ihre aktuellen Werte werden wiederhergestellt.
 - Die breite musikalische Brauchbarkeit von Pattern Generator V5 ist durch technische Tests allein nicht bewiesen. Die Distanzmetrik ist eine Orientierung, keine Garantie für eine gute Bassline.
 - Die dokumentierte Titelleisten-Verzögerung bleibt ein nicht abnahmeblockierender UI-Punkt. Der Clean-Machine-Test ist weiterhin offen.
-- Das separate VST3-Target enthält weder Pattern Lab noch Host-MIDI-/SysEx-Routing. Es ist nicht funktionsgleich mit der Standalone-Anwendung.
 
 Die [Release-Checkliste](docs/RELEASE_CHECKLIST.de.md) dokumentiert die Veröffentlichungsprüfung und die verbleibenden Prüfpunkte.
 
@@ -154,14 +153,14 @@ Ein besonderer Dank gilt **JC ([Dope Robot](https://www.doperobot.com/tb3.html))
 
 Special thanks to **JC (Dope Robot)** for his pioneering reverse-engineering work on the Roland TB-3 and for sharing his unofficial SysEx implementation with the community. His work made the editor's extended LFO and VCF features possible.
 
-Die Extended Layer verwendet *Dope Robot — Unofficial TB-3 MIDI Sysex Implementation v1.4.1* (23. August 2024). Diese Würdigung bedeutet nicht, dass DopeRobot dieses Projekt unterstützt oder empfiehlt.
+Die Extended Layer verwendet *Dope Robot — Unofficial TB-3 MIDI Sysex Implementation v1.4.1* (23. August 2024). Der direkte Pattern-Puffer wurde zusätzlich aus *Dope Robot Editor 2.21* verifiziert. Diese Würdigung bedeutet nicht, dass DopeRobot dieses Projekt unterstützt oder empfiehlt.
 
 Das offizielle Protokollverhalten ist getrennt davon anhand von Rolands *TB-3 MIDI Implementation*, Version 1.10 (4. Juli 2014), und dem TB-3 Owner's Manual implementiert. Die Quellenherkunft ist in [QUELLENLAGE.md](QUELLENLAGE.md) und in der ParameterRegistry des Codes festgehalten.
 
-Die Anwendung verwendet JUCE 9.0.2, Preact, Microsoft WebView2 sowie die durch JUCE integrierte VST3 SDK. Siehe [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Roland, AIRA, TB-3, JUCE, Bitwig und andere genannte Produkte gehören ihren jeweiligen Rechteinhabern. Dies ist ein unabhängiges Projekt ohne Verbindung zu oder Unterstützung durch Roland.
+Die Anwendung verwendet JUCE 9.0.2, Preact und Microsoft WebView2. Siehe [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Roland, AIRA, TB-3, JUCE, Bitwig und andere genannte Produkte gehören ihren jeweiligen Rechteinhabern. Dies ist ein unabhängiges Projekt ohne Verbindung zu oder Unterstützung durch Roland.
 
 ## Lizenz
 
-Die bereits vorhandene Projektentscheidung lizenziert Standalone-Editor, VST3 und Pattern Lab unter der **GNU Affero General Public License, Version 3 (AGPLv3)**. Copyright (C) 2026 AndyPost. Siehe [LICENSE.md](LICENSE.md) und [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Die bereits vorhandene Projektentscheidung lizenziert Standalone-Editor und Pattern Lab unter der **GNU Affero General Public License, Version 3 (AGPLv3)**. Copyright (C) 2026 AndyPost. Siehe [LICENSE.md](LICENSE.md) und [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Das veröffentlichte Windows-Paket enthält die zugehörigen Quellcodearchive für den Editor und das Pattern Lab, Build-Anleitungen und Drittanbieterhinweise. Bei Weitergabe müssen die jeweiligen Lizenz- und Quellcodepflichten erhalten bleiben. Die [Release-Checkliste](docs/RELEASE_CHECKLIST.de.md) dokumentiert den Veröffentlichungsumfang und die verbleibenden Prüfungen. Hiermit wird keine neue Lizenzentscheidung getroffen.

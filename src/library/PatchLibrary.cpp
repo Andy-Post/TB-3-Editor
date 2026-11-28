@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <array>
 #include <cctype>
 #include <cerrno>
 #include <cstdio>
@@ -18,6 +19,14 @@
 #include <sstream>
 #include <stdexcept>
 #include <variant>
+#include <cstring>
+#include <iomanip>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace tb3::library {
 namespace {
@@ -31,21 +40,39 @@ std::string escape(std::string_view value) {
             case '\n': out += "\\n"; break;
             case '\r': out += "\\r"; break;
             case '\t': out += "\\t"; break;
-            default: out += ch; break;
+            case '\b': out += "\\b"; break;
+            case '\f': out += "\\f"; break;
+            default:
+                if (static_cast<unsigned char>(ch) < 0x20) {
+                    static constexpr char hex[] = "0123456789abcdef";
+                    out += "\\u00";
+                    out += hex[(static_cast<unsigned char>(ch) >> 4) & 0xf];
+                    out += hex[static_cast<unsigned char>(ch) & 0xf];
+                } else out += ch;
+                break;
         }
     }
     return out;
 }
 
+struct JsonNumber { std::string text; };
+
 struct Json {
     using Object = std::map<std::string, Json>;
     using Array = std::vector<Json>;
-    std::variant<std::nullptr_t, bool, int, std::string, Object, Array> value;
+    std::variant<std::nullptr_t, bool, JsonNumber, std::string, Object, Array> value;
 
+    Object& object() { return std::get<Object>(value); }
     const Object& object() const { return std::get<Object>(value); }
     const Array& array() const { return std::get<Array>(value); }
     const std::string& string() const { return std::get<std::string>(value); }
-    int integer() const { return std::get<int>(value); }
+    int integer() const {
+        const auto& text = std::get<JsonNumber>(value).text;
+        std::size_t used = 0;
+        const int result = std::stoi(text, &used);
+        if (used != text.size()) throw std::invalid_argument("Expected integer patch field");
+        return result;
+    }
     bool boolean() const { return std::get<bool>(value); }
 };
 
@@ -67,6 +94,7 @@ private:
         if (peek() == '"') return Json {string()};
         if (starts("true")) { position_ += 4; return Json {true}; }
         if (starts("false")) { position_ += 5; return Json {false}; }
+        if (starts("null")) { position_ += 4; return Json {nullptr}; }
         return Json {number()};
     }
     Json object() {
@@ -77,7 +105,7 @@ private:
         while (true) {
             const auto key = string();
             expect(':');
-            result.emplace(key, value());
+            if (!result.emplace(key, value()).second) fail("duplicate object key");
             whitespace();
             if (peek() == '}') { ++position_; break; }
             expect(',');
@@ -101,31 +129,92 @@ private:
         whitespace();
         expect('"');
         std::string result;
+        const auto hex4 = [&] {
+            if (position_ + 4 > text_.size()) fail("incomplete Unicode escape");
+            unsigned value = 0;
+            for (int i = 0; i < 4; ++i) {
+                const char ch = text_[position_++];
+                value <<= 4;
+                if (ch >= '0' && ch <= '9') value += static_cast<unsigned>(ch - '0');
+                else if (ch >= 'a' && ch <= 'f') value += static_cast<unsigned>(ch - 'a' + 10);
+                else if (ch >= 'A' && ch <= 'F') value += static_cast<unsigned>(ch - 'A' + 10);
+                else fail("invalid Unicode escape");
+            }
+            return value;
+        };
+        const auto appendUtf8 = [&](unsigned codepoint) {
+            if (codepoint <= 0x7f) result += static_cast<char>(codepoint);
+            else if (codepoint <= 0x7ff) {
+                result += static_cast<char>(0xc0 | (codepoint >> 6));
+                result += static_cast<char>(0x80 | (codepoint & 0x3f));
+            } else if (codepoint <= 0xffff) {
+                result += static_cast<char>(0xe0 | (codepoint >> 12));
+                result += static_cast<char>(0x80 | ((codepoint >> 6) & 0x3f));
+                result += static_cast<char>(0x80 | (codepoint & 0x3f));
+            } else {
+                result += static_cast<char>(0xf0 | (codepoint >> 18));
+                result += static_cast<char>(0x80 | ((codepoint >> 12) & 0x3f));
+                result += static_cast<char>(0x80 | ((codepoint >> 6) & 0x3f));
+                result += static_cast<char>(0x80 | (codepoint & 0x3f));
+            }
+        };
         while (position_ < text_.size()) {
-            char ch = text_[position_++];
+            const unsigned char ch = static_cast<unsigned char>(text_[position_++]);
             if (ch == '"') return result;
+            if (ch < 0x20) fail("control byte in string");
             if (ch == '\\') {
                 if (position_ >= text_.size()) fail("unterminated escape");
-                ch = text_[position_++];
-                switch (ch) {
+                const char escaped = text_[position_++];
+                switch (escaped) {
                     case 'n': result += '\n'; break;
                     case 'r': result += '\r'; break;
                     case 't': result += '\t'; break;
+                    case 'b': result += '\b'; break;
+                    case 'f': result += '\f'; break;
                     case '\\': result += '\\'; break;
+                    case '/': result += '/'; break;
                     case '"': result += '"'; break;
+                    case 'u': {
+                        unsigned codepoint = hex4();
+                        if (codepoint >= 0xd800 && codepoint <= 0xdbff) {
+                            if (position_ + 2 > text_.size() || text_[position_] != '\\' || text_[position_ + 1] != 'u')
+                                fail("unpaired high surrogate");
+                            position_ += 2;
+                            const unsigned low = hex4();
+                            if (low < 0xdc00 || low > 0xdfff) fail("invalid low surrogate");
+                            codepoint = 0x10000 + ((codepoint - 0xd800) << 10) + (low - 0xdc00);
+                        } else if (codepoint >= 0xdc00 && codepoint <= 0xdfff) fail("unpaired low surrogate");
+                        appendUtf8(codepoint);
+                        break;
+                    }
                     default: fail("unsupported escape");
                 }
-            } else result += ch;
+            } else result += static_cast<char>(ch);
         }
         fail("unterminated string");
     }
-    int number() {
+    JsonNumber number() {
         whitespace();
         const auto start = position_;
         if (peek() == '-') ++position_;
-        while (position_ < text_.size() && std::isdigit(static_cast<unsigned char>(text_[position_]))) ++position_;
-        if (start == position_) fail("expected value");
-        return std::stoi(std::string(text_.substr(start, position_ - start)));
+        if (position_ >= text_.size()) fail("expected value");
+        if (text_[position_] == '0') ++position_;
+        else {
+            if (!std::isdigit(static_cast<unsigned char>(text_[position_]))) fail("expected value");
+            while (position_ < text_.size() && std::isdigit(static_cast<unsigned char>(text_[position_]))) ++position_;
+        }
+        if (position_ < text_.size() && text_[position_] == '.') {
+            ++position_;
+            if (position_ >= text_.size() || !std::isdigit(static_cast<unsigned char>(text_[position_]))) fail("invalid fraction");
+            while (position_ < text_.size() && std::isdigit(static_cast<unsigned char>(text_[position_]))) ++position_;
+        }
+        if (position_ < text_.size() && (text_[position_] == 'e' || text_[position_] == 'E')) {
+            ++position_;
+            if (position_ < text_.size() && (text_[position_] == '+' || text_[position_] == '-')) ++position_;
+            if (position_ >= text_.size() || !std::isdigit(static_cast<unsigned char>(text_[position_]))) fail("invalid exponent");
+            while (position_ < text_.size() && std::isdigit(static_cast<unsigned char>(text_[position_]))) ++position_;
+        }
+        return {std::string(text_.substr(start, position_ - start))};
     }
     void whitespace() { while (position_ < text_.size() && std::isspace(static_cast<unsigned char>(text_[position_]))) ++position_; }
     char peek() { whitespace(); return position_ < text_.size() ? text_[position_] : '\0'; }
@@ -145,6 +234,33 @@ const Json& field(const Json::Object& object, const std::string& key) {
 const Json* optionalField(const Json::Object& object, const std::string& key) {
     const auto it = object.find(key);
     return it == object.end() ? nullptr : &it->second;
+}
+
+void encodeJson(std::ostringstream& out, const Json& json) {
+    if (std::holds_alternative<std::nullptr_t>(json.value)) out << "null";
+    else if (const auto* boolean = std::get_if<bool>(&json.value)) out << (*boolean ? "true" : "false");
+    else if (const auto* number = std::get_if<JsonNumber>(&json.value)) out << number->text;
+    else if (const auto* string = std::get_if<std::string>(&json.value)) out << '"' << escape(*string) << '"';
+    else if (const auto* array = std::get_if<Json::Array>(&json.value)) {
+        out << '[';
+        bool first = true;
+        for (const auto& item : *array) {
+            if (!first) out << ',';
+            first = false;
+            encodeJson(out, item);
+        }
+        out << ']';
+    } else {
+        out << '{';
+        bool first = true;
+        for (const auto& [key, item] : std::get<Json::Object>(json.value)) {
+            if (!first) out << ',';
+            first = false;
+            out << '"' << escape(key) << "\":";
+            encodeJson(out, item);
+        }
+        out << '}';
+    }
 }
 
 void encodeMap(std::ostringstream& out, const std::map<core::ParameterId, int>& values) {
@@ -235,7 +351,87 @@ bool readWholeFile(const std::filesystem::path& path, std::string& content) {
     return true;
 }
 
+std::uint32_t rotateRight(std::uint32_t value, unsigned bits) { return (value >> bits) | (value << (32 - bits)); }
+
+std::string sha256(std::string_view input) {
+    static constexpr std::array<std::uint32_t, 64> constants {
+        0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+        0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+        0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+        0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+        0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+        0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+        0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+        0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2};
+    std::vector<std::uint8_t> bytes(input.begin(), input.end());
+    const std::uint64_t bitLength = static_cast<std::uint64_t>(bytes.size()) * 8;
+    bytes.push_back(0x80);
+    while (bytes.size() % 64 != 56) bytes.push_back(0);
+    for (int shift = 56; shift >= 0; shift -= 8) bytes.push_back(static_cast<std::uint8_t>(bitLength >> shift));
+    std::array<std::uint32_t, 8> hash {0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19};
+    for (std::size_t offset = 0; offset < bytes.size(); offset += 64) {
+        std::array<std::uint32_t, 64> words {};
+        for (std::size_t i = 0; i < 16; ++i) {
+            const auto* p = bytes.data() + offset + i * 4;
+            words[i] = (static_cast<std::uint32_t>(p[0]) << 24) | (static_cast<std::uint32_t>(p[1]) << 16)
+                | (static_cast<std::uint32_t>(p[2]) << 8) | p[3];
+        }
+        for (std::size_t i = 16; i < 64; ++i) {
+            const auto s0 = rotateRight(words[i-15], 7) ^ rotateRight(words[i-15], 18) ^ (words[i-15] >> 3);
+            const auto s1 = rotateRight(words[i-2], 17) ^ rotateRight(words[i-2], 19) ^ (words[i-2] >> 10);
+            words[i] = words[i-16] + s0 + words[i-7] + s1;
+        }
+        auto [a,b,c,d,e,f,g,h] = hash;
+        for (std::size_t i = 0; i < 64; ++i) {
+            const auto sum1 = rotateRight(e,6) ^ rotateRight(e,11) ^ rotateRight(e,25);
+            const auto choice = (e & f) ^ (~e & g);
+            const auto temp1 = h + sum1 + choice + constants[i] + words[i];
+            const auto sum0 = rotateRight(a,2) ^ rotateRight(a,13) ^ rotateRight(a,22);
+            const auto majority = (a & b) ^ (a & c) ^ (b & c);
+            const auto temp2 = sum0 + majority;
+            h=g; g=f; f=e; e=d+temp1; d=c; c=b; b=a; a=temp1+temp2;
+        }
+        for (std::size_t i = 0; i < 8; ++i) hash[i] += std::array{a,b,c,d,e,f,g,h}[i];
+    }
+    std::ostringstream out;
+    out << std::hex << std::setfill('0');
+    for (const auto word : hash) out << std::setw(8) << word;
+    return out.str();
+}
+
+std::filesystem::path canonicalRoot(const std::filesystem::path& root) {
+    std::error_code error;
+    auto canonical = std::filesystem::weakly_canonical(root, error);
+    if (error) throw SaveError(SaveStage::Prepare, root, error.message());
+    return canonical;
+}
+
+bool hasReparsePoint(const std::filesystem::path& path) {
+#ifdef _WIN32
+    const auto attributes = GetFileAttributesW(path.c_str());
+    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+#else
+    std::error_code error;
+    return std::filesystem::is_symlink(path, error);
+#endif
+}
+
+std::string readSecureFile(const std::filesystem::path& root, const std::filesystem::path& candidate) {
+    std::error_code error;
+    const auto canonical = std::filesystem::canonical(candidate, error);
+    if (error) throw std::runtime_error("Library source no longer exists: " + candidate.filename().string());
+    if (canonical.parent_path() != canonicalRoot(root) || hasReparsePoint(candidate)
+        || candidate.filename() == "working-state.tb3patch" || !std::filesystem::is_regular_file(canonical)
+        || candidate.extension() != ".tb3patch")
+        throw std::runtime_error("Library source is outside the library, reserved, or not a regular file");
+    std::string content;
+    if (!readWholeFile(canonical, content)) throw std::runtime_error("Library source cannot be read");
+    return content;
+}
+
 } // namespace
+
+std::string sha256Hex(std::string_view input) { return sha256(input); }
 
 std::string PatchCodec::encode(const Patch& patch) {
     std::ostringstream out;
@@ -310,7 +506,36 @@ Patch PatchCodec::decode(std::string_view text) {
             throw std::invalid_argument("Unsupported extended patch protocol version");
         patch.extended = ExtendedDeviceData {version, decodeMap(field(extendedObject, "values"))};
     }
+    patch.sourceJson = std::string(text);
     return patch;
+}
+
+std::string PatchCodec::encodeWithMetadata(const Patch& patch, const PatchMetadata& metadata) {
+    if (patch.sourceJson.empty()) {
+        auto copy = patch;
+        copy.metadata = metadata;
+        copy.sourceJson.clear();
+        return encode(copy);
+    }
+    auto root = JsonParser(patch.sourceJson).parse();
+    auto& rootObject = root.object();
+    auto& metadataObject = rootObject.at("metadata").object();
+    const auto set = [&](const std::string& key, const std::string& value) { metadataObject[key] = Json {value}; };
+    set("id", metadata.id);
+    set("name", metadata.name);
+    metadataObject["favorite"] = Json {metadata.favorite};
+    set("category", metadata.category);
+    set("notes", metadata.notes);
+    set("origin", metadata.origin);
+    set("createdAt", metadata.createdAt);
+    set("modifiedAt", metadata.modifiedAt);
+    Json::Array tags;
+    for (const auto& tag : metadata.tags) tags.push_back(Json {tag});
+    metadataObject["tags"] = Json {std::move(tags)};
+    std::ostringstream out;
+    encodeJson(out, root);
+    out << '\n';
+    return out.str();
 }
 
 std::string toString(SaveStage stage) {
@@ -337,6 +562,8 @@ std::string RecoveryCodec::encode(const RecoverySnapshot& snapshot) {
         << "  \"extendedLayerEnabled\":" << (snapshot.extendedLayerEnabled ? "true" : "false") << ",\n"
         << "  \"referenceId\":\"" << escape(snapshot.referenceId) << "\",\n"
         << "  \"referenceName\":\"" << escape(snapshot.referenceName) << "\",\n"
+        << "  \"referenceFile\":\"" << escape(snapshot.referenceFile) << "\",\n"
+        << "  \"referenceDigest\":\"" << escape(snapshot.referenceDigest) << "\",\n"
         << "  \"parameters\":{";
     bool first = true;
     for (const auto& [id, parameter] : snapshot.parameters) {
@@ -364,6 +591,8 @@ RecoverySnapshot RecoveryCodec::decode(std::string_view text) {
     snapshot.extendedLayerEnabled = field(root, "extendedLayerEnabled").boolean();
     snapshot.referenceId = field(root, "referenceId").string();
     snapshot.referenceName = field(root, "referenceName").string();
+    if (const auto* file = optionalField(root, "referenceFile")) snapshot.referenceFile = file->string();
+    if (const auto* digest = optionalField(root, "referenceDigest")) snapshot.referenceDigest = digest->string();
     for (const auto& [id, json] : field(root, "parameters").object()) {
         const auto& object = json.object();
         RecoveredParameter parameter;
@@ -394,12 +623,18 @@ void PatchLibrary::setFaultInjectorForTesting(SaveFaultInjector injector) { faul
 // target in one rename. Any failure leaves the previous target untouched and
 // removes the temporary file. Durability limit: the file content is flushed
 // (_commit/fsync) before the rename; the directory entry itself is not fsynced.
-void PatchLibrary::writeAtomically(const std::filesystem::path& target, const std::string& content) {
-    writeFileAtomically(target, content, faultInjector_);
+void writeFileImpl(const std::filesystem::path& target, const std::string& content,
+                   const SaveFaultInjector& faultInjector, bool replaceExisting,
+                   const CommitObserver& commitObserver, const std::string& expectedDigest);
+
+void PatchLibrary::writeAtomically(const std::filesystem::path& target, const std::string& content,
+                                   const std::string& expectedDigest) {
+    writeFileImpl(target, content, faultInjector_, true, commitObserver_, expectedDigest);
 }
 
-void writeFileAtomically(const std::filesystem::path& target, const std::string& content,
-                         const SaveFaultInjector& faultInjector) {
+void writeFileImpl(const std::filesystem::path& target, const std::string& content,
+                   const SaveFaultInjector& faultInjector, bool replaceExisting,
+                   const CommitObserver& commitObserver, const std::string& expectedDigest = {}) {
     const auto injected = [&](SaveStage stage) { return faultInjector && !faultInjector(stage); };
     const auto directory = target.parent_path();
     std::error_code error;
@@ -448,11 +683,39 @@ void writeFileAtomically(const std::filesystem::path& target, const std::string&
         discard();
         throw SaveError(SaveStage::Replace, target, "injected replace failure");
     }
-    std::filesystem::rename(temporary, target, error); // replaces an existing file in one step
+    if (commitObserver) commitObserver(target);
+    if (replaceExisting && !expectedDigest.empty()) {
+        std::string current;
+        if (!readWholeFile(target, current) || sha256(current) != expectedDigest) {
+            discard();
+            throw SaveError(SaveStage::Replace, target, "target changed before the atomic commit");
+        }
+    }
+    if (replaceExisting) {
+        std::filesystem::rename(temporary, target, error);
+    } else {
+#ifdef _WIN32
+        if (!MoveFileExW(temporary.c_str(), target.c_str(), MOVEFILE_WRITE_THROUGH))
+            error = std::error_code(static_cast<int>(GetLastError()), std::system_category());
+#else
+        std::filesystem::create_hard_link(temporary, target, error);
+        if (!error) std::filesystem::remove(temporary, error);
+#endif
+    }
     if (error) {
         discard();
         throw SaveError(SaveStage::Replace, target, error.message());
     }
+}
+
+void writeFileAtomically(const std::filesystem::path& target, const std::string& content,
+                         const SaveFaultInjector& faultInjector) {
+    writeFileImpl(target, content, faultInjector, true, {});
+}
+
+void writeFileNoClobber(const std::filesystem::path& target, const std::string& content,
+                        const SaveFaultInjector& faultInjector, const CommitObserver& commitObserver = {}) {
+    writeFileImpl(target, content, faultInjector, false, commitObserver);
 }
 
 void PatchLibrary::save(const Patch& patch) {
@@ -462,7 +725,7 @@ void PatchLibrary::save(const Patch& patch) {
     } catch (const std::exception& error) {
         throw SaveError(SaveStage::Prepare, root_, error.what());
     }
-    writeAtomically(target, PatchCodec::encode(patch));
+    writeFileNoClobber(target, PatchCodec::encode(patch), faultInjector_, commitObserver_);
 }
 
 Patch PatchLibrary::load(const std::string& id) const {
@@ -473,36 +736,189 @@ Patch PatchLibrary::load(const std::string& id) const {
     return PatchCodec::decode(text.str());
 }
 
+LibraryEntry PatchLibrary::verify(const std::filesystem::path& sourcePath, const std::string& expectedDigest) const {
+    const auto content = readSecureFile(root_, sourcePath);
+    const auto digest = sha256(content);
+    if (!expectedDigest.empty() && digest != expectedDigest)
+        throw std::runtime_error("Library source changed externally; save as a new patch instead");
+    return {PatchCodec::decode(content), std::filesystem::canonical(sourcePath), digest};
+}
+
+LibraryEntry PatchLibrary::create(Patch patch) {
+    patch.sourceJson.clear();
+    for (int attempt = 0; attempt < 32; ++attempt) {
+        patch.metadata.id = "patch-" + uniqueSuffix();
+        const auto target = root_ / (patch.metadata.id + ".tb3patch");
+        try {
+            writeFileNoClobber(target, PatchCodec::encode(patch), faultInjector_, commitObserver_);
+            return verify(target, {});
+        } catch (const SaveError& error) {
+            if (error.stage() != SaveStage::Replace || !std::filesystem::exists(target)) throw;
+        }
+    }
+    throw SaveError(SaveStage::Replace, root_, "could not allocate a free patch id");
+}
+
+LibraryEntry PatchLibrary::duplicate(const LibraryEntry& expected, const std::string& newName) {
+    const auto verified = verify(expected.sourcePath, expected.digest);
+    auto metadata = verified.patch.metadata;
+    metadata.name = newName.empty() ? metadata.name + " Copy" : newName;
+    for (int attempt = 0; attempt < 32; ++attempt) {
+        metadata.id = "patch-" + uniqueSuffix();
+        const auto target = root_ / (metadata.id + ".tb3patch");
+        try {
+            writeFileNoClobber(target, PatchCodec::encodeWithMetadata(verified.patch, metadata), faultInjector_, commitObserver_);
+            return verify(target, {});
+        } catch (const SaveError& error) {
+            if (error.stage() != SaveStage::Replace || !std::filesystem::exists(target)) throw;
+        }
+    }
+    throw SaveError(SaveStage::Replace, root_, "could not allocate a free duplicate id");
+}
+
+TrashEntry PatchLibrary::backupToTrash(const LibraryEntry& expected, const std::string& content) {
+    const auto trashRoot = root_ / "Trash";
+    std::filesystem::create_directories(trashRoot);
+    for (int attempt = 0; attempt < 32; ++attempt) {
+        const auto directory = trashRoot / uniqueSuffix();
+        std::error_code error;
+        if (!std::filesystem::create_directory(directory, error)) continue;
+        const auto target = directory / expected.sourcePath.filename();
+        try {
+            writeFileNoClobber(target, content, faultInjector_, commitObserver_);
+        } catch (...) {
+            std::filesystem::remove_all(directory, error);
+            std::filesystem::remove(trashRoot, error); // only removes an empty directory
+            throw;
+        }
+        return {target, expected.sourcePath, expected.sourcePath.filename().string(), sha256(content)};
+    }
+    std::error_code error;
+    std::filesystem::remove(trashRoot, error);
+    throw SaveError(SaveStage::Prepare, trashRoot, "could not allocate a trash entry");
+}
+
+LibraryEntry PatchLibrary::replaceBytes(const LibraryEntry& expected, const std::string& content) {
+    auto verified = verify(expected.sourcePath, expected.digest);
+    std::string oldContent;
+    if (!readWholeFile(verified.sourcePath, oldContent) || sha256(oldContent) != verified.digest)
+        throw std::runtime_error("Expected library version could not be verified");
+    backupToTrash(verified, oldContent);
+    verified = verify(expected.sourcePath, expected.digest);
+    writeAtomically(verified.sourcePath, content, verified.digest);
+    return verify(verified.sourcePath, {});
+}
+
+LibraryEntry PatchLibrary::replace(const LibraryEntry& expected, const Patch& patch) {
+    auto content = patch;
+    content.sourceJson.clear();
+    return replaceBytes(expected, PatchCodec::encode(content));
+}
+
+LibraryEntry PatchLibrary::updateMetadata(const LibraryEntry& expected, const PatchMetadata& metadata) {
+    const auto verified = verify(expected.sourcePath, expected.digest);
+    return replaceBytes(verified, PatchCodec::encodeWithMetadata(verified.patch, metadata));
+}
+
+TrashEntry PatchLibrary::moveToTrash(const LibraryEntry& expected) {
+    const auto verified = verify(expected.sourcePath, expected.digest);
+    std::string content;
+    if (!readWholeFile(verified.sourcePath, content)) throw std::runtime_error("Library source cannot be read");
+    const auto trashRoot = root_ / "Trash";
+    std::filesystem::create_directories(trashRoot);
+    for (int attempt = 0; attempt < 32; ++attempt) {
+        const auto directory = trashRoot / uniqueSuffix();
+        std::error_code error;
+        if (!std::filesystem::create_directory(directory, error)) continue;
+        const auto target = directory / verified.sourcePath.filename();
+        std::filesystem::rename(verified.sourcePath, target, error);
+        if (error) {
+            std::filesystem::remove(directory, error);
+            throw SaveError(SaveStage::Replace, verified.sourcePath, "move to trash failed");
+        }
+        std::string moved;
+        if (!readWholeFile(target, moved) || sha256(moved) != verified.digest) {
+            std::filesystem::rename(target, verified.sourcePath, error);
+            throw SaveError(SaveStage::Verify, target, "trashed bytes failed verification");
+        }
+        return {target, verified.sourcePath, verified.sourcePath.filename().string(), verified.digest};
+    }
+    throw SaveError(SaveStage::Prepare, trashRoot, "could not allocate a trash entry");
+}
+
+std::vector<TrashEntry> PatchLibrary::trash() const {
+    std::vector<TrashEntry> result;
+    const auto trashRoot = root_ / "Trash";
+    std::error_code error;
+    if (!std::filesystem::is_directory(trashRoot, error)) return result;
+    for (const auto& directory : std::filesystem::directory_iterator(trashRoot)) {
+        if (!directory.is_directory() || hasReparsePoint(directory.path())) continue;
+        for (const auto& file : std::filesystem::directory_iterator(directory.path())) {
+            if (file.path().extension() != ".tb3patch" || hasReparsePoint(file.path())) continue;
+            std::string content;
+            if (!readWholeFile(file.path(), content)) continue;
+            result.push_back({file.path(), root_ / file.path().filename(), file.path().filename().string(), sha256(content)});
+        }
+    }
+    std::sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.path < b.path; });
+    return result;
+}
+
+LibraryEntry PatchLibrary::restore(const TrashEntry& entry, RestoreConflict conflict) {
+    std::error_code error;
+    const auto canonicalTrash = std::filesystem::weakly_canonical(root_ / "Trash", error);
+    const auto canonicalSource = std::filesystem::canonical(entry.path, error);
+    if (error || canonicalSource.parent_path().parent_path() != canonicalTrash || hasReparsePoint(entry.path))
+        throw std::runtime_error("Trash entry is invalid");
+    std::string content;
+    if (!readWholeFile(canonicalSource, content) || sha256(content) != entry.digest)
+        throw std::runtime_error("Trash entry changed; restore aborted");
+    auto target = root_ / entry.originalName;
+    if (std::filesystem::exists(target)) {
+        if (conflict == RestoreConflict::Abort) throw std::runtime_error("Original filename exists; restore aborted, both files kept");
+        for (int attempt = 0; attempt < 32; ++attempt) {
+            const auto candidate = root_ / (target.stem().string() + "-restored-" + uniqueSuffix() + target.extension().string());
+            if (!std::filesystem::exists(candidate)) { target = candidate; break; }
+        }
+    }
+    writeFileNoClobber(target, content, faultInjector_, commitObserver_);
+    const auto restored = verify(target, entry.digest);
+    std::filesystem::remove(canonicalSource, error);
+    if (error) throw SaveError(SaveStage::Replace, canonicalSource, "restored copy is safe, but the trash entry could not be removed");
+    return restored;
+}
+
 std::vector<Patch> PatchLibrary::search(std::string_view text, std::optional<std::string> tag, bool favoritesOnly) const {
     return searchReport(text, std::move(tag), favoritesOnly).patches;
 }
 
 LibrarySearch PatchLibrary::searchReport(std::string_view text, std::optional<std::string> tag, bool favoritesOnly) const {
     LibrarySearch report;
-    auto& result = report.patches;
     if (!std::filesystem::exists(root_)) return report;
     const auto query = lower(std::string(text));
     for (const auto& entry : std::filesystem::directory_iterator(root_)) {
-        if (entry.path().extension() != ".tb3patch" || entry.path().filename() == "working-state.tb3patch") continue;
+        if (lower(entry.path().extension().string()) != ".tb3patch" || entry.path().filename() == "working-state.tb3patch") continue;
         try {
-            std::ifstream file(entry.path(), std::ios::binary);
-            if (!file) throw std::runtime_error("cannot open file");
-            std::ostringstream body; body << file.rdbuf();
-            auto patch = PatchCodec::decode(body.str());
+            if (hasReparsePoint(entry.path())) throw std::runtime_error("reparse/symlink patch files are not accepted");
+            const auto content = readSecureFile(root_, entry.path());
+            auto patch = PatchCodec::decode(content);
             if (favoritesOnly && !patch.metadata.favorite) continue;
             if (tag && !patch.metadata.tags.contains(*tag)) continue;
-            // E1/MVP: tags are searchable text too, otherwise they could be set but never found.
             std::string tagText;
             for (const auto& patchTag : patch.metadata.tags) tagText += " " + patchTag;
             const auto haystack = lower(patch.metadata.name + " " + patch.metadata.category + " " + patch.metadata.notes
                                         + tagText);
             if (!query.empty() && haystack.find(query) == std::string::npos) continue;
-            result.push_back(std::move(patch));
+            report.entries.push_back({patch, std::filesystem::canonical(entry.path()), sha256(content)});
         } catch (const std::exception& error) {
             report.unreadable.push_back({entry.path(), error.what()});
         }
     }
-    std::sort(result.begin(), result.end(), [](const Patch& a, const Patch& b) { return a.metadata.name < b.metadata.name; });
+    std::sort(report.entries.begin(), report.entries.end(), [](const auto& a, const auto& b) {
+        if (a.patch.metadata.name != b.patch.metadata.name) return a.patch.metadata.name < b.patch.metadata.name;
+        return a.sourcePath < b.sourcePath;
+    });
+    for (const auto& entry : report.entries) report.patches.push_back(entry.patch);
     std::sort(report.unreadable.begin(), report.unreadable.end(),
               [](const auto& a, const auto& b) { return a.path.filename() < b.path.filename(); });
     return report;
@@ -578,13 +994,16 @@ std::filesystem::path PatchLibrary::recoveryPath() const { return root_ / "worki
 std::filesystem::path PatchLibrary::legacyRecoveryPath() const { return root_ / "working-state.tb3patch"; }
 
 RecoverySnapshot captureRecovery(const core::StateStore& state, const protocol::ParameterRegistry& registry,
-                                 bool includeExtended, std::string referenceId, std::string referenceName) {
+                                 bool includeExtended, std::string referenceId, std::string referenceName,
+                                 std::string referenceFile, std::string referenceDigest) {
     RecoverySnapshot snapshot;
     snapshot.savedAt = std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(
         core::Clock::now().time_since_epoch()).count());
     snapshot.extendedLayerEnabled = includeExtended;
     snapshot.referenceId = std::move(referenceId);
     snapshot.referenceName = std::move(referenceName);
+    snapshot.referenceFile = std::move(referenceFile);
+    snapshot.referenceDigest = std::move(referenceDigest);
     for (const auto& parameter : registry.all()) {
         if (!state.contains(parameter.id)) continue;
         if (parameter.protocol != core::ProtocolClass::Official

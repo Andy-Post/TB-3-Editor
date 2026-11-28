@@ -1,7 +1,11 @@
 #include "PatternLabController.h"
 
+#include "tb3/pattern/PrmFile.h"
+
 #include <array>
 #include <cstring>
+#include <fstream>
+#include <sstream>
 
 namespace tb3::patternlab {
 
@@ -17,6 +21,21 @@ juce::var object(std::initializer_list<std::pair<const char*, juce::var>> proper
 
 juce::String describe(const juce::var& error) {
     return error.getProperty("code", "?").toString() + ": " + error.getProperty("message", "").toString();
+}
+
+juce::var importedDto(const tb3::pattern::PatternData& pattern, const juce::String& target) {
+    juce::Array<juce::var> steps;
+    for (const auto& source : pattern.steps) {
+        auto* step = new juce::DynamicObject();
+        step->setProperty("e", juce::String::charToString(source.e));
+        step->setProperty("p", source.p);
+        step->setProperty("a", source.a);
+        step->setProperty("s", source.s);
+        steps.add(juce::var(step));
+    }
+    return object({{"format", "apl-pattern"}, {"version", 1}, {"id", "prm-import-" + target},
+                   {"length", static_cast<int>(pattern.steps.size())}, {"stepsPerBeat", pattern.stepsPerBeat},
+                   {"tempo", pattern.tempoBpm}, {"steps", steps}, {"meta", object({{"name", "PRM Import " + target}})}});
 }
 } // namespace
 
@@ -271,6 +290,76 @@ void Controller::play(Clock::time_point now) {
     emitPlaybackState();
 }
 
+void Controller::startRecordingTest(Clock::time_point now) {
+    if (!diagnosticsMode_) {
+        report(u8("MIDI-Aufnahmetest ist nur im Diagnosemodus verfügbar"), true);
+        return;
+    }
+    if (playing() || recordingTestActive_) {
+        report(u8("MIDI-Aufnahmetest abgelehnt: zuerst laufende Wiedergabe stoppen"), true);
+        return;
+    }
+    if (!player_.hardwarePlaybackReleased()) {
+        report(u8("MIDI-Aufnahmetest abgelehnt: Hardware-Playback ist gesperrt"), true);
+        return;
+    }
+    if (!engine_.writesAllowed()) {
+        report(u8("MIDI-Aufnahmetest abgelehnt: TB-3 nicht verbunden oder Identity nicht bestätigt"), true);
+        return;
+    }
+    const auto probe = tb3::pattern::recordingProbePattern();
+    recordingSkippedLateAtStart_ = player_.skippedLate();
+    const auto outcome = player_.playRecordingPass(probe, 0, now);
+    if (!outcome.started) {
+        report(u8("MIDI-Aufnahmetest abgelehnt, nichts gesendet: ") + u8(outcome.message), true);
+        return;
+    }
+    recordingTestActive_ = true;
+    hardwareGeneration_ = engine_.connectionGeneration();
+    if (!hardwareClock_.start(probe.tempoBpm)) {
+        finishRecordingTest(tb3::pattern::StopReason::Disconnected, true);
+        return;
+    }
+    constexpr std::array<std::uint8_t, 1> start {0xfa};
+    if (!engine_.sendPatternMessage(start)) {
+        finishRecordingTest(tb3::pattern::StopReason::Disconnected, true);
+        return;
+    }
+    player_.tick(now);
+    if (!recordingTestActive_) return;
+    if (!player_.playing()) {
+        finishRecordingTest(tb3::pattern::StopReason::Disconnected, true);
+        return;
+    }
+    report(u8("MIDI-Aufnahmetest läuft ohne Vorzähler: genau 8 Steps auf Slot 34; kein zweiter Durchlauf"), false);
+    emitPlaybackState();
+}
+
+void Controller::finishRecordingTest(tb3::pattern::StopReason reason, bool failed) {
+    if (!recordingTestActive_) return;
+    recordingTestActive_ = false;
+    const bool connected = engine_.connectionGeneration() == hardwareGeneration_ && engine_.writesAllowed();
+    const bool playerActive = player_.playing();
+    hardwareClock_.stop();
+    if (connected) {
+        if (playerActive) {
+            const auto ch = static_cast<std::uint8_t>(player_.channel() - 1);
+            engine_.sendPatternMessage(std::array<std::uint8_t, 3> {static_cast<std::uint8_t>(0xb0 | ch), 102, 0});
+            engine_.sendPatternMessage(std::array<std::uint8_t, 3> {static_cast<std::uint8_t>(0xb0 | ch), 103, 0});
+        }
+        constexpr std::array<std::uint8_t, 1> stopMessage {0xfc};
+        engine_.sendPatternMessage(stopMessage);
+    }
+    if (player_.playing()) player_.stop(reason);
+    failed = failed || player_.skippedLate() > recordingSkippedLateAtStart_;
+    report(failed
+               ? u8("MIDI-Aufnahmetest abgebrochen oder unvollständig (") + u8(tb3::pattern::toString(reason))
+                     + u8("); Aufnahme am Gerät beenden und Beleg nicht als PASS verwenden")
+               : u8("MIDI-Aufnahmetest: genau ein Durchlauf beendet, FC und Note Offs gesendet; jetzt Aufnahme am Gerät beenden und Backup erstellen"),
+           failed);
+    emitPlaybackState();
+}
+
 void Controller::stopHardware(tb3::pattern::StopReason reason, bool allSoundOff) {
     hardwareClock_.stop();
     if (!hardwarePlaying_) return;
@@ -292,6 +381,10 @@ void Controller::stopHardware(tb3::pattern::StopReason reason, bool allSoundOff)
 }
 
 void Controller::stop(tb3::pattern::StopReason reason) {
+    if (recordingTestActive_) {
+        finishRecordingTest(reason, true);
+        return;
+    }
     const bool was = playing();
     if (hardwarePlaying_ || hardwareClock_.running()) stopHardware(reason);
     else player_.stop(reason);
@@ -304,6 +397,10 @@ void Controller::stop(tb3::pattern::StopReason reason) {
 }
 
 void Controller::panic() {
+    if (recordingTestActive_) {
+        finishRecordingTest(tb3::pattern::StopReason::Panic, true);
+        return;
+    }
     if (!diagnosticsMode_ && engine_.writesAllowed()) player_.setHardwarePlaybackReleased(true);
     if (hardwarePlaying_ || hardwareClock_.running()) {
         stopHardware(tb3::pattern::StopReason::Panic, true);
@@ -337,10 +434,13 @@ bool Controller::runSelfTestPlaybackCase(const SelfTestLog& log) {
 }
 
 void Controller::setHardwarePlaybackReleased(bool released) {
+    const bool abortedRecording = !released && recordingTestActive_;
+    if (abortedRecording) finishRecordingTest(tb3::pattern::StopReason::Locked, true);
     if (!released && (hardwarePlaying_ || hardwareClock_.running())) stopHardware(tb3::pattern::StopReason::Locked);
     player_.setHardwarePlaybackReleased(released);
-    report(released ? u8("Hardware-Playback f\xC3\xBCr diese Sitzung freigegeben (nur mit best\xC3\xA4tigter TB-3)")
-                    : u8("Hardware-Playback gesperrt"), false);
+    if (!abortedRecording)
+        report(released ? u8("Hardware-Playback f\xC3\xBCr diese Sitzung freigegeben (nur mit best\xC3\xA4tigter TB-3)")
+                        : u8("Hardware-Playback gesperrt"), false);
     emitPlaybackState();
 }
 
@@ -377,6 +477,165 @@ void Controller::emitPlaybackState() {
                               {"hardwarePlaybackConfirmed", playbackSource_ == "TB3" ? false : playing()},
                               {"slot", playbackSlot_},
                               {"source", playbackSource_}}));
+}
+
+tb3::pattern::PatternData Controller::checkedExportPattern(const juce::String& source) const {
+    if (bridge_.queuedRequests() > 0) throw std::invalid_argument("Ausstehende Pattern-Lab-Änderung zuerst synchronisieren");
+    if (source != "A" && source != "B") throw std::invalid_argument("Patternquelle muss A oder B sein");
+    if (source == "B" && !hasCandidate()) throw std::invalid_argument("Kandidat B fehlt");
+    const auto& selected = source == "B" ? candidateDto_ : dto_;
+    if (selected.isVoid()) throw std::invalid_argument("Keine Patternquelle vorhanden");
+    return tb3::patternlab::toPatternData(selected);
+}
+
+std::string Controller::exportStepGuide(const juce::String& source, int slot,
+                                        const std::filesystem::path& outputFile) {
+    try {
+        auto result = tb3::pattern::exportStepGuide(checkedExportPattern(source), slot, source.toStdString(), outputFile);
+        report(u8("Step-Anleitung direkt aus Quelle ") + source + u8(" erzeugt · kein Backup, kein PRM-Export, keine MIDI-Nachrichten"), false);
+        return result;
+    } catch (const std::exception& error) {
+        report(u8("Step-Anleitung nicht erzeugt: ") + u8(error.what()), true);
+        throw;
+    }
+}
+
+tb3::pattern::StepTransferPackage Controller::exportPrm(const juce::String& source, int slot,
+                                                        const std::filesystem::path& backupDirectory,
+                                                        const std::filesystem::path& outputDirectory) {
+    try {
+        auto result = tb3::pattern::exportStepTransfer(checkedExportPattern(source), slot, source.toStdString(),
+                                                       backupDirectory, outputDirectory);
+        report(u8("PRM-Export lokal vorbereitet: Quelle ") + source + u8(", Slot ") + juce::String(slot)
+                   + u8(" · vollständiges Backup geprüft · keine MIDI-Nachrichten, kein Restore"), false);
+        return result;
+    } catch (const std::exception& error) {
+        report(u8("PRM-Export nicht erzeugt: ") + u8(error.what()), true);
+        throw;
+    }
+}
+
+tb3::pattern::PatternData Controller::previewPrmImport(const std::filesystem::path& source) {
+    try {
+        std::ifstream input(source, std::ios::binary);
+        if (!input) throw std::runtime_error("PRM-Datei nicht lesbar");
+        std::ostringstream text;
+        text << input.rdbuf();
+        return tb3::pattern::patternFromPrm(tb3::pattern::parsePrm(text.str()));
+    } catch (const std::exception& error) {
+        report(u8("PRM-Import abgelehnt: ") + u8(error.what()), true);
+        throw;
+    }
+}
+
+bool Controller::importPrm(const std::filesystem::path& source, const juce::String& target, bool confirmed) {
+    if (!confirmed) return false;
+    if (target != "A" && target != "B") throw std::invalid_argument("Importziel muss A oder B sein");
+    try {
+        const auto imported = importedDto(previewPrmImport(source), target);
+        const auto nextA = target == "A" ? imported : dto_;
+        const auto nextB = target == "B" ? imported : candidateDto_;
+        store_.save(nextA, nextB, target, playbackSource_);
+        dto_ = nextA;
+        candidateDto_ = nextB;
+        playbackSlot_ = target;
+        if (playbackSource_ == target) playbackDto_ = imported;
+        if (playbackSource_ == target) player_.updatePattern(tb3::patternlab::toPatternData(playbackDto_));
+        stateDelivered_ = false;
+        pushStateToView();
+        report(u8("PRM nach ") + target + u8(" importiert · Gegenpattern und Wiedergabequelle erhalten · keine MIDI-Nachrichten"), false);
+        emitPlaybackState();
+        return true;
+    } catch (const std::exception& error) {
+        report(u8("PRM-Import fehlgeschlagen: ") + u8(error.what()), true);
+        return false;
+    }
+}
+
+bool Controller::prepareDirectTransfer(const juce::String& source, int slot) {
+    try {
+        if (bridge_.queuedRequests() > 0) throw std::invalid_argument("Ausstehende Pattern-Lab-Änderung zuerst synchronisieren");
+        if (source != "A" && source != "B") throw std::invalid_argument("Patternquelle muss A oder B sein");
+        if (source == "B" && !hasCandidate()) throw std::invalid_argument("Kandidat B fehlt");
+        if (playing()) throw std::invalid_argument("Wiedergabe zuerst stoppen");
+        if (!engine_.requestPatternRead(slot)) throw std::runtime_error("Pattern-Read abgelehnt: Identity, Verbindung und laufende Transfers prüfen");
+        pendingPatternAction_ = PendingPatternAction::DirectTransfer;
+        pendingTransferSource_ = source;
+        pendingPatternSlot_ = slot;
+        report(u8("Lese aktuell gewählten TB-3-Slot vor dem SysEx-Transfer; noch kein Schreibzugriff"), false);
+        return true;
+    } catch (const std::exception& error) {
+        pendingPatternAction_ = PendingPatternAction::None;
+        report(u8("Direkter SysEx-Transfer nicht vorbereitet: ") + u8(error.what()), true);
+        return false;
+    }
+}
+
+bool Controller::confirmDirectTransfer(bool confirmed) {
+    if (!directTransferConfirmationPending()) return false;
+    if (!confirmed) {
+        pendingPatternAction_ = PendingPatternAction::None;
+        report(u8("SysEx-Transfer abgebrochen; nur gelesen, kein DT1 gesendet"), false);
+        return false;
+    }
+    try {
+        const auto& selected = pendingTransferSource_ == "B" ? candidateDto_ : dto_;
+        const auto target = tb3::pattern::prepareStepTransfer(tb3::patternlab::toPatternData(selected), *engine_.observedPattern(),
+                                                              pendingPatternSlot_, pendingTransferSource_.toStdString()).document;
+        if (!engine_.sendPatternDump(target, pendingPatternSlot_, true))
+            throw std::runtime_error("Schreibfreigabe ist nicht mehr gültig; kein automatischer Retry");
+        return true;
+    } catch (const std::exception& error) {
+        pendingPatternAction_ = PendingPatternAction::None;
+        report(u8("Direkter SysEx-Transfer abgelehnt: ") + u8(error.what()), true);
+        return false;
+    }
+}
+
+bool Controller::requestPitchProbeRead() {
+    if (!diagnosticsMode_ || playing() || !engine_.requestPatternRead(34)) {
+        report(u8("Pitch-RQ1-Test abgelehnt: Diagnosemodus, bestätigte TB-3, Slot 34 und freie Übertragung erforderlich"), true);
+        return false;
+    }
+    pendingPatternAction_ = PendingPatternAction::PitchProbe;
+    pendingPatternSlot_ = 34;
+    report(u8("Slot-34-Baseline wird gelesen; kein DT1 wird dabei gesendet"), false);
+    return true;
+}
+
+int Controller::pitchProbeBaseline() const {
+    return engine_.observedPattern() ? engine_.observedPattern()->steps[0].pitch : 0;
+}
+
+int Controller::pitchProbeTarget() const {
+    const auto baseline = pitchProbeBaseline();
+    return baseline == 0 ? 0 : baseline == 37 ? 38 : 37;
+}
+
+bool Controller::confirmPitchProbeWrite(bool confirmed) {
+    if (!pitchProbeConfirmationPending()) return false;
+    if (!confirmed) {
+        pendingPatternAction_ = PendingPatternAction::None;
+        report(u8("Pitch-Einzeltest abgebrochen; nur RQ1, kein DT1 gesendet"), false);
+        return false;
+    }
+    const auto target = pitchProbeTarget();
+    if (!engine_.writePatternStep(tb3::pattern::PatternBlock::Pitch, 0, target, 34, true)) {
+        pendingPatternAction_ = PendingPatternAction::None;
+        report(u8("Pitch-DT1 wurde nicht gesendet; Freigabe oder Verbindung nicht mehr gültig"), true);
+        return false;
+    }
+    return true;
+}
+
+bool Controller::directTransferConfirmationPending() const {
+    return pendingPatternAction_ == PendingPatternAction::DirectTransfer
+        && engine_.patternTransferStatus().state == engine::PatternTransferState::ReadReady;
+}
+
+bool Controller::pitchProbeConfirmationPending() const {
+    return pendingPatternAction_ == PendingPatternAction::PitchProbe
+        && engine_.patternTransferStatus().state == engine::PatternTransferState::ReadReady;
 }
 
 void Controller::exportSmf(const juce::File& target, std::function<void(bool)> done) {
@@ -472,12 +731,61 @@ void Controller::importSmf(const juce::File& source, std::function<void(bool)> d
 
 void Controller::tick(Clock::time_point now) {
     bridge_.tick(now);
+    const auto& patternTransfer = engine_.patternTransferStatus();
+    if (patternTransfer.revision != lastPatternRevision_) {
+        lastPatternRevision_ = patternTransfer.revision;
+        switch (patternTransfer.state) {
+            case engine::PatternTransferState::ReadReady:
+                if (pendingPatternAction_ == PendingPatternAction::PitchProbe)
+                    report(u8("Slot 34 gelesen: Step-1-Pitch ") + juce::String(engine_.observedPattern()->steps[0].pitch)
+                               + u8(" · separater DT1 würde ") + juce::String(pitchProbeTarget())
+                               + u8(" schreiben und anschließend nur live verifizieren"), false);
+                else if (pendingPatternAction_ == PendingPatternAction::DirectTransfer)
+                    report(u8("Aktueller TB-3-Puffer gelesen · Ziel Slot ") + juce::String(pendingPatternSlot_)
+                               + u8(" muss jetzt ausdrücklich bestätigt werden"), false);
+                else
+                    report(u8(patternTransfer.message), false);
+                break;
+            case engine::PatternTransferState::Verified: {
+                const bool directTransfer = pendingPatternAction_ == PendingPatternAction::DirectTransfer;
+                pendingPatternAction_ = PendingPatternAction::None;
+                if (directTransfer)
+                    report(u8("Live-Rücklesung bytegleich · Zum dauerhaften Speichern an der TB-3 bei STOP [REALTIME REC] genau einmal drücken "
+                              "(ON, PLAY/STOP blinkt, rEC) · keine Noten, kein START/STOP, kein zweiter Druck · direkt aus rEC regulär kaltstarten; "
+                              "danach anderen Slot und erneut Zielslot wählen"), false);
+                else
+                    report(u8(patternTransfer.message), false);
+                break;
+            }
+            case engine::PatternTransferState::Failed:
+                pendingPatternAction_ = PendingPatternAction::None;
+                report(u8(patternTransfer.message), true);
+                break;
+            case engine::PatternTransferState::Idle: break;
+            case engine::PatternTransferState::Reading:
+            case engine::PatternTransferState::Writing:
+            case engine::PatternTransferState::Verifying:
+                report(u8(patternTransfer.message), false);
+                break;
+        }
+    }
     if (hardwarePlaying_ && (engine_.connectionGeneration() != hardwareGeneration_ || !engine_.writesAllowed()
                              || !engine_.patternPlaybackActive() || !hardwareClock_.running())) {
         stopHardware(tb3::pattern::StopReason::Disconnected);
         report(u8("TB-3-Transport beendet \xC2\xB7 Verbindung oder Clock-Ausgabe verloren, kein automatischer Neustart"), true);
     }
     player_.tick(now);
+    if (recordingTestActive_) {
+        const bool lostConnection = engine_.connectionGeneration() != hardwareGeneration_ || !engine_.writesAllowed();
+        const bool clockFailed = !hardwareClock_.running();
+        if (!player_.playing() || lostConnection || clockFailed) {
+            const auto reason = lostConnection || clockFailed ? tb3::pattern::StopReason::Disconnected
+                                                              : player_.lastStopReason();
+            const bool incomplete = lostConnection || clockFailed || player_.skippedLate() > recordingSkippedLateAtStart_
+                                    || reason != tb3::pattern::StopReason::User;
+            finishRecordingTest(reason, incomplete);
+        }
+    }
     if (!diagnosticsMode_ && !playing() && player_.hardwarePlaybackReleased() && !player_.cleanupPending())
         player_.setHardwarePlaybackReleased(false);
     if (lastPlaying_ && !playing()) {

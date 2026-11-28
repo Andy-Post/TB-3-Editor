@@ -5,10 +5,14 @@
 #include "tb3/library/PatchLibrary.h"
 #include "tb3/pattern/PatternModel.h"
 #include "tb3/pattern/PatternPlayer.h"
+#include "tb3/pattern/PrmFile.h"
+#include "tb3/pattern/StepTransfer.h"
 #include "tb3/protocol/RolandCodec.h"
 
 #include <algorithm>
 #include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #include <iostream>
 #include <stdexcept>
@@ -18,6 +22,8 @@
 namespace {
 
 using namespace tb3::pattern;
+namespace protocol = tb3::protocol;
+namespace engine = tb3::engine;
 using Bytes = std::vector<std::uint8_t>;
 using Clock = std::chrono::steady_clock;
 
@@ -155,6 +161,286 @@ void modelTests() {
     });
 }
 
+void prmTests() {
+    run("MIDI-Fallback/PRM strict parse and canonical roundtrip", [] {
+        PrmDocument document;
+        document.lastStep = 31;
+        document.gateWidth = 67;
+        document.patch = -1;
+        for (std::size_t i = 0; i < document.steps.size(); ++i)
+            document.steps[i] = {36 + static_cast<int>(i % 12), 0, 0, 0};
+        const auto text = serializePrm(document);
+        const auto parsed = parsePrm(text);
+        require(parsed == document, "PRM canonical roundtrip changed fields");
+        require(serializePrm(parsed) == text, "PRM canonical roundtrip changed bytes");
+        auto malformed = text;
+        malformed.replace(malformed.find("STEP1(36,"), 9, "STEP1(128,");
+        bool rejected = false;
+        try { (void)parsePrm(malformed); } catch (const std::invalid_argument&) { rejected = true; }
+        require(rejected, "invalid PRM pitch accepted");
+        rejected = false;
+        try { (void)parsePrm(text + "EXTRA(1);\n"); } catch (const std::invalid_argument&) { rejected = true; }
+        require(rejected, "unknown PRM content accepted");
+    });
+
+    run("MIDI-Fallback/evidence checks all articulations, persistence and 63 neighbours", [] {
+        const auto root = std::filesystem::temp_directory_path() / "tb3-recording-evidence-test";
+        std::filesystem::remove_all(root);
+        const auto before = root / "before";
+        const auto recorded = root / "recorded";
+        const auto cold = root / "cold";
+        std::filesystem::create_directories(before);
+        std::filesystem::create_directories(recorded);
+        std::filesystem::create_directories(cold);
+        PrmDocument initial;
+        initial.lastStep = 7;
+        initial.gateWidth = 67;
+        initial.patch = -1;
+        for (auto& step : initial.steps) step = {46, 0, 1, 0};
+        auto expected = initial;
+        expected.steps[0] = {36, 0, 0, 0};
+        expected.steps[1] = {36, 0, 0, 0};
+        expected.steps[2] = {36, 1, 0, 0};
+        expected.steps[3] = {36, 0, 1, 0};
+        expected.steps[4] = {48, 0, 0, 1};
+        expected.steps[5] = {55, 1, 0, 0};
+        expected.steps[6] = {60, 0, 0, 0};
+        expected.steps[7] = {60, 0, 1, 0};
+        for (int slot = 1; slot <= 64; ++slot) {
+            const auto beforeText = serializePrm(initial);
+            const auto recordedText = serializePrm(slot == 34 ? expected : initial);
+            std::ofstream(prmPath(before, slot), std::ios::binary) << beforeText;
+            std::ofstream(prmPath(recorded, slot), std::ios::binary) << recordedText;
+            std::ofstream(prmPath(cold, slot), std::ios::binary) << recordedText;
+        }
+        auto evidence = evaluateRecordingEvidence(before, recorded, cold);
+        require(evidence.passed, "valid recording evidence rejected");
+        require(evidence.checks.size() == 15, "unexpected evidence check count");
+
+        expected.steps[4].field4 = 0;
+        expected.steps[4].field2 = 1;
+        std::ofstream(prmPath(recorded, 34), std::ios::binary) << serializePrm(expected);
+        std::ofstream(prmPath(cold, 34), std::ios::binary) << serializePrm(expected);
+        evidence = evaluateRecordingEvidence(before, recorded, cold);
+        require(!evidence.passed, "swapped Accent field accepted");
+        require(std::any_of(evidence.checks.begin(), evidence.checks.end(), [](const auto& c) { return c.id == "accent" && !c.passed; }),
+                "Accent failure not identified");
+
+        expected.steps[4] = {48, 0, 0, 1};
+        std::ofstream(prmPath(recorded, 34), std::ios::binary) << serializePrm(expected);
+        std::ofstream(prmPath(cold, 34), std::ios::binary) << serializePrm(expected);
+        auto neighbour = initial;
+        neighbour.steps[0].pitch = 40;
+        std::ofstream(prmPath(cold, 35), std::ios::binary) << serializePrm(neighbour);
+        evidence = evaluateRecordingEvidence(before, recorded, cold);
+        require(!evidence.passed, "changed neighbour accepted");
+        require(std::any_of(evidence.checks.begin(), evidence.checks.end(), [](const auto& c) { return c.id == "neighbours_cold" && !c.passed; }),
+                "neighbour failure not identified");
+        auto nonBlank = initial;
+        nonBlank.steps[0] = {36, 0, 0, 0};
+        std::ofstream(prmPath(before, 34), std::ios::binary) << serializePrm(nonBlank);
+        evidence = evaluateRecordingEvidence(before, recorded, cold);
+        require(std::any_of(evidence.checks.begin(), evidence.checks.end(), [](const auto& c) { return c.id == "blank_baseline" && !c.passed; }),
+                "non-blank baseline accepted");
+        std::filesystem::remove_all(root);
+    });
+
+    run("MIDI-Fallback/probe separates Pitch, Rest, Reattack, Tie, Accent and Slide", [] {
+        const auto probe = recordingProbePattern();
+        require(!validate(probe) && probe.steps.size() == 8 && probe.stepsPerBeat == 4 && probe.tempoBpm == 120.0,
+                "probe contract invalid");
+        require(probe.steps[0].p == 36 && probe.steps[1].p == 36 && probe.steps[1].e == 'n', "Reattack probe missing");
+        require(probe.steps[2].e == 't' && probe.steps[3].e == 'r', "Tie or Rest probe missing");
+        require(probe.steps[4].a && !probe.steps[4].s, "Accent-only probe missing");
+        require(!probe.steps[5].a && probe.steps[5].s && probe.steps[6].e == 'n', "Slide-only probe missing");
+        require(events(probe).size() == 5, "probe must contain exactly five Note On events");
+    });
+}
+
+void sysexTests() {
+    run("R2/direct SysEx: Dope Robot 2.21 five blocks, 196 bytes and exact RQ1 frames", [] {
+        PrmDocument document;
+        document.triplet = 1;
+        document.lastStep = 7;
+        document.gateWidth = 67;
+        document.patch = -1;
+        for (std::size_t i = 0; i < document.steps.size(); ++i)
+            document.steps[i] = {36 + static_cast<int>(i % 12), static_cast<int>(i % 2), static_cast<int>(i % 3 == 0), static_cast<int>(i % 4 == 0)};
+        const auto frames = encodePatternDump(document);
+        const std::size_t sizes[] {16, 45, 45, 45, 45};
+        const protocol::Address addresses[] {
+            protocol::Address {{0x30, 0x00, 0x00, 0x00}}, protocol::Address {{0x30, 0x00, 0x02, 0x00}},
+            protocol::Address {{0x30, 0x00, 0x04, 0x00}}, protocol::Address {{0x30, 0x00, 0x06, 0x00}},
+            protocol::Address {{0x30, 0x00, 0x08, 0x00}}
+        };
+        std::size_t total = 0;
+        for (std::size_t block = 0; block < frames.size(); ++block) {
+            require(frames[block].size() == sizes[block], "wrong frame size at block " + std::to_string(block));
+            total += frames[block].size();
+            require(frames[block][6] == protocol::dt1Command, "not DT1");
+            require(protocol::Address {{frames[block][7], frames[block][8], frames[block][9], frames[block][10]}} == addresses[block],
+                    "wrong DT1 address");
+            require(protocol::isChecksumValid(std::span(frames[block]).subspan(7, frames[block].size() - 9),
+                                              frames[block][frames[block].size() - 2]), "wrong DT1 checksum");
+        }
+        require(total == 196, "pattern dump is not 196 bytes");
+        require(frames[0][11] == 1 && frames[0][12] == 7 && frames[0][13] == 67, "settings mapping wrong");
+        for (std::size_t i = 0; i < 32; ++i) {
+            require(frames[1][11 + i] == document.steps[i].pitch, "pitch mapping wrong");
+            require(frames[2][11 + i] == document.steps[i].field2, "slide mapping wrong");
+            require(frames[3][11 + i] == document.steps[i].field3, "gate polarity changed");
+            require(frames[4][11 + i] == document.steps[i].field4, "accent mapping wrong");
+        }
+        require(decodePatternDump(frames) == document, "SysEx/PRM roundtrip changed data including inactive steps");
+        const std::string expectedRq1[] {
+            "F0 41 10 00 00 7B 11 30 00 00 00 00 00 00 03 4D F7",
+            "F0 41 10 00 00 7B 11 30 00 02 00 00 00 00 32 1C F7",
+            "F0 41 10 00 00 7B 11 30 00 04 00 00 00 00 20 2C F7",
+            "F0 41 10 00 00 7B 11 30 00 06 00 00 00 00 20 2A F7",
+            "F0 41 10 00 00 7B 11 30 00 08 00 00 00 00 20 28 F7"
+        };
+        for (std::size_t block = 0; block < frames.size(); ++block)
+            require(protocol::hex(encodePatternRq1(static_cast<PatternBlock>(block))) == expectedRq1[block],
+                    "RQ1 differs from Dope Robot at block " + std::to_string(block));
+        require(protocol::hex(encodePatternStepDt1(PatternBlock::Pitch, 0, 37))
+                    == "F0 41 10 00 00 7B 12 30 00 02 00 25 29 F7", "single Pitch Step 1 frame wrong");
+        require(protocol::hex(encodePatternStepDt1(PatternBlock::Pitch, 31, 108))
+                    == "F0 41 10 00 00 7B 12 30 00 02 1F 6C 43 F7", "single Pitch Step 32 frame wrong");
+        require(protocol::hex(encodePatternStepDt1(PatternBlock::Gate, 0, 1))
+                    == "F0 41 10 00 00 7B 12 30 00 06 00 01 49 F7", "single Gate frame/polarity wrong");
+        bool rejected = false;
+        try { (void)encodePatternStepDt1(PatternBlock::Settings, 0, 0); } catch (const std::invalid_argument&) { rejected = true; }
+        require(rejected, "settings accepted as a step field");
+        rejected = false;
+        try { (void)encodePatternStepDt1(PatternBlock::Pitch, 32, 36); } catch (const std::invalid_argument&) { rejected = true; }
+        require(rejected, "step 33 accepted");
+        rejected = false;
+        try { (void)encodePatternStepDt1(PatternBlock::Accent, 0, 2); } catch (const std::invalid_argument&) { rejected = true; }
+        require(rejected, "non-boolean Accent accepted");
+        auto truncated = frames;
+        truncated[1].pop_back();
+        rejected = false;
+        try { (void)decodePatternDump(truncated); } catch (const std::invalid_argument&) { rejected = true; }
+        require(rejected, "truncated pattern dump accepted");
+    });
+
+    run("R2/direct SysEx engine: read, separately confirmed single DT1, live verify and full transfer", [] {
+        Rig rig;
+        rig.connect();
+        PrmDocument initial;
+        initial.lastStep = 7;
+        initial.gateWidth = 67;
+        initial.patch = -1;
+        for (std::size_t i = 0; i < initial.steps.size(); ++i)
+            initial.steps[i] = {36 + static_cast<int>(i % 12), 0, static_cast<int>(i >= 8), 0};
+        const auto answer = [&](const PrmDocument& document) {
+            const auto frames = encodePatternDump(document);
+            int guard = 0;
+            while (auto pending = rig.engine.pendingRequest()) {
+                require(++guard <= 5 && pending->patternBlock, "pattern read did not finish in five requests");
+                rig.transport.inject(frames[patternBlockIndex(*pending->patternBlock)]);
+            }
+        };
+        const auto before = rig.transport.sent().size();
+        require(rig.engine.requestPatternRead(34), "pattern read rejected with confirmed identity");
+        answer(initial);
+        require(rig.engine.patternTransferStatus().state == engine::PatternTransferState::ReadReady
+                    && rig.engine.observedPattern() && *rig.engine.observedPattern() == initial,
+                "baseline not read completely");
+        const auto baselineMessages = since(rig.transport.sent(), before);
+        require(baselineMessages.size() == 5, "baseline did not contain exactly five RQ1 messages");
+        for (std::size_t i = 0; i < 5; ++i)
+            require(baselineMessages[i] == encodePatternRq1(static_cast<PatternBlock>(i)), "baseline RQ1 order wrong");
+        require(!rig.engine.writePatternStep(PatternBlock::Pitch, 0, 37, 34, false)
+                    && rig.transport.sent().size() == before + 5, "unconfirmed single DT1 was sent");
+        require(!rig.engine.writePatternStep(PatternBlock::Pitch, 0, 37, 35, true)
+                    && rig.transport.sent().size() == before + 5, "slot mismatch did not block single DT1");
+        require(rig.engine.writePatternStep(PatternBlock::Pitch, 0, 37, 34, true), "confirmed single DT1 rejected");
+        require(rig.transport.sent().size() == before + 7
+                    && rig.transport.sent()[before + 5] == encodePatternStepDt1(PatternBlock::Pitch, 0, 37),
+                "single write was not exactly one DT1 followed by verification RQ1");
+        auto changed = initial;
+        changed.steps[0].pitch = 37;
+        answer(changed);
+        require(rig.engine.patternTransferStatus().state == engine::PatternTransferState::Verified
+                    && rig.engine.observedPattern() && *rig.engine.observedPattern() == changed,
+                "single DT1 live verification failed");
+        const auto probeMessages = since(rig.transport.sent(), before);
+        require(std::count_if(probeMessages.begin(), probeMessages.end(), [](const Bytes& message) {
+                    return message.size() > 7 && message[0] == 0xf0 && message[6] == protocol::dt1Command; }) == 1,
+                "probe sent more than one DT1");
+        require(probeMessages.size() == 11, "probe must be 5 RQ1 + 1 DT1 + 5 RQ1");
+
+        require(rig.engine.requestPatternRead(34), "read before full transfer rejected");
+        answer(changed);
+        auto target = changed;
+        target.triplet = 1;
+        target.steps[4].field4 = 1;
+        require(!rig.engine.sendPatternDump(target, 34, false), "unconfirmed full transfer accepted");
+        const auto writeStart = rig.transport.sent().size();
+        require(rig.engine.sendPatternDump(target, 34, true), "confirmed full transfer rejected");
+        const auto expected = encodePatternDump(target);
+        const auto afterSend = rig.transport.sent();
+        require(afterSend.size() == writeStart + 6, "full transfer did not send five DT1 plus first verify RQ1");
+        for (std::size_t i = 0; i < 5; ++i) require(afterSend[writeStart + i] == expected[i], "full DT1 order/content wrong");
+        answer(target);
+        require(rig.engine.patternTransferStatus().state == engine::PatternTransferState::Verified
+                    && rig.engine.patternTransferStatus().sentMessages == 5,
+                "196-byte full transfer was not live-verified");
+
+        Rig unconfirmed;
+        unconfirmed.connect(false);
+        const auto noIdentityBefore = unconfirmed.transport.sent().size();
+        require(!unconfirmed.engine.requestPatternRead(34)
+                    && unconfirmed.transport.sent().size() == noIdentityBefore,
+                "pattern RQ1 sent without confirmed identity");
+    });
+
+    run("R2/direct SysEx evidence: live and persistence checks fail independently", [] {
+        const auto root = std::filesystem::temp_directory_path() / "tb3-sysex-probe-evidence-test";
+        std::filesystem::remove_all(root);
+        const auto before = root / "before";
+        const auto live = root / "live";
+        const auto cold = root / "cold";
+        std::filesystem::create_directories(before);
+        std::filesystem::create_directories(live);
+        std::filesystem::create_directories(cold);
+        PrmDocument initial;
+        initial.lastStep = 7;
+        initial.gateWidth = 67;
+        initial.patch = -1;
+        for (auto& step : initial.steps) step = {36, 0, 0, 0};
+        auto changed = initial;
+        changed.steps[0].pitch = 37;
+        for (int slot = 1; slot <= 64; ++slot) {
+            std::ofstream(prmPath(before, slot), std::ios::binary) << serializePrm(initial);
+            std::ofstream(prmPath(live, slot), std::ios::binary) << serializePrm(slot == 34 ? changed : initial);
+            std::ofstream(prmPath(cold, slot), std::ios::binary) << serializePrm(slot == 34 ? changed : initial);
+        }
+        auto evidence = evaluateSysexPitchProbeEvidence(before, live, cold, 37);
+        require(evidence.passed && evidence.checks.size() == 5, "valid SysEx pitch evidence rejected");
+        auto extra = changed;
+        extra.steps[0].field4 = 1;
+        std::ofstream(prmPath(live, 34), std::ios::binary) << serializePrm(extra);
+        evidence = evaluateSysexPitchProbeEvidence(before, live, cold, 37);
+        require(!evidence.passed && std::any_of(evidence.checks.begin(), evidence.checks.end(), [](const auto& c) {
+                    return c.id == "live_target_only" && !c.passed; }), "extra live field change accepted");
+        std::ofstream(prmPath(live, 34), std::ios::binary) << serializePrm(changed);
+        auto neighbour = initial;
+        neighbour.steps[0].pitch = 40;
+        std::ofstream(prmPath(cold, 35), std::ios::binary) << serializePrm(neighbour);
+        evidence = evaluateSysexPitchProbeEvidence(before, live, cold, 37);
+        require(!evidence.passed && std::any_of(evidence.checks.begin(), evidence.checks.end(), [](const auto& c) {
+                    return c.id == "cold_neighbours" && !c.passed; }), "cold neighbour change accepted");
+        std::ofstream(prmPath(cold, 35), std::ios::binary) << serializePrm(initial);
+        std::ofstream(prmPath(cold, 34), std::ios::binary) << serializePrm(initial);
+        evidence = evaluateSysexPitchProbeEvidence(before, live, cold, 37);
+        require(!evidence.passed && std::any_of(evidence.checks.begin(), evidence.checks.end(), [](const auto& c) {
+                    return c.id == "persistent_target" && !c.passed; }), "lost cold persistence accepted");
+        std::filesystem::remove_all(root);
+    });
+}
+
 void playbackTests() {
     run("I1/playback without release switch = 0 bytes (identity confirmed)", [] {
         Rig rig;
@@ -251,6 +537,36 @@ void playbackTests() {
         require(out.size() == 3 && isNoteOff(out[0]) && isAllNotesOff(out[1]) && isAllSoundOff(out[2]),
                 "panic messages wrong");
         require(!player.playing() && player.lastStopReason() == StopReason::Panic, "panic did not stop");
+    });
+
+    run("MIDI-Fallback/one pass emits CC102/103, five Note Ons and no second loop", [] {
+        Rig rig;
+        rig.connect();
+        const auto start = rig.transport.sent().size();
+        PatternPlayer player(rig.engine, 2);
+        player.setHardwarePlaybackReleased(true);
+        require(player.playRecordingPass(recordingProbePattern(), 0, at(0)).started, "recording pass refused");
+        require(rig.transport.sent().size() == start, "recording pass emitted before the controller could send FA");
+        for (int ms = 0; ms <= 1700; ms += 5) player.tick(at(ms));
+        const auto out = since(rig.transport.sent(), start);
+        require(std::count_if(out.begin(), out.end(), isNoteOn) == 5, "probe did not emit exactly five Note Ons");
+        require(std::count_if(out.begin(), out.end(), isNoteOff) == 5, "probe did not emit exactly five Note Offs");
+        require(std::count_if(out.begin(), out.end(), [](const Bytes& m) {
+                    return m.size() == 3 && m[0] == 0xb1 && (m[1] == 102 || m[1] == 103); }) == 16,
+                "probe did not emit exactly two articulation CCs per step");
+        require(std::count_if(out.begin(), out.end(), [](const Bytes& m) { return m == Bytes {0xb1, 102, 127}; }) == 1,
+                "Slide CC102 must be set only at Step 6");
+        require(std::count_if(out.begin(), out.end(), [](const Bytes& m) { return m == Bytes {0xb1, 103, 127}; }) == 1,
+                "Accent CC103 must be set only at Step 5");
+        require(std::all_of(out.begin(), out.end(), [](const Bytes& m) { return !isNoteOn(m) || m[2] == 64; }),
+                "recording probe must isolate CC103 from accent velocity");
+        require(std::none_of(out.begin(), out.end(), isSysEx), "recording probe sent SysEx");
+        require(!player.playing() && player.recordingPassComplete() && player.queuedEvents() == 0,
+                "one-pass recording did not stop exactly once");
+        require(player.skippedLate() == 0 && player.notesOn() == player.notesOff(), "recording pass timing or Note Off mismatch");
+        const auto count = rig.transport.sent().size();
+        for (int ms = 1705; ms <= 4000; ms += 5) player.tick(at(ms));
+        require(rig.transport.sent().size() == count, "recording pass looped or replayed");
     });
 
     run("I1/no pattern-memory write: playback never sends SysEx, engine rejects DT1/RQ1/other messages", [] {
@@ -489,6 +805,8 @@ void playbackTests() {
 int main() {
     try {
         modelTests();
+        prmTests();
+        sysexTests();
         playbackTests();
         std::cout << "PASS pattern core tests (" << passed << ")\n";
         return 0;

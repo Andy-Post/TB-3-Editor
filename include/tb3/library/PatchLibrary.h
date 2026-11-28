@@ -10,8 +10,12 @@
 #include <stdexcept>
 #include <optional>
 #include <set>
+#include <string>
+#include <string_view>
 
 namespace tb3::library {
+
+std::string sha256Hex(std::string_view input);
 
 namespace core = ::studio::core;
 
@@ -48,6 +52,7 @@ struct Patch {
     DeviceData deviceData;
     std::optional<ExtendedDeviceData> extended;
     Completeness completeness { Completeness::Partial };
+    std::string sourceJson;
 };
 
 struct PatchDiff {
@@ -61,6 +66,7 @@ class PatchCodec {
 public:
     [[nodiscard]] static std::string encode(const Patch& patch);
     [[nodiscard]] static Patch decode(std::string_view text);
+    [[nodiscard]] static std::string encodeWithMetadata(const Patch& patch, const PatchMetadata& metadata);
 };
 
 // R2 F07: every library file is written atomically. Stages of one save, in order.
@@ -83,6 +89,7 @@ private:
 // Test seam: returning false makes that stage fail as if the OS had reported an
 // I/O error (e.g. a full volume). Never set in the product.
 using SaveFaultInjector = std::function<bool(SaveStage)>;
+using CommitObserver = std::function<void(const std::filesystem::path&)>;
 
 // R2 F07 as a reusable unit (I1: the Pattern Lab store writes the same way):
 // temporary file next to the target, every I/O result checked, flushed to the
@@ -119,6 +126,8 @@ struct RecoverySnapshot {
     // Library patch the reference values came from (empty = none).
     std::string referenceId;
     std::string referenceName;
+    std::string referenceFile;
+    std::string referenceDigest;
     std::map<core::ParameterId, RecoveredParameter> parameters;
 };
 
@@ -153,18 +162,43 @@ struct UnreadablePatchFile {
     std::string error;
 };
 
+struct LibraryEntry {
+    Patch patch;
+    std::filesystem::path sourcePath;
+    std::string digest;
+};
+
+struct TrashEntry {
+    std::filesystem::path path;
+    std::filesystem::path originalPath;
+    std::string originalName;
+    std::string digest;
+};
+
+enum class RestoreConflict { Abort, KeepBoth };
+
 struct LibrarySearch {
     std::vector<Patch> patches;
+    std::vector<LibraryEntry> entries;
     std::vector<UnreadablePatchFile> unreadable; // independent of the search filters
 };
 
 class PatchLibrary {
 public:
     explicit PatchLibrary(std::filesystem::path root);
-    // Atomic: temp file, checked write/flush/close, read-back verify, then
-    // replace. Throws SaveError; on error the previous file stays valid.
+    // Atomic no-clobber creation at the patch's explicit id. Existing targets
+    // are never replaced; use replace() with a verified LibraryEntry instead.
     void save(const Patch& patch);
     [[nodiscard]] Patch load(const std::string& id) const;
+    [[nodiscard]] LibraryEntry create(Patch patch);
+    [[nodiscard]] LibraryEntry verify(const std::filesystem::path& sourcePath,
+                                      const std::string& expectedDigest) const;
+    [[nodiscard]] LibraryEntry replace(const LibraryEntry& expected, const Patch& patch);
+    [[nodiscard]] LibraryEntry updateMetadata(const LibraryEntry& expected, const PatchMetadata& metadata);
+    [[nodiscard]] LibraryEntry duplicate(const LibraryEntry& expected, const std::string& newName);
+    [[nodiscard]] TrashEntry moveToTrash(const LibraryEntry& expected);
+    [[nodiscard]] std::vector<TrashEntry> trash() const;
+    [[nodiscard]] LibraryEntry restore(const TrashEntry& entry, RestoreConflict conflict = RestoreConflict::Abort);
     [[nodiscard]] std::vector<Patch> search(std::string_view text,
                                             std::optional<std::string> tag = std::nullopt,
                                             bool favoritesOnly = false) const;
@@ -183,20 +217,27 @@ public:
     [[nodiscard]] std::filesystem::path legacyRecoveryPath() const;
 
     void setFaultInjectorForTesting(SaveFaultInjector injector);
+    void setCommitObserverForTesting(CommitObserver observer) { commitObserver_ = std::move(observer); }
 
 private:
     std::filesystem::path pathFor(const std::string& id) const;
-    void writeAtomically(const std::filesystem::path& target, const std::string& content);
+    LibraryEntry replaceBytes(const LibraryEntry& expected, const std::string& content);
+    TrashEntry backupToTrash(const LibraryEntry& expected, const std::string& content);
+    void writeAtomically(const std::filesystem::path& target, const std::string& content,
+                         const std::string& expectedDigest = {});
     std::filesystem::path quarantine(const std::filesystem::path& file);
     std::filesystem::path root_;
     SaveFaultInjector faultInjector_;
+    CommitObserver commitObserver_;
 };
 
 [[nodiscard]] RecoverySnapshot captureRecovery(const core::StateStore& state,
                                                const protocol::ParameterRegistry& registry,
                                                bool includeExtended,
                                                std::string referenceId = {},
-                                               std::string referenceName = {});
+                                               std::string referenceName = {},
+                                               std::string referenceFile = {},
+                                               std::string referenceDigest = {});
 
 [[nodiscard]] Patch capturePatch(const std::string& id, const std::string& name,
                                   const core::StateStore& state,

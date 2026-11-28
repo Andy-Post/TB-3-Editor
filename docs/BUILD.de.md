@@ -2,9 +2,9 @@
 
 [English](BUILD.md) | **Deutsch**
 
-Diese Anleitung baut den **Standalone-Editor** aus dem öffentlichen Repository unter Windows. Die dokumentierte Werkzeugkette ist Windows x64, CMake 4.1.3, Visual Studio 2019 Build Tools (MSVC 19.29/v142), Windows SDK 10.0.19041, JUCE 9.0.2 und WebView2 SDK 1.0.3485.44. Neuere kompatible MSVC-Toolsets akzeptiert der Quellcode, sie sind aber nicht durch die vorliegende Release-Evidenz abgedeckt.
+Diese Anleitung baut den **Standalone-Editor** aus dem öffentlichen Repository unter Windows. Die dokumentierte Werkzeugkette ist Windows x64, CMake 3.31.12, Visual Studio 2019 Build Tools (MSVC 19.29/v142), Windows SDK 10.0.19041, JUCE 9.0.2 und WebView2 SDK 1.0.3485.44. Neuere kompatible MSVC-Toolsets akzeptiert der Quellcode, sie sind aber nicht durch die vorliegende Release-Evidenz abgedeckt.
 
-Während der Erstellung und Aktualisierung dieser Dokumentation wurden weder Build noch Tests ausgeführt. Genannte Ergebnisse stammen aus den Aufzeichnungen zum abgenommenen Produktionscommit `3de45ba` und Generator-Commit `bfa4897`, nicht aus neuen Zusagen für andere Umgebungen.
+Das Release-Paket 0.3.0 wurde auf Ausgangscommit `d541cec63f0b601e3997092e5c55bd8902eb0fb6` mit Generator-Commit `bfa4897` gebaut und verifiziert. Historische 0.1.0-Ergebnisse bleiben an `3de45ba` gebunden; beide sind keine Zusage für andere Build-Umgebungen.
 
 ## 1. Voraussetzungen
 
@@ -48,7 +48,6 @@ Im Repository-Stamm in PowerShell:
 ```powershell
 cmake -S . -B build/standalone -G "Visual Studio 16 2019" -A x64 `
   -DTB3_BUILD_APP=ON `
-  -DTB3_BUILD_VST3=OFF `
   -DTB3_PATTERN_LAB_WEBVIEW=ON `
   -DTB3_FETCH_JUCE=ON
 ```
@@ -94,7 +93,6 @@ Exakten JUCE-9.0.2-Quellbaum verwenden und Netzwerkzugriff verhindern:
 ```powershell
 cmake -S . -B build/standalone -G "Visual Studio 16 2019" -A x64 `
   -DTB3_BUILD_APP=ON `
-  -DTB3_BUILD_VST3=OFF `
   -DTB3_FETCH_JUCE=ON `
   -DFETCHCONTENT_FULLY_DISCONNECTED=ON `
   -DFETCHCONTENT_SOURCE_DIR_JUCE="D:\tb3-dependencies\JUCE-9.0.2" `
@@ -110,7 +108,6 @@ Der Editor lässt sich ohne WebView2 kompilieren, aber Pattern Lab zeigt dann de
 ```powershell
 cmake -S . -B build/no-webview -G "Visual Studio 16 2019" -A x64 `
   -DTB3_BUILD_APP=ON `
-  -DTB3_BUILD_VST3=OFF `
   -DTB3_PATTERN_LAB_WEBVIEW=OFF
 ```
 
@@ -123,7 +120,6 @@ Das öffentliche Repository bietet nur die folgenden Produktoptionen. In diesem 
 | Option | Standard | Zweck |
 |---|---:|---|
 | `TB3_BUILD_APP` | ON | Standalone-JUCE-Anwendung |
-| `TB3_BUILD_VST3` | ON | Separates, nicht gleichwertiges VST3 |
 | `TB3_FETCH_JUCE` | ON | Festen JUCE-9.0.2-Stand laden, falls kein Paket gefunden wird |
 | `TB3_PATTERN_LAB_WEBVIEW` | ON | Pattern Lab einbetten, wenn das SDK verfügbar ist |
 | `TB3_WEBVIEW2_PACKAGE_LOCATION` | leer | Optionales lokales Elternverzeichnis des WebView2-Pakets; sonst öffentlicher Download |
@@ -132,23 +128,12 @@ Das öffentliche Repository bietet nur die folgenden Produktoptionen. In diesem 
 
 ```powershell
 cmake -S . -B build/core `
-  -DTB3_BUILD_APP=OFF `
-  -DTB3_BUILD_VST3=OFF
+  -DTB3_BUILD_APP=OFF
 cmake --build build/core --config Release
 ctest --test-dir build/core -C Release --output-on-failure
 ```
 
-Dabei laufen hardwarefreie Core-, Pattern-Core- und VST3-Adaptertests ohne JUCE oder WebView2.
-
-### VST3
-
-`TB3_BUILD_VST3=ON` in einer JUCE-fähigen Konfiguration aktivieren. Das Ergebnis liegt normalerweise unter:
-
-```text
-build/<config>/TB3VST3_artefacts/Release/VST3/TB-3 Editor.vst3
-```
-
-Das VST3 besitzt weder Pattern Lab noch Host-MIDI-/SysEx-Bus. Seine früheren Host-Nachweise ersetzen weder Standalone- noch aktuelle Hardwareprüfung.
+Dabei laufen hardwarefreie Core- und Pattern-Core-Tests ohne JUCE oder WebView2. Der öffentliche Quellbaum enthält ausschließlich Targets des Standalone-Produkts.
 
 ## 6. Pattern Generator V5 neu bauen (optional)
 
@@ -200,7 +185,7 @@ Das Quellpaket enthält eine Bauanleitung in `source/BAUEN.txt`. Grundsätzlich:
 
 1. Editor-, Generator-, JUCE- und Preact-Archive entpacken.
 2. Die `.nupkg` nach `<sdk>/Microsoft.Web.WebView2.1.0.3485.44` entpacken.
-3. Mit `TB3_BUILD_APP=ON` und `TB3_BUILD_VST3=OFF` konfigurieren.
+3. Mit `TB3_BUILD_APP=ON` und `TB3_PATTERN_LAB_WEBVIEW=ON` konfigurieren.
 4. Für Offline-JUCE `FETCHCONTENT_FULLY_DISCONNECTED=ON` und `FETCHCONTENT_SOURCE_DIR_JUCE` verwenden.
 5. `TB3_WEBVIEW2_PACKAGE_LOCATION` auf das SDK-Elternverzeichnis setzen.
 6. Release bauen, CTest ausführen und die abgelegten Pattern-Lab-Hashes vergleichen.

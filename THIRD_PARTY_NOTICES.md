@@ -4,7 +4,7 @@ Der Editor bezieht die folgenden Komponenten aus öffentlichen, fest gepinnten Q
 
 ## JUCE 9.0.2
 
-- Verwendung: Standalone-Editor, vorhandene VST3-Grundlagen und UI-Tests
+- Verwendung: Standalone-Editor und UI-Tests
 - Quelle: https://github.com/juce-framework/JUCE/tree/9.0.2
 - Fixierter Upstream-Commit: `72782788ce18c2d4d760b28e0921d6ffc6431102`
 - Lizenz: AGPLv3 oder kommerzielle JUCE-Lizenz; dieses Projekt verwendet ausdrücklich den **AGPLv3**-Weg
@@ -50,10 +50,14 @@ SOFTWARE.
 - Lizenz: BSD-style-Lizenz der Microsoft Corporation; vollständiger Text in `LICENSE.txt` des beim Build bezogenen Pakets
 - Die Microsoft Edge WebView2 Runtime ist eine separate Windows-Systemkomponente und wird von diesem Repository nicht ausgeliefert.
 
-## VST3 SDK
+## Microsoft Visual C++ Runtime (Windows-Paket)
 
-Die vorhandenen VST3-Grundlagen verwenden die von JUCE 9.0.2 eingebundene VST3-SDK-Integration. Das mitgelieferte VST3 SDK 3.8.x steht unter der **MIT-Lizenz**, Copyright (c) 2025 Steinberg Media Technologies GmbH; der vollständige Lizenztext befindet sich in `VST3_SDK/LICENSE.txt` im bezogenen JUCE-Quellbaum. Die Steinberg-Markenhinweise bleiben bei einer späteren Plugin-Veröffentlichung zu beachten. VST ist eine Marke der Steinberg Media Technologies GmbH.
+Die benötigten Release-x64-Laufzeit-DLLs stammen aus dem Visual-Studio-2019-Redistributable und liegen neben der Anwendung. Es handelt sich nicht um Debug-DLLs oder Build-Werkzeuge. Der Hinweis steht im Paket unter `licenses/Microsoft-VC-Runtime.txt`.
+
+Referenz zur anwendungslokalen Bereitstellung: https://learn.microsoft.com/en-us/cpp/windows/walkthrough-deploying-a-visual-cpp-application-to-an-application-local-folder?view=msvc-170
 
 ## Reverse-Engineering-Attribution
 
 Die klar als `RE/Extended` gekennzeichneten LFO-/VCF-Erkenntnisse stammen aus **Dope Robot – Unofficial TB-3 MIDI Sysex Implementation v1.4.1 (23.08.2024)**, veröffentlicht auf der [Dope-Robot-TB-3-Ressourcenseite](https://www.doperobot.com/tb3.html). Diese inoffizielle Quelle wird nicht als Roland-Dokumentation dargestellt. Die Attribution bleibt zusätzlich in den Protokollquellen und `REFERENCES.md` erhalten.
+
+Die Pattern-Pufferadressen, Fünfblockstruktur und Einzel-Step-Formen wurden zusätzlich aus **Dope Robot Editor 2.21** verifiziert. Die Original-Paneldatei und ihre Grafiken werden nicht weiterverteilt; das Produkt verwendet eine eigene Implementierung mit sachlicher Quellenangabe.

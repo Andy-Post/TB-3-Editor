@@ -2,7 +2,7 @@
 
 **English** | [Deutsch](FEATURES.de.md)
 
-Scope: **Roland TB-3 Standalone Editor 0.1.0**, functionally accepted production commit `3de45ba` with embedded Pattern Lab source `bfa4897`, including the U1/U2 direct editor and global transport. Repository cleanup through `192a75e` does not change that product behavior. The separate VST3 and archived legacy Bitwig extension are covered only in their own sections.
+Scope: **Roland TB-3 Standalone Editor 0.3.0** with embedded Pattern Lab source `bfa4897`, including the U1/U2 direct editor, global transport and safe preset management. The 0.1.0 hardware acceptance on `3de45ba` remains historical and is not reissued. Only the standalone application is part of this public source tree.
 
 ## Status terminology
 
@@ -11,13 +11,13 @@ Scope: **Roland TB-3 Standalone Editor 0.1.0**, functionally accepted production
 - **Hardware-confirmed:** observed on a real TB-3 on the specifically named build. Earlier results are not automatically evidence for the current U2 candidate.
 - **Unavailable/untested:** not exposed as a working capability, even if a control or protocol entry is visible.
 
-Current acceptance evidence: final U2-FIX2 on 26 November 2026, **FIX2.01–FIX2.04 PASS and FIX2.05 PASS within the logged scope**, on `3de45ba`. The accepted ZIP and all 23 internal checksums passed. Outgoing Clock ticks are not individually logged; clock acceptance is based on the manual hardware test and software tests. See [U2_MANUELLE_ABNAHME.md](U2_MANUELLE_ABNAHME.md) and [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
+Current acceptance evidence: final U2-FIX2 on 26 November 2026, **FIX2.01–FIX2.04 PASS and FIX2.05 PASS within the logged scope**, on `3de45ba`. The accepted ZIP and all 23 internal checksums passed. Outgoing Clock ticks are not individually logged; clock acceptance is based on the manual hardware test and software tests. The historical result is summarized here and in [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md); raw hardware reports are not part of the public source tree.
 
 ## 1. Application and device connection
 
 ### Standalone shell
 
-- Native JUCE 9 desktop application, version 0.1.0, resizable from 720×480 to 2200×1400.
+- Native JUCE 9 desktop application, version 0.3.0, resizable from 720×480 to 2200×1400.
 - Views: **Performance, Sound, Effects, Library, Device, Pattern Lab**.
 - Full, Compact and Mini layouts; the Mini navigation uses `P/S/E/L/D/PL` and `ST/PN`.
 - Top-level actions: patch name, `Live-Edit`, `Save`, `Send`, `Receive`, `Settings` (Full layout), dirty indicator and connection status.
@@ -208,10 +208,11 @@ The Extended VCF Cutoff/Resonance values are stored patch values and are not the
 ### Library
 
 - One `.tb3patch` JSON file per patch in `%APPDATA%\TB3Editor\Library` by default; `TB3EDITOR_DATA_DIR` can relocate the application data root.
-- `Save` captures the current working state, tags and Favorite flag. It does not send MIDI.
-- Names become lowercase file IDs containing only ASCII letters, digits, `-` and `_`. Saving the same resulting ID replaces that file atomically; there is no duplicate-name prompt.
-- Search covers name, category, notes and tags. The current UI edits name, comma-separated tags and Favorite; category and notes exist in the file schema but have no dedicated editor controls.
-- `Favorites only` filters the list. Unreadable files are named rather than silently ignored.
+- `Save` replaces the confirmed working reference after naming its concrete target; `Save As` always creates a new file from the working state. Neither sends MIDI. Selection and filtering do not change the target; deleted or externally changed references lead to Save As.
+- New IDs are free and name-independent. Source path and SHA-256 digest are checked for every action; create/duplicate/restore are no-clobber-atomic. Replace backs up the expected previous version in Trash and checks the target again immediately before commit.
+- The UI edits name, comma-separated tags, Favorite, category and notes. Rename/Duplicate/Metadata preserve compatible unknown JSON fields, raw blocks, Performance, Extended, Complete/Partial, origin and timestamps.
+- `Trash`/`Restore` preserve original bytes and filenames across restarts; restore conflicts offer `Keep both` or `Abort`. There is no automatic purge.
+- Search covers name, category, notes and tags. `Favorites only` filters the list. Unreadable files and invalid symlink/reparse/traversal targets are reported or rejected.
 - `Complete`/`Partial` indicates whether values required by the patch registry are known, not whether a patch sounds good or all hardware directions are verified.
 - `Load locally` validates the complete patch first, then updates local state without any MIDI write. Missing values remain unchanged and unreferenced rather than receiving invented defaults.
 - Comparison lists only differences as `patch / working / trust`. It never sends values.
@@ -219,7 +220,7 @@ The Extended VCF Cutoff/Resonance values are stored patch values and are not the
 
 ### Receive
 
-- `Receive` performs one complete official-block read and only then saves one `received-…` patch in the Library.
+- `Receive` performs one complete official-block read and only then saves one patch with a new independent `patch-…` ID in the Library.
 - Timeout, invalid data, disconnect or an incomplete read saves nothing.
 - A save failure leaves the previous file unchanged and is reported.
 - CC-only live values that cannot be read through RQ1 can remain unknown, so a received patch may be Partial.
@@ -227,7 +228,7 @@ The Extended VCF Cutoff/Resonance values are stored patch values and are not the
 ### Recovery and persistence
 
 - Working-state autosave every five seconds and on regular shutdown.
-- Recovery stores working values, pending intentions, reference and dirty state. Restored values are `ASSUMED`, not device truth; nothing is replayed.
+- Recovery stores working values, pending intentions, reference including filename/digest, and dirty state. Restored values are `ASSUMED`, not device truth; nothing is replayed. If the referenced file is missing or its digest differs, the next Save creates a new file.
 - Atomic file sequence: new temporary file, checked write/flush/close, read-back comparison, then rename. The previous valid target remains on failure. Directory-entry durability is not claimed beyond the implementation.
 - Defective recovery files are moved aside as `.bad` files instead of being deleted. Legacy `working-state.tb3patch` recovery is supported with reduced context.
 - After abrupt process loss, changes since the last five-second autosave can be missing.
@@ -266,6 +267,22 @@ The Extended VCF Cutoff/Resonance values are stored patch values and are not the
 - Playback continues across editor tabs and WebView recreation. There is no automatic startup playback or replay after reconnect.
 - Global Start/Stop and separate Panic are available on every editor tab. Regular shutdown attempts to deliver cleanup messages before closing ports.
 - No SysEx, RQ1/DT1, Program Change or internal pattern-memory write is permitted on the pattern-message path.
+
+### Step guide and local PRM processing
+
+- **Step-Anleitung…** creates a Markdown step list directly from the currently selected A/B for manual STEP REC entry. No backup is required; no PRM/manifest files and no MIDI output are produced.
+- **PRM exportieren…** is separate and writes only the target PRM and `manifest.json`. A complete 64-file backup, SHA-256 validation, valid target template, confirmed slot and new empty output directory remain mandatory. The original backup and counterpart pattern stay unchanged; no restore and no MIDI output.
+- Both paths support 1–32 steps, normal/triplet grids, notes, rests, reattacks, ties, accent and slide. Only the PRM export preserves metadata, inactive steps and latent rest pitches from the backup target template.
+- **PRM importieren…** strictly validates one file, shows a preview and imports into A or B only after confirmation; counterpart pattern and playback source remain unchanged.
+
+### Direct pattern SysEx path (limited acceptance)
+
+- Dope Robot Editor 2.21 documents Settings/Pitch/Slide/Gate/Accent at `30 00 00/02/04/06/08 00`, five DT1 messages totaling 196 bytes, and single-step DT1 using the zero-based step index added to the block address.
+- The core encodes those exact frames and original RQ1 messages. Pitch uses request size 50 but is verified as 32 payload bytes. Gate is `0=ON`, `1=OFF`.
+- Before every write the engine reads all five blocks of the buffer currently selected on the instrument, requires confirmed identity and separate slot confirmation, then compares all five blocks in a live read-back.
+- These addresses do not select a slot or prove cold-start persistence. Live and persistence are evaluated separately; there is no automatic retry or restore.
+- SYSEX-P6 confirmed a deterministic 17-step transfer: exact 196 bytes, all five live/cold blocks, final PRM and 63/63 non-target slots. The productive transfer is released with guided saving: one REALTIME REC press at STOP (`rEC`), no notes/running recording, then a direct regular cold start.
+- Wire/PRM mapping is confirmed for all five blocks. F2 Slide/Tie and F4 Accent semantics still follow the R2 mapping and were not independently re-accepted acoustically. The existing playback-message path remains free of SysEx and pattern-memory writes.
 
 ### SMF import/export in the embedded editor
 
@@ -364,25 +381,10 @@ Available only with `--diagnostics` unless noted:
 - `Test Host: Cutoff` is a development-only host-automation test, not a DAW integration feature.
 - Pattern Lab adds hardware-release and view-reload controls in diagnostics mode.
 
-## 11. Separate VST3 target — not feature-equivalent
-
-The repository also contains a VST3 target:
-
-- Official writable registry parameters exposed with stable `tb3.<logical-id>` IDs.
-- 100 Hz adapter forwarding into the shared 25 ms host-coalescing/core path.
-- Mini parameter UI with source/confidence/pending information and Direct Device port selection.
-- No Extended Layer, Pattern Lab or full standalone editor UI.
-- No host MIDI input/output and no host SysEx event bus. Direct Device is the only implemented hardware path.
-- Earlier Bitwig 6.0.11 host tests confirmed scanning, instantiation, parameter listing and an offline Cutoff automation-to-core path. Those tests did not establish current U2 hardware behavior or standalone equivalence.
-
-## 12. Legacy Java/Bitwig extension
-
-The Java 21/Maven Bitwig Controller API 25 extension provided official RQ1/DT1 sync and a single-DT1 preferences editor. It remains legacy reference material in an external archive. U3 removed Maven/Java sources and wrappers from the active reproducible C++ checkout, so the archived extension is not a build target of this repository. It did not send Clock or transport and is not the current standalone product. Its old hardware reports are not automatically current standalone evidence.
-
 ## Explicitly not implemented or not released
 
 - Whole-patch Send (implemented internally for acceptance testing but locked in the product).
-- Internal TB-3 pattern read/write, pattern selection, Program Change, tone change, factory reset, firmware or bootloader operations.
+- Pattern selection, Program Change, tone change, factory reset, firmware or bootloader operations. The explicitly confirmed current-buffer pattern transfer is documented separately above.
 - Audio processing, a TB-3 sound engine, a DAW, an internal synth in the embedded Pattern Lab.
 - Pattern Lab A/B playback following incoming MIDI Clock. Outgoing `FA`/`F8`/`FC` exists only for the TB-3 internal-sequencer source.
 - One-click blank-pattern generation. Direct per-step editing and `B aus A anlegen` are implemented.

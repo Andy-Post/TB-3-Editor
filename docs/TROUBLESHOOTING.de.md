@@ -2,7 +2,7 @@
 
 [English](TROUBLESHOOTING.md) | **Deutsch**
 
-Diese Anleitung gilt für den Standalone-Editor 0.1.0 als Release-Kandidat. Bei unerwartetem Hardwareverhalten: **Panic → USB trennen → Anwendung schließen**, Datenordner aufbewahren und genau notieren, welche EXE/welcher Commit verwendet wurde. Schreibzugriffe nicht wiederholt erneut versuchen, in der Hoffnung auf ein anderes Ergebnis.
+Diese Anleitung gilt für den Standalone-Editor 0.3.0. Bei unerwartetem Hardwareverhalten: **Panic → USB trennen → Anwendung schließen**, Datenordner aufbewahren und genau notieren, welche EXE/welcher Commit verwendet wurde. Schreibzugriffe nicht wiederholt erneut versuchen, in der Hoffnung auf ein anderes Ergebnis.
 
 ## 1. Start und Pattern-Lab-Laufzeit
 
@@ -88,7 +88,7 @@ Stoppe Playback und warte den aktuellen Verbindungs-/Lesevorgang ab. `Receive` v
 
 ### Receive ist unvollständig und speichert keinen Patch
 
-Das ist beabsichtigt. Ein `received-…`-Patch entsteht nur, wenn alle offiziellen Blöcke im selben Leseyklus gültig antworten.
+Das ist beabsichtigt. Ein neuer `patch-…`-Patch entsteht nur, wenn alle offiziellen Blöcke im selben Leseyklus gültig antworten.
 
 - Prüfe Status-/Detailtext auf den fehlgeschlagenen Block.
 - Halte die Verbindung stabil und versuche es erst nach Ende des vorherigen Versuchs erneut.
@@ -141,9 +141,9 @@ Nur **LFO Retrigger** besitzt einen bestätigten Schreibpfad. Alle anderen Exten
 
 ## 5. Library und Recovery
 
-### Save ersetzte einen älteren Patch
+### Eine ältere Patchversion wird benötigt
 
-Datei-IDs entstehen aus dem kleingeschriebenen Patch-Namen mit ASCII-Buchstaben, Ziffern, `-` und `_`. Namen mit derselben normalisierten ID adressieren dieselbe Datei; es gibt keine Duplikatnachfrage. Verwende ausdrückliche Versionsnamen wie `bass-a01`, `bass-a02`. Stelle bei Bedarf aus deiner eigenen Sicherung wieder her.
+Öffne die Papierkorb-Auswahl in **Library** und wähle **Restore**. Bestätigte Replace-Vorgänge und `Trash` legen dort Originalbytes und -namen ab. Existiert der Originalname erneut, wähle **Keep both**, um keine Version zu ersetzen, oder **Abort**. Der Papierkorb wird nicht automatisch geleert. Für unabhängige Varianten verwende **Save As** oder **Duplicate**; beide erzeugen neue namensunabhängige IDs.
 
 ### Ein kopierter Patch erscheint nicht
 
@@ -240,15 +240,9 @@ Der eingebettete SMF-Export verwendet Kanal 1 in der Datei; route/weise ihn in d
 
 Der Export verwendet immer aktuelle Quelle, einen Loop und das TB-03/TB-3-Profil. Sichere den Kandidaten mit KEEP vor seinem Export.
 
-## 8. Verwechslung von DAW und VST3
+## 8. DAW-Timeline und MIDI-Routing
 
-Standalone-Editor und VST3 sind nicht funktionsgleich:
-
-- Pattern Lab existiert nur in der Standalone-Anwendung.
-- Das VST3 besitzt keinen Host-MIDI-/SysEx-Bus und verwendet Direct-Device-Ports.
-- Frühere Bitwig-Hosttests belegen weder Kompatibilität mit jeder DAW noch aktuelles U2-Hardwareverhalten.
-
-Für einen DAW-Timeline-Workflow verwende SMF-Export oder den separat dokumentierten VST3-Parameterpfad mit seinen Grenzen. Route dieselben Noten nicht gleichzeitig über Standalone und DAW.
+Für einen DAW-Timeline-Workflow verwende den SMF-Export des Standalone-Editors. Route dieselben Noten nicht gleichzeitig über Standalone und DAW. Pattern Lab und seine nativen Datei-Workflows gehören zur Standalone-Anwendung.
 
 ## 9. Brauchbare Diagnose sammeln
 
@@ -277,10 +271,6 @@ Stelle JUCE 9.0.2 über den festen FetchContent-Pfad bereit oder setze `JUCE_DIR
 ### Konfiguration meldet `TB3 Pattern Lab WebView2: OFF`
 
 Setze `TB3_WEBVIEW2_PACKAGE_LOCATION` auf das **Elternverzeichnis**, das `Microsoft.Web.WebView2.1.0.3485.44` enthält — nicht auf den Repository-Stamm oder innere Paketdateien. Außerdem `TB3_PATTERN_LAB_WEBVIEW=ON` und Windows als Ziel sicherstellen.
-
-### VST3 wird gebaut, obwohl nur Standalone benötigt wird
-
-Für den reinen Standalone-Build `TB3_BUILD_VST3=OFF` setzen. Der öffentliche Checkout besitzt weder Swiss-Army-Knife- noch Hardware-Harness-Targets; relevant sind JUCE, WebView2 und die durch JUCE integrierte VST3 SDK.
 
 ### Paket-Eingaben sind unvollständig
 

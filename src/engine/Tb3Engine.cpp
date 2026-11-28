@@ -290,7 +290,122 @@ bool Tb3Engine::writesAllowed() const {
 
 bool Tb3Engine::largeTransferActive() const {
     return connectionState_ == core::ConnectionState::Reading || pending_.has_value() || !readQueue_.empty()
-        || !verifyDue_.empty();
+        || !verifyDue_.empty() || !patternReadQueue_.empty()
+        || patternTransferStatus_.state == PatternTransferState::Writing
+        || patternTransferStatus_.state == PatternTransferState::Verifying;
+}
+
+void Tb3Engine::clearPatternSession() {
+    const auto revision = patternTransferStatus_.revision;
+    patternReadQueue_.clear();
+    for (auto& payload : patternReadPayloads_) payload.reset();
+    observedPattern_.reset();
+    patternVerifyFrames_ = {};
+    patternTransferStatus_ = {};
+    patternTransferStatus_.revision = revision;
+}
+
+bool Tb3Engine::requestPatternRead(int slot) {
+    processInbound();
+    if (slot < 1 || slot > 64 || !writesAllowed() || patternPlaybackActive_
+        || connectionState_ != core::ConnectionState::Connected || largeTransferActive()) return false;
+    clearPatternSession();
+    patternTransferStatus_.state = PatternTransferState::Reading;
+    patternTransferStatus_.slot = slot;
+    patternTransferStatus_.generation = connectionGeneration_;
+    patternTransferStatus_.message = "Lese aktuell gewählten TB-3-Pattern-Puffer; kein Schreibzugriff";
+    ++patternTransferStatus_.revision;
+    patternReadKind_ = RequestKind::PatternRead;
+    for (std::size_t block = 0; block < pattern::patternBlockCount; ++block)
+        patternReadQueue_.push_back(static_cast<pattern::PatternBlock>(block));
+    const auto first = patternReadQueue_.front();
+    patternReadQueue_.pop_front();
+    return sendPatternRead(first, patternReadKind_);
+}
+
+bool Tb3Engine::sendPatternDump(const pattern::PrmDocument& document, int slot, bool confirmed) {
+    processInbound();
+    if (!confirmed || !writesAllowed() || patternPlaybackActive_
+        || connectionState_ != core::ConnectionState::Connected || largeTransferActive()
+        || patternTransferStatus_.state != PatternTransferState::ReadReady
+        || patternTransferStatus_.slot != slot || patternTransferStatus_.generation != connectionGeneration_
+        || !observedPattern_) return false;
+    const auto frames = pattern::encodePatternDump(document);
+    patternTransferStatus_.state = PatternTransferState::Writing;
+    patternTransferStatus_.sentMessages = 0;
+    patternTransferStatus_.totalMessages = frames.size();
+    patternTransferStatus_.message = "Schreibe fünf bestätigte Pattern-Blöcke auf den aktuell gewählten Slot";
+    ++patternTransferStatus_.revision;
+    for (const auto& frame : frames) {
+        if (!transport_.send(frame)) {
+            failPatternTransfer("Pattern-DT1 konnte nicht vollständig übergeben werden; kein automatischer Retry oder Restore");
+            return false;
+        }
+        ++patternTransferStatus_.sentMessages;
+        noteOutput(frame, "Pattern DT1 " + protocol::hex(pattern::patternBlockAddress(static_cast<pattern::PatternBlock>(
+                              patternTransferStatus_.sentMessages - 1)).bytes)
+                              + " slot=" + std::to_string(slot));
+    }
+    return beginPatternVerification(document, slot);
+}
+
+bool Tb3Engine::writePatternStep(pattern::PatternBlock block, int stepIndex, int value, int slot, bool confirmed) {
+    processInbound();
+    if (!confirmed || !writesAllowed() || patternPlaybackActive_
+        || connectionState_ != core::ConnectionState::Connected || largeTransferActive()
+        || patternTransferStatus_.state != PatternTransferState::ReadReady
+        || patternTransferStatus_.slot != slot || patternTransferStatus_.generation != connectionGeneration_
+        || !observedPattern_) return false;
+    const auto frame = pattern::encodePatternStepDt1(block, stepIndex, value);
+    auto expected = *observedPattern_;
+    auto& step = expected.steps[static_cast<std::size_t>(stepIndex)];
+    switch (block) {
+        case pattern::PatternBlock::Pitch: step.pitch = value; break;
+        case pattern::PatternBlock::Slide: step.field2 = value; break;
+        case pattern::PatternBlock::Gate: step.field3 = value; break;
+        case pattern::PatternBlock::Accent: step.field4 = value; break;
+        case pattern::PatternBlock::Settings: return false;
+    }
+    patternTransferStatus_.state = PatternTransferState::Writing;
+    patternTransferStatus_.sentMessages = 0;
+    patternTransferStatus_.totalMessages = 1;
+    patternTransferStatus_.message = "Schreibe genau einen bestätigten Pattern-Step-Wert";
+    ++patternTransferStatus_.revision;
+    if (!transport_.send(frame)) {
+        failPatternTransfer("Einzel-Pattern-DT1 konnte nicht übergeben werden; kein automatischer Retry");
+        return false;
+    }
+    patternTransferStatus_.sentMessages = 1;
+    noteOutput(frame, "Pattern single-step DT1 slot=" + std::to_string(slot)
+                          + " step=" + std::to_string(stepIndex + 1) + " value=" + std::to_string(value));
+    return beginPatternVerification(expected, slot);
+}
+
+bool Tb3Engine::beginPatternVerification(const pattern::PrmDocument& expected, int slot) {
+    patternVerifyFrames_ = pattern::encodePatternDump(expected);
+    for (auto& payload : patternReadPayloads_) payload.reset();
+    patternReadQueue_.clear();
+    for (std::size_t block = 0; block < pattern::patternBlockCount; ++block)
+        patternReadQueue_.push_back(static_cast<pattern::PatternBlock>(block));
+    patternReadKind_ = RequestKind::PatternVerify;
+    patternTransferStatus_.state = PatternTransferState::Verifying;
+    patternTransferStatus_.slot = slot;
+    patternTransferStatus_.readBlocks = 0;
+    patternTransferStatus_.message = "Prüfe Live-Rücklesung; Persistenz ist damit noch nicht bewiesen";
+    ++patternTransferStatus_.revision;
+    const auto first = patternReadQueue_.front();
+    patternReadQueue_.pop_front();
+    return sendPatternRead(first, patternReadKind_);
+}
+
+void Tb3Engine::failPatternTransfer(const std::string& reason) {
+    pending_.reset();
+    patternReadQueue_.clear();
+    patternTransferStatus_.state = PatternTransferState::Failed;
+    patternTransferStatus_.message = reason;
+    ++patternTransferStatus_.revision;
+    if (transport_.isOpen()) connectionState_ = core::ConnectionState::Connected;
+    log_.add({core::Clock::now(), diagnostics::Direction::System, {}, reason, std::nullopt});
 }
 
 std::optional<std::string> Tb3Engine::beginPatternPlayback() {
@@ -317,10 +432,10 @@ std::uint64_t Tb3Engine::patternMessagesRejected() const { return patternMessage
 bool Tb3Engine::sendPatternMessage(std::span<const std::uint8_t> message) {
     processInbound();
     const auto reject = [this] { ++patternMessagesRejected_; return false; };
-    // U2: the hardware sequencer source uses exactly Start/Stop, never Clock.
-    // These realtime bytes require the same confirmed, active playback session.
+    // Start requires an active session; Stop is also accepted as cleanup directly
+    // after a one-pass player has ended its own session.
     if (message.size() == 1 && (message[0] == 0xfa || message[0] == 0xfc)) {
-        if (!writesAllowed() || !patternPlaybackActive_) return reject();
+        if (!writesAllowed() || (message[0] == 0xfa && !patternPlaybackActive_)) return reject();
         if (!transport_.send(message)) return reject();
         noteOutput(message, message[0] == 0xfa ? "TB-3 Start (FA)" : "TB-3 Stop (FC)");
         return true;
@@ -332,14 +447,17 @@ bool Tb3Engine::sendPatternMessage(std::span<const std::uint8_t> message) {
     const bool noteOff = status == 0x80 || (status == 0x90 && message[2] == 0);
     const bool noteOn = status == 0x90 && message[2] != 0;
     const bool allOff = status == 0xb0 && (message[1] == 120 || message[1] == 123) && message[2] == 0;
-    if (!noteOn && !noteOff && !allOff) return reject();
+    const bool articulation = status == 0xb0 && (message[1] == 102 || message[1] == 103);
+    if (!noteOn && !noteOff && !allOff && !articulation) return reject();
     if (!writesAllowed()) return reject();
-    if (noteOn && !patternPlaybackActive_) return reject();
+    if ((noteOn || articulation) && !patternPlaybackActive_) return reject();
     if (!transport_.send(message)) return reject();
     const auto channel = std::to_string((message[0] & 0x0f) + 1);
     noteOutput(message, noteOn ? "Pattern Note On ch" + channel + " " + std::to_string(message[1]) + " vel "
                                      + std::to_string(message[2])
                        : noteOff ? "Pattern Note Off ch" + channel + " " + std::to_string(message[1])
+                       : articulation ? "Pattern " + std::string(message[1] == 102 ? "Slide" : "Accent")
+                                            + " CC ch" + channel + " " + std::to_string(message[2])
                                  : (message[1] == 123 ? "All Notes Off ch" : "All Sound Off ch") + channel);
     return true;
 }
@@ -369,6 +487,7 @@ bool Tb3Engine::connect(const std::string& inputId, const std::string& outputId)
     patternPlaybackActive_ = false; // I1: a new session never resumes a pattern
     logClockSummary();
     observedBlocks_.clear();
+    clearPatternSession();
     recentDt1Writes_.clear();
     // R2 F10/R16: keep the interrupted working state as the comparison basis
     // for the first read of the new session (read-only diff, never resent).
@@ -436,6 +555,12 @@ void Tb3Engine::startInitialRead() {
                   "Read cycle blocked: pattern playback running (stop it first)", std::nullopt});
         return;
     }
+    if (!patternReadQueue_.empty() || patternTransferStatus_.state == PatternTransferState::Writing
+        || patternTransferStatus_.state == PatternTransferState::Verifying) {
+        log_.add({core::Clock::now(), diagnostics::Direction::System, {},
+                  "Read cycle blocked: direct pattern transfer running", std::nullopt});
+        return;
+    }
     pending_.reset();
     readQueue_.clear();
     verifyDue_.clear();
@@ -462,6 +587,12 @@ void Tb3Engine::readBlock(protocol::BlockId block, RequestKind kind) {
     if (patternPlaybackActive_ && kind != RequestKind::VerifyBlock) {
         log_.add({core::Clock::now(), diagnostics::Direction::System, {},
                   "Read blocked: pattern playback running (stop it first)", std::nullopt});
+        return;
+    }
+    if (!patternReadQueue_.empty() || patternTransferStatus_.state == PatternTransferState::Writing
+        || patternTransferStatus_.state == PatternTransferState::Verifying) {
+        log_.add({core::Clock::now(), diagnostics::Direction::System, {},
+                  "Read blocked: direct pattern transfer running", std::nullopt});
         return;
     }
     if (!blockEnabled(registry_.block(block))) {
@@ -879,6 +1010,13 @@ void Tb3Engine::advanceRequests(std::chrono::steady_clock::time_point now) {
         return;
     }
 
+    if (!pending_ && !patternReadQueue_.empty()) {
+        const auto block = patternReadQueue_.front();
+        patternReadQueue_.pop_front();
+        sendPatternRead(block, patternReadKind_);
+        return;
+    }
+
     if (!pending_) {
         const auto it = std::find_if(verifyDue_.begin(), verifyDue_.end(), [&](const auto& pair) { return now >= pair.second; });
         if (it != verifyDue_.end()) {
@@ -1028,10 +1166,29 @@ void Tb3Engine::onMessage(std::span<const std::uint8_t> bytes) {
         return;
     }
 
-    const auto decoded = protocol::decodeDt1(bytes, protocol::defaultDeviceId, registry_,
-                                              extendedLayerEnabled_);
+    const auto decoded = protocol::decodeRawDt1(bytes, protocol::defaultDeviceId);
     if (decoded.error != protocol::DecodeError::None) {
         noteInput(bytes, "SysEx rejected: " + protocol::toString(decoded.error));
+        return;
+    }
+
+    if (pending_ && pending_->patternBlock) {
+        const auto block = *pending_->patternBlock;
+        if (decoded.message->address == pattern::patternBlockAddress(block)
+            && decoded.message->data.size() == pattern::patternPayloadSize(block)
+            && pending_->size == decoded.message->data.size()) {
+            applyPatternDt1(*decoded.message, *pending_);
+        } else {
+            noteInput(bytes, "Unexpected DT1 while pattern request=" + std::to_string(pending_->id) + " remained pending");
+        }
+        return;
+    }
+    if (decoded.message->address.bytes[0] == 0x30) {
+        noteInput(bytes, "Unsolicited pattern DT1 ignored; no matching pattern request");
+        return;
+    }
+    if (!registry_.isWhitelisted(decoded.message->address, decoded.message->data.size(), extendedLayerEnabled_)) {
+        noteInput(bytes, "SysEx rejected: " + protocol::toString(protocol::DecodeError::AddressRange));
         return;
     }
 
@@ -1074,6 +1231,17 @@ void Tb3Engine::onDisconnect() {
     // that never reached the device instead of draining them to a lost or
     // different device later.
     if (transport_.isOpen()) transport_.close();
+    const bool incompletePatternWrite = patternTransferStatus_.sentMessages > 0
+        && (patternTransferStatus_.state == PatternTransferState::Writing
+            || patternTransferStatus_.state == PatternTransferState::Verifying);
+    if (incompletePatternWrite) {
+        patternReadQueue_.clear();
+        patternTransferStatus_.state = PatternTransferState::Failed;
+        patternTransferStatus_.message = "Pattern-Transfer durch Trennung abgebrochen; kein automatischer Retry oder Restore";
+        ++patternTransferStatus_.revision;
+    } else {
+        clearPatternSession();
+    }
     if (!alreadyDisconnected) {
         if (const auto discarded = transport_.discardedOnLastClose(); discarded > 0) {
             log_.add({core::Clock::now(), diagnostics::Direction::System, {},
@@ -1107,6 +1275,26 @@ bool Tb3Engine::sendRead(protocol::BlockId blockId, RequestKind kind, int attemp
     pending_ = request;
     connectionState_ = core::ConnectionState::Reading;
     noteOutput(frame, "RQ1 " + protocol::toString(blockId) + " attempt=" + std::to_string(attempt), request.id);
+    return true;
+}
+
+bool Tb3Engine::sendPatternRead(pattern::PatternBlock block, RequestKind kind, int attempt) {
+    if (!transport_.isOpen() || pending_ || patternPlaybackActive_) return false;
+    const auto address = pattern::patternBlockAddress(block);
+    const auto frame = pattern::encodePatternRq1(block);
+    const auto now = std::chrono::steady_clock::now();
+    PendingRequest request {nextRequestId_++, kind, std::nullopt, address,
+                            static_cast<std::uint32_t>(pattern::patternPayloadSize(block)), now,
+                            now + policy_.requestTimeout, attempt, block};
+    if (!transport_.send(frame)) {
+        failPatternTransfer("Pattern-RQ1 konnte nicht übergeben werden; kein automatischer Schreibzugriff");
+        return false;
+    }
+    pending_ = request;
+    connectionState_ = core::ConnectionState::Reading;
+    noteOutput(frame, "Pattern RQ1 " + address.hex() + " expected="
+                          + std::to_string(pattern::patternPayloadSize(block)) + " attempt=" + std::to_string(attempt),
+               request.id);
     return true;
 }
 
@@ -1169,6 +1357,56 @@ bool Tb3Engine::sendParameter(const protocol::ParameterDefinition& parameter, in
     if (!usesCc && parameter.block && parameter.read == protocol::ReadCapability::Supported)
         scheduleVerify(*parameter.block);
     return true;
+}
+
+void Tb3Engine::applyPatternDt1(const protocol::Dt1Message& message, const PendingRequest& request) {
+    const auto block = *request.patternBlock;
+    const auto kind = request.kind;
+    const auto requestId = request.id;
+    const auto index = pattern::patternBlockIndex(block);
+    noteInput(protocol::encodeDt1(message.deviceId, message.address, message.data),
+              "Pattern DT1 response address=" + message.address.hex() + " length=" + std::to_string(message.data.size()),
+              request.id);
+    patternReadPayloads_[index] = message.data;
+    pending_.reset();
+    patternTransferStatus_.readBlocks = static_cast<std::size_t>(std::count_if(
+        patternReadPayloads_.begin(), patternReadPayloads_.end(), [](const auto& payload) { return payload.has_value(); }));
+    ++patternTransferStatus_.revision;
+    if (!patternReadQueue_.empty()) {
+        const auto next = patternReadQueue_.front();
+        patternReadQueue_.pop_front();
+        (void)sendPatternRead(next, kind);
+        return;
+    }
+
+    pattern::PatternFrames actualFrames;
+    for (std::size_t i = 0; i < pattern::patternBlockCount; ++i) {
+        if (!patternReadPayloads_[i]) {
+            failPatternTransfer("Pattern-Rücklesung unvollständig; Ergebnis bleibt UNCONFIRMED");
+            return;
+        }
+        actualFrames[i] = protocol::encodeDt1(message.deviceId, pattern::patternBlockAddress(static_cast<pattern::PatternBlock>(i)),
+                                              *patternReadPayloads_[i]);
+    }
+    try {
+        const auto decoded = pattern::decodePatternDump(actualFrames);
+        observedPattern_ = decoded;
+        if (kind == RequestKind::PatternRead) {
+            patternTransferStatus_.state = PatternTransferState::ReadReady;
+            patternTransferStatus_.message = "Aktuellen Pattern-Puffer vollständig gelesen; Schreiben erfordert separate Bestätigung";
+        } else if (actualFrames == patternVerifyFrames_) {
+            patternTransferStatus_.state = PatternTransferState::Verified;
+            patternTransferStatus_.message = "Live-Rücklesung bytegleich; Persistenz erst nach Kaltstart und erneutem Read/Backup beurteilen";
+        } else {
+            patternTransferStatus_.state = PatternTransferState::Failed;
+            patternTransferStatus_.message = "Live-Rücklesung weicht vom Soll ab; kein Retry, kein Restore und kein Persistenz-PASS";
+        }
+        ++patternTransferStatus_.revision;
+        connectionState_ = core::ConnectionState::Connected;
+        log_.add({core::Clock::now(), diagnostics::Direction::System, {}, patternTransferStatus_.message, requestId});
+    } catch (const std::exception& error) {
+        failPatternTransfer("Pattern-Rücklesung fachlich ungültig: " + std::string(error.what()));
+    }
 }
 
 void Tb3Engine::applyDt1(const protocol::Dt1Message& message, const PendingRequest* request) {
@@ -1393,6 +1631,13 @@ std::optional<std::string> Tb3Engine::preflightPatch(const library::Patch& patch
 // true when a retry request was sent. A terminal failure stays a failure: it is
 // never converted into a successful read or verification (R2 F06).
 bool Tb3Engine::failRequest(const PendingRequest& failed, const std::string& reason) {
+    if (failed.patternBlock) {
+        if (failed.attempt < policy_.readRetries)
+            return sendPatternRead(*failed.patternBlock, failed.kind, failed.attempt + 1);
+        failPatternTransfer("Pattern-Read/Verify nach " + std::to_string(failed.attempt + 1)
+                            + " Versuch(en) fehlgeschlagen: " + reason + "; Ergebnis bleibt UNCONFIRMED");
+        return false;
+    }
     if (failed.attempt < policy_.readRetries && failed.block)
         return sendRead(*failed.block, failed.kind, failed.attempt + 1);
     if (!failed.block) return false;

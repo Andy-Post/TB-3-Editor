@@ -60,6 +60,8 @@ struct IdentityReply {
 [[nodiscard]] std::vector<std::uint8_t> encodeRq1(std::uint8_t deviceId, Address address, std::uint32_t size);
 [[nodiscard]] std::vector<std::uint8_t> encodeDt1(std::uint8_t deviceId, Address address,
                                                   std::span<const std::uint8_t> data);
+[[nodiscard]] DecodeResult decodeRawDt1(std::span<const std::uint8_t> frame,
+                                        std::uint8_t configuredDeviceId);
 [[nodiscard]] DecodeResult decodeDt1(std::span<const std::uint8_t> frame,
                                      std::uint8_t configuredDeviceId,
                                      const ParameterRegistry& registry,

@@ -65,10 +65,7 @@ std::vector<std::uint8_t> encodeDt1(std::uint8_t deviceId, Address address, std:
     return result;
 }
 
-DecodeResult decodeDt1(std::span<const std::uint8_t> frame,
-                       std::uint8_t configuredDeviceId,
-                       const ParameterRegistry& registry,
-                       bool extendedLayerEnabled) {
+DecodeResult decodeRawDt1(std::span<const std::uint8_t> frame, std::uint8_t configuredDeviceId) {
     const auto fail = [](DecodeError error) { return DecodeResult {error, std::nullopt}; };
     if (frame.size() < 13) return fail(DecodeError::Truncated);
     if (frame.front() != 0xf0 || frame.back() != 0xf7) return fail(DecodeError::NotSysEx);
@@ -85,9 +82,18 @@ DecodeResult decodeDt1(std::span<const std::uint8_t> frame,
     std::vector<std::uint8_t> checksumBytes(address.bytes.begin(), address.bytes.end());
     checksumBytes.insert(checksumBytes.end(), data.begin(), data.end());
     if (!isChecksumValid(checksumBytes, frame[frame.size() - 2])) return fail(DecodeError::Checksum);
-    if (!registry.isWhitelisted(address, data.size(), extendedLayerEnabled))
-        return fail(DecodeError::AddressRange);
     return {DecodeError::None, Dt1Message {frame[2], address, std::move(data)}};
+}
+
+DecodeResult decodeDt1(std::span<const std::uint8_t> frame,
+                       std::uint8_t configuredDeviceId,
+                       const ParameterRegistry& registry,
+                       bool extendedLayerEnabled) {
+    auto decoded = decodeRawDt1(frame, configuredDeviceId);
+    if (decoded.error != DecodeError::None) return decoded;
+    if (!registry.isWhitelisted(decoded.message->address, decoded.message->data.size(), extendedLayerEnabled))
+        return {DecodeError::AddressRange, std::nullopt};
+    return decoded;
 }
 
 std::optional<IdentityReply> decodeIdentityReply(std::span<const std::uint8_t> frame) {

@@ -54,11 +54,27 @@ EFX 1/2 besitzen eine zentrale, typabhängige Slot-Matrix aus der offiziellen EF
 
 Codec und Parser prüfen Rahmen, Manufacturer, Device, Model, Command, 7-Bit-Daten, Checksumme und Whitelist. Request/Response werden über ID, Adresse, Länge und Timeout korreliert. Falsche oder verspätete Antworten schließen keinen offenen Request ab.
 
+## Direkter Pattern-Puffer nach Dope Robot Editor 2.21
+
+Der separate Pattern-Pfad gehört nicht zur offiziellen Roland-Map und verändert deren vier Blöcke nicht. Quelle ist die verifizierte Originaldatei `TB-3 Editor 2.21.bpanelz` (SHA-256 `65fe7f6a15b223dbe06451197026c8da44de346bd3cd3c6ca44b742709ed47c7`). `LoadPattern` schneidet 196 Bytes in 16/45/45/45/45-Byte-Frames und sendet diese fünf Frames unverändert.
+
+| Block | Adresse | DT1-Payload | RQ1-Größe |
+|---|---|---:|---:|
+| Settings: Triplet, Last Step, Gate Width | `30 00 00 00` | 3 | 3 |
+| Pitch Steps 1–32 | `30 00 02 00` | 32 | **50** |
+| Slide Steps 1–32 | `30 00 04 00` | 32 | 32 |
+| Gate Steps 1–32, `0=ON`, `1=OFF` | `30 00 06 00` | 32 | 32 |
+| Accent Steps 1–32 | `30 00 08 00` | 32 | 32 |
+
+Einzel-Step-DT1 verwendet die Blockadresse plus dem nullbasierten Stepindex im niedrigsten Adressbyte und ein Datenbyte. Pitch ist im Originalpanel 12–108; die bereits abgenommene PRM-/Step-Transfer-Produktzuordnung bleibt enger bei 12–96. Es gibt keine Slotnummer in diesen Adressen und keinen belegten separaten Commit-Befehl.
+
+`Tb3Engine` akzeptiert Pattern-DT1 nur als exakt erwartete Antwort auf einen ausstehenden Pattern-Request. Voraussetzungen sind bestätigte Identity, freie Übertragung, kein Playback und ein vollständiger Read in derselben Verbindung. Jeder Write verlangt zusätzlich eine bestätigte Slotwahl; Verify vergleicht alle fünf Blöcke. Erfolgreiche Live-Rücklesung wird ausdrücklich nicht als Persistenz gewertet; der produktive Abschluss führt deshalb durch REALTIME REC und regulären Kaltstart. SYSEX-P4 bestätigte am 28.11.2026 die Live-Pufferänderung 36→37 und 63/63 unveränderte Nichtziel-Slots im Live-Backup. Das Ziel-PRM nach dem ersten Power-Cycle blieb dagegen bytegleich zum Ausgangsstand bei Pitch 36: Persistenz **FAIL**. Der reguläre Cold-Read wurde nach dieser Abweichung nicht wiederholt oder fortgesetzt. SYSEX-P5 belegte anschließend für Slot 34, Step 1, Pitch einen engen Speicherweg: Ein REALTIME-REC-Druck bei STOP nach dem DT1 öffnete `rEC`-Aufnahmebereitschaft; ohne Noten oder laufende Aufnahme war Pitch 37 nach regulärem Kaltstart per RQ1 und im finalen PRM persistent, 63/63 Nichtziel-Slots blieben bytegleich. Der Druck ist keine allgemeine Save-only-Funktion. SYSEX-P6 bestätigte anschließend den vollständigen Fünfblocktransfer: exakte 196 Bytes, alle fünf Live-/Cold-Blöcke, finales PRM und 63/63 Nichtziel-Slots. Der produktive Transfer ist mit bestätigtem Zielslot und geführtem REALTIME-REC-/Kaltstart-Speichern freigegeben; F2-/F4-Wiremapping ist bestätigt, ihre musikalische Semantik folgt weiterhin R2. Kein Retry oder Restore erfolgt automatisch.
+
 ## Extended-/RE-Grenze
 
 Undokumentierte Funktionen werden nicht in die offizielle Map gemischt. Dieselbe `ParameterRegistry` führt dafür `ProtocolClass` und `CapabilityStatus`; die gemeinsame Gate-Entscheidung ergibt `HIDDEN`, `EXPERIMENTAL` oder `NORMAL`. Offizielle Einträge bleiben davon unberührt. Ein RE-Eintrag kann nur bei ausdrücklich aktivierter Extended Layer sichtbar werden. `UNTESTED` und `UNAVAILABLE` bleiben verborgen, `EXPERIMENTAL` wird entsprechend gekennzeichnet und nur `RE_VERIFIED + AVAILABLE` wird normal und schreibbar behandelt.
 
-Die Extended Layer ist standardmäßig aus. Aktivierung erzeugt weder RQ1 noch DT1 oder CC. Der automatische Initial-Read bleibt auf die vier offiziellen Blöcke begrenzt. Decoder-Whitelist, eingehende State-Übernahme, Einzelwrites, Patch-Load/-Send und Blockreads prüfen dasselbe Gate. Die stabile Host-API und damit das VST3 exponieren weiterhin ausschließlich offizielle Parameter.
+Die Extended Layer ist standardmäßig aus. Aktivierung erzeugt weder RQ1 noch DT1 oder CC. Der automatische Initial-Read bleibt auf die vier offiziellen Blöcke begrenzt. Decoder-Whitelist, eingehende State-Übernahme, Einzelwrites, Patch-Load/-Send und Blockreads prüfen dasselbe Gate. Die stabile Host-API exponiert weiterhin ausschließlich offizielle Parameter.
 
 Das Patchschema bleibt bei `schema: 1`. Nur wenn tatsächlich Extended-Werte vorhanden sind, kommt ein getrenntes Objekt hinzu:
 

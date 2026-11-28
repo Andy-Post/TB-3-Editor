@@ -178,6 +178,7 @@ private:
 
 class MainComponent final : public juce::Component, private juce::Timer {
     friend struct MainComponentProbe; // tests/main_component_tests.cpp
+    friend struct R1MainComponentProbe;
 public:
     explicit MainComponent(bool diagnosticsMode = false);
     ~MainComponent() override;
@@ -204,8 +205,19 @@ private:
     void mouseUp(const juce::MouseEvent& event) override;
     void refreshLibrary();
     void refreshLibraryComparison();
+    void refreshTrash();
     void savePatch();
+    void savePatchAs();
     void loadPatch();
+    void duplicatePatch();
+    void trashPatch();
+    void restorePatch();
+    void renamePatch();
+    void saveMetadata();
+    void clearPatchReference();
+    void adoptPatchReference(const tb3::library::LibraryEntry& entry);
+    [[nodiscard]] tb3::library::PatchMetadata metadataFromEditors() const;
+    void showLibraryStatus(const juce::String& message, const juce::String& detail = {}, bool error = false);
     void restoreRecoveryAtStartup();
     void autosave();
     void sendPatch();
@@ -238,6 +250,7 @@ private:
     juce::TextEditor patchName_;
     juce::Label dirtyIndicator_;
     juce::TextButton saveButton_ {"Save"};
+    juce::TextButton saveAsButton_ {"Save As"};
     juce::TextButton sendButton_ {"Send"};
     juce::TextButton receiveButton_ {"Receive"};
     juce::TextButton settingsButton_ {"Settings"};
@@ -264,15 +277,26 @@ private:
     juce::Viewport viewport_;
 
     juce::Component libraryPanel_;
+    juce::Viewport libraryViewport_;
+    juce::Component libraryContent_;
     juce::Label libraryTitle_;
     juce::TextEditor search_;
     juce::ComboBox patchList_;
     juce::Label completeness_;
     juce::Label libraryProblems_; // E1b/S3: unreadable patch files are named, not hidden
+    juce::TextEditor selectedName_;
     juce::TextEditor tags_;
+    juce::TextEditor category_;
+    juce::TextEditor notes_;
     juce::ToggleButton favorite_ {"Favorite"};
     juce::ToggleButton favoritesOnly_ {"Favorites only"};
     juce::TextButton loadButton_ {"Load locally"};
+    juce::TextButton renameButton_ {"Rename"};
+    juce::TextButton duplicateButton_ {"Duplicate"};
+    juce::TextButton trashButton_ {"Trash"};
+    juce::TextButton restoreButton_ {"Restore"};
+    juce::TextButton metadataButton_ {"Metadata"};
+    juce::ComboBox trashList_;
     juce::TextEditor compareText_;
 
     juce::Component devicePanel_;
@@ -309,7 +333,10 @@ private:
     tb3::ui::MidiPortSelection inputSelection_ {true, "Input: "};
     tb3::ui::MidiPortSelection outputSelection_ {false, "Output: "};
     std::vector<tb3::library::Patch> searchResults_;
+    std::vector<tb3::library::LibraryEntry> searchEntries_;
+    std::vector<tb3::library::TrashEntry> trashEntries_;
     std::optional<tb3::library::Patch> currentPatch_;
+    std::optional<tb3::library::LibraryEntry> selectedEntry_;
     std::string selectedParameter_ {"cutoff"};
     const bool diagnosticsMode_;
     bool liveEdit_ {false};
@@ -338,9 +365,19 @@ private:
     // Library patch the current reference values came from (load or committed save).
     std::string referencePatchId_;
     std::string referencePatchName_;
+    std::filesystem::path referencePatchPath_;
+    std::string referencePatchDigest_;
+    tb3::library::PatchMetadata workingMetadata_;
+    std::function<bool(const juce::String&)> confirmReplace_;
+    std::function<bool(const juce::String&)> confirmTrash_;
+    std::function<bool(const juce::String&)> confirmRestoreKeepBoth_;
     tb3::ui::AutoReconnectPolicy reconnectPolicy_;
     bool sheetVisible_ {false};
     double testHostPhase_ {0.0};
     // R2 F12/AC13: without a TooltipWindow no tooltip (rejections, Mini sync dot) is ever shown.
     juce::TooltipWindow tooltipWindow_ {this, 600};
 };
+
+namespace tb3::app {
+bool configureOfflineDataDirectory(const juce::StringArray& commandLineParameters, juce::String& error);
+}

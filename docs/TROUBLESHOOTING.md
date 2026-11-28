@@ -2,7 +2,7 @@
 
 **English** | [Deutsch](TROUBLESHOOTING.de.md)
 
-This guide covers the standalone editor 0.1.0 release candidate. If hardware behaves unexpectedly, use **Panic → disconnect USB → close the app**, keep the application data folder and record exactly which executable/commit was used. Do not repeatedly retry writes in the hope that a different result appears.
+This guide covers the standalone editor 0.3.0. If hardware behaves unexpectedly, use **Panic → disconnect USB → close the app**, keep the application data folder and record exactly which executable/commit was used. Do not repeatedly retry writes in the hope that a different result appears.
 
 ## 1. Startup and Pattern Lab runtime
 
@@ -88,7 +88,7 @@ Stop playback and wait for the current connection/read cycle. `Receive` addition
 
 ### Receive is incomplete and saves no patch
 
-This is deliberate. A `received-…` patch is created only after all official blocks answer validly in the same read cycle.
+This is deliberate. A new `patch-…` patch is created only after all official blocks answer validly in the same read cycle.
 
 - Check the status/detail text for the failed block.
 - Keep the connection stable and retry after the previous attempt has ended.
@@ -141,9 +141,9 @@ Only **LFO Retrigger** has a verified write path. All other Extended controls ar
 
 ## 5. Library and recovery
 
-### Save replaced an older patch
+### An older patch version is needed
 
-File IDs are derived from the lowercase patch name using only ASCII letters, digits, `-` and `_`. Names that normalize to the same ID address the same file, and there is no duplicate-name prompt. Use explicit version names such as `bass-a01`, `bass-a02`. Restore from your own backup if needed.
+Open the Trash selector in **Library** and choose **Restore**. Confirmed replacements and `Trash` retain original bytes and filenames there. If the original filename exists again, choose **Keep both** to preserve every version, or **Abort**. Trash is never purged automatically. Use **Save As** or **Duplicate** for independent variants; both allocate new name-independent IDs.
 
 ### A copied patch does not appear
 
@@ -240,15 +240,9 @@ Embedded SMF export uses channel 1 in the file; route/reassign it to the TB-3's 
 
 Export always uses the current source, one loop and the TB-03/TB-3 profile. KEEP the candidate before exporting it.
 
-## 8. DAW and VST3 confusion
+## 8. DAW timeline and MIDI routing
 
-The standalone editor and VST3 are not feature-equivalent:
-
-- Pattern Lab exists only in the standalone application.
-- The VST3 has no host MIDI/SysEx bus and uses Direct Device ports.
-- Earlier Bitwig host tests do not establish compatibility with every DAW or current U2 hardware behavior.
-
-For a DAW timeline workflow, use SMF export or the separately documented VST3 parameter path with its limitations. Do not route the same notes simultaneously through standalone and DAW.
+For a DAW timeline workflow, use the standalone editor's SMF export. Do not route the same notes simultaneously through standalone and DAW. Pattern Lab and its native file workflows belong to the standalone application.
 
 ## 9. Collecting useful diagnostics
 
@@ -277,10 +271,6 @@ Supply JUCE 9.0.2 through the pinned FetchContent path or set `JUCE_DIR` to a va
 ### Configuration says `TB3 Pattern Lab WebView2: OFF`
 
 Set `TB3_WEBVIEW2_PACKAGE_LOCATION` to the **parent** directory containing `Microsoft.Web.WebView2.1.0.3485.44`, not to the repository root or the package's inner files. Also ensure `TB3_PATTERN_LAB_WEBVIEW=ON` and the target is Windows.
-
-### The VST3 is built although only Standalone is needed
-
-Set `TB3_BUILD_VST3=OFF` for the pure standalone build. The public checkout has no Swiss Army Knife or hardware-harness targets; JUCE, WebView2 and the JUCE-integrated VST3 SDK are the relevant dependencies.
 
 ### Packaging inputs are incomplete
 

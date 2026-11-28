@@ -2567,7 +2567,7 @@ std::vector<Test> tests() {
                 changed.metadata.name = "Lead v2";
                 bool reported = false;
                 try {
-                    library.save(changed);
+                    library.replace(library.verify(target, {}), changed);
                 } catch (const library::SaveError& error) {
                     reported = error.stage() == stage;
                 }
@@ -2594,10 +2594,10 @@ std::vector<Test> tests() {
             std::filesystem::permissions(target, std::filesystem::perms::owner_write | std::filesystem::perms::group_write
                                                      | std::filesystem::perms::others_write,
                                          std::filesystem::perm_options::remove);
-            throws([&] { library.save(patch); }, "save over a read-only file reported success");
+            throws([&] { library.replace(library.verify(target, {}), patch); }, "replace over a read-only file reported success");
             std::filesystem::permissions(target, std::filesystem::perms::owner_write, std::filesystem::perm_options::add);
             require(fileText(target) == before, "failed save over a read-only file changed it");
-            require(fileNames(root) == std::set<std::string>({"bass.tb3patch"}), "read-only failure left a temporary file");
+            require(fileNames(root) == std::set<std::string>({"bass.tb3patch", "Trash"}), "read-only failure left a temporary file or lost the backup");
 #endif
             // A directory occupies the target name.
             std::filesystem::create_directories(root / "blocked.tb3patch");
@@ -2606,7 +2606,7 @@ std::vector<Test> tests() {
             blocked.metadata.name = "Blocked";
             throws([&] { library.save(blocked); }, "save onto a directory reported success");
             require(std::filesystem::is_directory(root / "blocked.tb3patch"), "blocking directory was replaced");
-            require(fileNames(root) == std::set<std::string>({"bass.tb3patch", "blocked.tb3patch"}),
+            require(fileNames(root) == std::set<std::string>({"bass.tb3patch", "blocked.tb3patch", "Trash"}),
                     "failed save onto a directory left a temporary file");
             // The library location is a file, not a directory.
             const auto notADirectory = root / "not-a-directory";
@@ -2616,8 +2616,8 @@ std::vector<Test> tests() {
             try { broken.save(blocked); } catch (const library::SaveError& error) { prepareFailed = error.stage() == library::SaveStage::Prepare; }
             require(prepareFailed, "save into an unusable library location was not reported as a prepare error");
             require(fileText(notADirectory) == "x", "failed save touched the file in the library location");
-            // Normal overwrite still works and leaves no temporary file.
-            library.save(patch);
+            // A digest-checked replace still works and leaves no temporary file.
+            library.replace(library.verify(target, {}), patch);
             checkEqual(library.load("bass").metadata.name, std::string("Bass v2"), "atomic overwrite did not commit");
             std::filesystem::remove_all(root);
         }},

@@ -2,8 +2,10 @@
 
 // I1: Pattern Lab controller (no WebView, no UI): owns the native pattern
 // instances (PatternStore), answers the bridge protocol, plays software patterns
-// through PatternPlayer and TB-3 transport through the same Tb3Engine owner, and runs SMF import/export
-// through the generator logic in the view. The UI (PatternLabComponent) only
+// through PatternPlayer and TB-3 transport through the same Tb3Engine owner,
+// coordinates confirmed direct-pattern SysEx reads/writes and the diagnostics-only
+// recording pass, and runs SMF import/export through the generator logic in the view.
+// The UI (PatternLabComponent) only
 // attaches/detaches the browser, reports visibility and picks files.
 
 #include "HardwareMidiClock.h"
@@ -11,6 +13,7 @@
 #include "PatternStore.h"
 #include "tb3/engine/Tb3Engine.h"
 #include "tb3/pattern/PatternPlayer.h"
+#include "tb3/pattern/StepTransfer.h"
 
 #include <juce_core/juce_core.h>
 
@@ -57,6 +60,7 @@ public:
     // only that playback session; Stop/Panic revoke it. Diagnostics keeps the explicit switch.
     void play(Clock::time_point now = Clock::now());
     void togglePlay(Clock::time_point now = Clock::now()) { if (playing()) stop(); else play(now); }
+    void startRecordingTest(Clock::time_point now = Clock::now());
     void stop(tb3::pattern::StopReason reason = tb3::pattern::StopReason::User);
     void setPlaybackSource(const juce::String& source);
     void panic();
@@ -70,6 +74,22 @@ public:
     bool runSelfTestPlaybackCase(const SelfTestLog& log);
     void exportSmf(const juce::File& target, std::function<void(bool)> done = {});
     void importSmf(const juce::File& source, std::function<void(bool)> done = {});
+    std::string exportStepGuide(const juce::String& source, int slot,
+                                const std::filesystem::path& outputFile);
+    tb3::pattern::StepTransferPackage exportPrm(const juce::String& source, int slot,
+                                                const std::filesystem::path& backupDirectory,
+                                                const std::filesystem::path& outputDirectory);
+    tb3::pattern::PatternData previewPrmImport(const std::filesystem::path& source);
+    bool importPrm(const std::filesystem::path& source, const juce::String& target, bool confirmed);
+    bool prepareDirectTransfer(const juce::String& source, int slot);
+    bool confirmDirectTransfer(bool confirmed);
+    bool requestPitchProbeRead();
+    bool confirmPitchProbeWrite(bool confirmed);
+    [[nodiscard]] bool directTransferConfirmationPending() const;
+    [[nodiscard]] bool pitchProbeConfirmationPending() const;
+    [[nodiscard]] int pitchProbeBaseline() const;
+    [[nodiscard]] int pitchProbeTarget() const;
+    [[nodiscard]] const engine::PatternTransferStatus& patternTransferStatus() const { return engine_.patternTransferStatus(); }
     void tick(Clock::time_point now = Clock::now());
 
     [[nodiscard]] bool hasPattern() const { return !dto_.isVoid(); }
@@ -80,6 +100,7 @@ public:
     [[nodiscard]] bool diagnosticsMode() const { return diagnosticsMode_; }
     [[nodiscard]] bool identityConfirmed() const { return engine_.writesAllowed(); }
     [[nodiscard]] bool hardwareClockRunning() const { return hardwareClock_.running(); }
+    [[nodiscard]] bool recordingTestActive() const { return recordingTestActive_; }
     [[nodiscard]] const juce::var& patternDto() const { return dto_; }
     [[nodiscard]] const juce::var& playbackPatternDto() const { return playbackDto_; }
     [[nodiscard]] const juce::String& playbackSlot() const { return playbackSlot_; }
@@ -96,8 +117,11 @@ private:
     void emitPlaybackState();
     void afterReceive();
     void stopHardware(tb3::pattern::StopReason reason, bool allSoundOff = false);
+    void finishRecordingTest(tb3::pattern::StopReason reason, bool failed);
     [[nodiscard]] double transportTempo() const;
     [[nodiscard]] juce::var selectedPattern() const;
+    [[nodiscard]] tb3::pattern::PatternData checkedExportPattern(const juce::String& source) const;
+    enum class PendingPatternAction { None, DirectTransfer, PitchProbe };
 
     engine::Tb3Engine& engine_;
     PatternStore store_;
@@ -110,6 +134,8 @@ private:
     juce::String playbackSlot_ { "A" };
     juce::String playbackSource_ { "A" };
     bool hardwarePlaying_ { false };
+    bool recordingTestActive_ { false };
+    std::uint64_t recordingSkippedLateAtStart_ { 0 };
     std::uint64_t hardwareGeneration_ { 0 };
     LoadResult startupLoad_;
     StatusFunction status_;
@@ -120,6 +146,10 @@ private:
     bool stateDelivered_ { false };
     bool lastPlaying_ { false };
     bool lastIdentityConfirmed_ { false };
+    PendingPatternAction pendingPatternAction_ { PendingPatternAction::None };
+    juce::String pendingTransferSource_ { "A" };
+    int pendingPatternSlot_ { 34 };
+    std::uint64_t lastPatternRevision_ { 0 };
     const bool diagnosticsMode_;
     // Guards posted callbacks against running after destruction.
     std::shared_ptr<bool> alive_ { std::make_shared<bool>(true) };

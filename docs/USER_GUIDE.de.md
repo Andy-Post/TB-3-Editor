@@ -2,9 +2,9 @@
 
 [English](USER_GUIDE.md) | **Deutsch**
 
-Dieses Handbuch richtet sich an TB-3-Besitzer, die Sounds bearbeiten, Patches verwalten und Basslines entwickeln möchten, ohne Quellcode zu lesen. Es beschreibt die **Standalone-Anwendung**, nicht das separate VST3 oder die ältere Bitwig-Extension.
+Dieses Handbuch richtet sich an TB-3-Besitzer, die Sounds bearbeiten, Patches verwalten und Basslines entwickeln möchten, ohne Quellcode zu lesen. Es beschreibt ausschließlich die **Standalone-Anwendung**, die über dieses Repository bereitgestellt wird.
 
-Behandelte Version: 0.1.0, funktional abgenommener Produktionscommit `3de45ba` mit eingebetteter Pattern-Lab-Quelle `bfa4897`. Lies vor einem Einsatz in Performance oder Produktion den Abschnitt [Aktuelle Einschränkungen](#18-aktuelle-einschränkungen).
+Behandelte Version: **0.3.0** mit eingebetteter Pattern-Lab-Quelle `bfa4897`. Die neuen Library-Funktionen sind softwareseitig getestet; die historische Hardwareabnahme von 0.1.0 wird dadurch nicht erneut ausgestellt. Lies vor einem Einsatz in Performance oder Produktion den Abschnitt [Aktuelle Einschränkungen](#18-aktuelle-einschränkungen).
 
 ## 1. Was du benötigst
 
@@ -61,7 +61,8 @@ Geöffnete Ports allein bestätigen das Gerät nicht. Bei `Not a TB-3` oder auss
 | `Live-Edit` (`Live` in Mini) | Wechselt zwischen Auswahl ohne Schreiben und bewussten Einzelparameter-Writes. Bei jedem Start aus. |
 | Patch-Name | Von `Save` und `Receive` verwendeter Name. |
 | Dirty-Punkt | Mindestens ein Wert weicht von der aktuellen gespeicherten Referenz ab. Die Erläuterung erscheint per Tooltip. |
-| `Save` | Speichert den Arbeitszustand als lokale `.tb3patch`; sendet nichts. |
+| `Save` | Speichert den Arbeitszustand in der bestätigten Arbeitsreferenz; ohne gültige Referenz wie `Save As`. Sendet nichts. |
+| `Save As` (`As` in Mini) | Legt aus dem Arbeitszustand immer eine neue Datei mit freier, namensunabhängiger ID an. |
 | `Send` | **In diesem Build deaktiviert.** Gesamtpatch-Transfer ist in Oberfläche und Engine gesperrt. |
 | `Receive` | Liest alle offiziell lesbaren Blöcke und speichert erst nach vollständigem Lesen einen Patch. |
 | `Settings` | Öffnet Device; im Full-Layout verfügbar. Device ist immer in der Navigation erreichbar. |
@@ -111,7 +112,7 @@ Die schreibbaren Live-Regler sind **Cutoff, Resonance, Accent, Effect, Tuning, E
 
 `ENVELOPE X / Y` bearbeitet zwei unabhängige Werte mit einem Pad. Jede Achse besitzt einen eigenen Trust-Zustand.
 
-**Modulation, Expression, Pattern Slide und Pattern Accent** sind sichtbar, aber nicht für die Ausgabe freigegeben. Pattern Slide/Accent kann aus eingehenden CCs beobachtet werden. Diese Unterscheidung ist beabsichtigt; ein sichtbares Control bedeutet keinen freigegebenen Schreibpfad.
+**Modulation, Expression, Pattern Slide und Pattern Accent** sind sichtbar, aber für Live-Edit nicht zur Ausgabe freigegeben. Pattern Slide/Accent kann aus eingehenden CCs beobachtet werden. Diese Unterscheidung ist beabsichtigt; ein sichtbares Control bedeutet keinen freigegebenen Schreibpfad. Der frühere experimentelle MIDI-Aufnahmetest ist nach dem fehlgeschlagenen Artikulationsnachweis in der Oberfläche deaktiviert; R2 verwendet ausschließlich die geführte Step-Eingabe.
 
 Live-CC-Werte lassen sich nicht alle durch den offiziellen Block-Read zurücklesen. Ein `Receive` kann deshalb einige Performance-Werte unbekannt lassen.
 
@@ -149,21 +150,33 @@ Alle Modi, Parameter und Rohbereiche stehen in den vollständigen Tabellen unter
 ### Aktuellen Arbeitszustand speichern
 
 1. Gib in der oberen Leiste einen aussagekräftigen Patch-Namen ein.
-2. Öffne **Library**.
-3. Gib optional kommagetrennte Tags ein und wähle **Favorite**.
-4. Wähle **Save**.
-5. Kontrolliere unten die Meldung `Saved`.
+2. Wähle **Save As**, um eine neue unabhängige Version des aktuellen Arbeitszustands anzulegen. Tags, Favorit, Kategorie und Notiz kannst du danach im Library-Detailbereich ergänzen und mit **Metadata** speichern.
+3. Wähle **Save**, wenn du die zuletzt geladene oder gespeicherte Arbeitsreferenz aktualisieren möchtest. Der Dialog nennt das konkrete Ziel. Erst nach **Replace** wird die Datei ersetzt; ihre Vorversion bleibt im Papierkorb.
+4. Kontrolliere unten die Meldung und bei Bedarf ihren Tooltip mit ID und tatsächlichem Dateipfad.
 
-Das Speichern ist rein lokal. Es sendet den Patch nicht an die TB-3.
+Das Speichern ist rein lokal und sendet nichts an die TB-3. Neue IDs werden zufällig und unabhängig vom Namen vergeben: `Acid 1`, `Acid1` und gleiche Namen kollidieren nicht. Ein geänderter Patch-Name führt bei **Save** zu **Save As**, statt die alte Datei umzubenennen. Ist die Referenz gelöscht oder extern verändert worden, bleibt die fremde Datei erhalten und **Save** legt ebenfalls eine neue Datei an.
 
-Namen werden zu kleingeschriebenen Datei-IDs aus ASCII-Buchstaben, Ziffern, Binde- und Unterstrich. **Ein Name mit derselben resultierenden ID ersetzt die vorhandene Datei ohne Duplikatnachfrage.** Verwende für eine neue Version einen neuen Namen.
+**Auswahl und Speicherziel sind getrennt:** Nach dem Laden von X kannst du Y markieren oder filtern. **Save** nennt und ersetzt weiterhin nur X; Y bleibt unverändert. **Save As** verwendet dagegen immer den aktuellen Arbeitszustand, **Duplicate** ausschließlich den markierten gespeicherten Patch.
+
+### Umbenennen, duplizieren und Metadaten
+
+- **Rename** ändert den Anzeigenamen des markierten gespeicherten Patch unter stabiler ID, nicht den Arbeitszustand.
+- **Duplicate** erzeugt aus dem markierten gespeicherten Patch eine Kopie mit neuer ID. Unbekannte kompatible JSON-Felder, Rohblöcke, Performance-/Extended-Daten, Complete/Partial, Herkunft und alte Zeitwerte bleiben erhalten.
+- **Metadata** speichert Name, Tags, Favorit, Kategorie und Notiz des markierten Patch. Andere Felder und der Arbeitszustand bleiben unverändert.
+
+### Papierkorb und Wiederherstellen
+
+- **Trash** verschiebt den markierten Patch nach Bestätigung in `Library\Trash`. Der Arbeitszustand bleibt erhalten; war die Datei die Arbeitsreferenz, führt das nächste **Save** zu **Save As**.
+- Die Papierkorb-Auswahl zeigt auch nach einem Neustart die Originaldateinamen. **Restore** stellt Originalbytes und Dateinamen wieder her.
+- Existiert der Originalname bereits, bietet der Dialog **Keep both** mit einem neuen Dateinamen oder **Abort** an. In beiden Fällen geht keine vorhandene Version verloren. Auch Ersetzungen legen ihre Vorversion hier ab.
+- Der Papierkorb wird **niemals automatisch geleert**. Prüfe und sichere seine Einträge, bevor du sie selbst im Explorer entfernst.
 
 ### Patch von der TB-3 empfangen
 
 1. Stoppe Pattern-Lab-Playback.
 2. Gib einen Namen für den empfangenen Patch ein.
 3. Wähle **Receive** und warte auf den Abschlussdialog.
-4. Nur ein vollständiger Read der offiziellen Blöcke erzeugt eine `received-…`-Datei. Unvollständiges Lesen oder Disconnect speichert nichts.
+4. Nur ein vollständiger Read der offiziellen Blöcke erzeugt eine neue `patch-…`-Datei. Unvollständiges Lesen oder Disconnect speichert nichts.
 5. Der neue Patch erscheint ausgewählt in **Library**.
 
 Da einige Live-CC-Werte nicht per RQ1 gelesen werden können, kann der Patch als `Partial` erscheinen. Das ist eine Angabe zur Informationsvollständigkeit, keine fehlgeschlagene Audioübertragung.
@@ -185,7 +198,7 @@ Die Library liegt normalerweise unter:
 %APPDATA%\TB3Editor\Library
 ```
 
-Jeder Patch ist eine `.tb3patch`-JSON-Datei. Du kannst diese Dateien mit dem Windows-Explorer sichern oder kopieren. Es gibt keinen allgemeinen Patch-Import-/Exportknopf. Nach dem Kopieren während des Programmlaufs aktualisiere die Liste durch eine Such-/Filteränderung oder starte neu. Bearbeite Dateien nur, wenn du das Schema kennst; ungültige Dateien werden abgelehnt.
+Jeder Patch ist eine `.tb3patch`-JSON-Datei. Du kannst diese Dateien mit dem Windows-Explorer sichern oder kopieren. Es gibt keinen allgemeinen Patch-Import-/Exportknopf. Nach dem Kopieren während des Programmlaufs aktualisiere die Liste durch eine Such-/Filteränderung oder starte neu. Auch manuell umbenannte Dateien und zwei Dateien mit derselben internen Alt-ID bleiben getrennt, weil Aktionen den tatsächlichen Quellpfad und dessen SHA-256-Version prüfen. Ungültige Dateien sowie Symlink-/Reparse-Ziele und Pfade außerhalb der Library werden abgelehnt. Vermeide gleichzeitige Bearbeitung durch andere Programme; vor einem Replace wird die erwartete Version erneut unmittelbar vor dem atomaren Commit geprüft.
 
 ## 9. Recovery und Speicherorte
 
@@ -195,13 +208,15 @@ Standard-Datenordner:
 %APPDATA%\TB3Editor
 ```
 
-- `Library\`: Patches und `working-state.tb3recovery`.
+- `Library\`: Patches, `Trash\` mit wiederherstellbaren Originalversionen und `working-state.tb3recovery` mit Dateiname und Digest der Arbeitsreferenz.
 - `PatternLab\`: `current.tb3pattern`, `previous.tb3pattern`, mögliche `.bad`-Quarantänedateien und WebView2-Daten.
 - `session-log.txt` und `capability-report.txt`: nur Diagnosemodus.
 
 Der Arbeitszustand wird alle fünf Sekunden und beim regulären Schließen gespeichert. Beim Start sind wiederhergestellte Werte unbestätigt; nichts wird automatisch gesendet. Bei einem Absturz können Änderungen seit dem letzten Autosave fehlen. Defekte Recovery-Dateien werden beiseitegelegt statt gelöscht.
 
 Fortgeschrittene/portable Setups können vor dem Start `TB3EDITOR_DATA_DIR` auf einen anderen Datenstamm setzen. Verwende für Tests einen separaten Ordner und nicht denselben Ordner für mehrere laufende Instanzen.
+
+Für einen vollständig hardwarefreien Lauf steht zusätzlich `--offline-data-dir "<absoluter isolierter Ordner>"` zur Verfügung. Dieser Schalter verwendet den angegebenen Datenordner und sperrt reale MIDI-Enumeration, Port-Opens und sämtliche MIDI-Sends. Relative Pfade, Dateipfade, Laufwerkswurzeln und der produktive Standard-Datenordner werden abgelehnt. Ohne den Schalter bleibt das bisherige Verhalten unverändert.
 
 ## 10. Extended Layer
 
@@ -227,17 +242,54 @@ Extended VCF Cutoff und Resonance sind gespeicherte Sound-Werte, nicht die Live-
 
 Im Normalmodus ist Start selbst die bewusste Wiedergabeanforderung. Es gibt keine zusätzliche Freigabecheckbox. Im Diagnosemodus verlangt Hardware-Playback zusätzlich die ausdrückliche Freigabe.
 
-Für Pattern Lab A/B sendet der Editor Noten auf Kanal 2. Accent wird zu höherer Velocity, Slide zu kurzer Legato-Überlappung ohne CC#102. Der Pattern-Speicher der TB-3 wird niemals beschrieben.
+Für Pattern Lab A/B sendet der Editor Noten auf Kanal 2. Accent wird zu höherer Velocity, Slide zu kurzer Legato-Überlappung ohne CC#102. Diese Wiedergabe schreibt nicht in den Pattern-Speicher der TB-3.
 
 Um stattdessen den **internen TB-3-Sequencer** zu verwenden:
 
 1. Stelle `MIDI Clock Source = AUTO` an der TB-3 ein, wie im Owner's Manual beschrieben. `INTERNAL` folgt der Editor-Clock nicht.
-2. Wähle das gewünschte Pattern am Instrument selbst. Der Editor kann interne Patterns weder auswählen noch schreiben.
+2. Wähle das gewünschte Pattern am Instrument selbst. Der Editor kann interne Patterns nicht auswählen; dieser Transport schreibt selbst keine Pattern-Speicherdaten.
 3. Wähle `TB-3 · interner Sequencer` in der globalen Transportzeile und drücke **Start**.
 4. Der Editor sendet `FA`, danach `F8` mit 24 PPQN im Pattern-Lab-BPM. Der Status bleibt `START GESENDET · UNBESTÄTIGT`, weil die TB-3 ihren Wiedergabezustand nicht bestätigt.
 5. Globales Stop sendet `FC` und beendet die Clock. Panic sendet zusätzlich All Sound Off.
 
 A↔B wechselt an der nächsten Loop-Grenze. Ein Wechsel zwischen TB-3 und Pattern Lab stoppt die alte Quelle zuerst und verlangt einen erneuten bewussten Start. Keine Quelle startet automatisch nach Programmstart oder Reconnect.
+
+## 11.1 Step-Anleitung, PRM-Export und PRM-Rückimport
+
+Diese lokalen Wege übertragen **nicht automatisch** in die TB-3. Step-Anleitung und PRM-Export sind getrennte Funktionen. Der gescheiterte P2-USB-Einzelrestore bleibt FAIL und wird nicht verwendet.
+
+Wähle in der nativen Pattern-Lab-Leiste **A oder B**. Diese Quelle ist unabhängig von der gerade hörbaren Quelle A/B/TB-3. B ohne KEEP kann verwendet werden; fehlendes B wird abgelehnt. Der **Zielslot** wird über Bank/Platz gewählt; Vorgabe ist der freigegebene Testslot 34 = Bank 5, Platz 2.
+
+### Step-Anleitung ohne Backup
+
+1. Wähle **Step-Anleitung…** und anschließend direkt den Speicherort für die Markdown-Datei. Ein Backup ist nicht erforderlich.
+2. Der Editor erzeugt die Anleitung unmittelbar aus dem gewählten aktuellen Pattern A oder B und schreibt nur `STEP-GUIDE.md` beziehungsweise die gewählte `.md`-Datei. Es entstehen weder PRM-Datei noch `manifest.json`; kein Backup wird gelesen und keine MIDI-Nachricht wird gesendet.
+3. Folge der Schrittliste im regulären STEP-REC-Modus der TB-3.
+
+### PRM-Export mit Backupprüfung
+
+1. Erstelle weiterhin ein vollständiges Backup mit allen 64 PRM-Dateien, wenn du eine PRM-Vergleichsdatei benötigst.
+2. Wähle **PRM exportieren…**, danach den vollständigen Backup-Ordner und anschließend einen **neuen, leeren lokalen Ausgabeordner**.
+3. Der Editor validiert alle 64 Dateien, berechnet ihre SHA-256-Werte und schreibt nur `manifest.json` und genau die Zieldatei `TB3_PTN<n>.PRM`. Original-Backup und Gegenpattern bleiben unverändert. Keine Step-Anleitung und keine MIDI-Nachricht wird erzeugt.
+4. Die PRM-Datei ist **kein Restore-File**. Nach einer manuellen Eingabe dient ein neues Vollbackup dem Soll/Ist-Vergleich.
+
+Unterstützt sind 1–32 Steps, normales und triolisches Raster (`stepsPerBeat` 4/3), Note, Rest, Reattack, Tie, Accent und Slide einschließlich Loopkante. Der dokumentierte Sequenz-Pitchbereich ist MIDI 12–96 (C0–C6). Länge 33–64, andere Raster, ungültige Ties oder Pitches werden ohne Ausgabe abgelehnt. Die Anleitung verwendet ausschließlich die aktuellen Werte des gewählten Patterns. Nur der PRM-Export verwendet die geprüfte Zielvorlage aus dem Backup und erhält deren `GATE_WIDTH`, `BANK`, `PATCH`, inaktive Steps und latente Rest-Pitches. F2 ist quellseitig Slide/Tie, F3 Rest, F4 Accent.
+
+**PRM importieren…** liest eine einzelne PRM-Datei streng ein und zeigt zuerst die Schrittfolge. Erst nach Bestätigung wird sie in das in der Auswahl genannte Ziel A oder B übernommen. Das jeweilige Gegenpattern und die Wiedergabequelle bleiben erhalten; Abbruch und beschädigte/unbekannte Dateien verändern nichts. Auch dieser Vorgang sendet keine MIDI-Nachrichten.
+
+## 11.2 Direkter SysEx-Patterntransfer mit geführtem Speichern
+
+Dope Robot Editor 2.21 belegt fünf Blöcke auf dem **aktuell am Instrument gewählten Pattern-Puffer**: Settings `30 00 00 00`, Pitch `30 00 02 00`, Slide `30 00 04 00`, Gate `30 00 06 00` und Accent `30 00 08 00`. Die fünf DT1-Frames umfassen 196 Bytes. Die Adressen enthalten keine Slotnummer; die Software kann die physische Slotwahl nicht selbst prüfen.
+
+SYSEX-P6 bestätigte den vollständigen Transfer auf Slot 34: exakte 196 Bytes, alle fünf Live- und Cold-Blöcke, finales PRM und 63/63 unveränderte Nichtziel-Slots. Der produktive Ablauf ist deshalb mit dem an P5/P6 abgenommenen Panel-Speichervorgang freigegeben:
+
+1. Sichere wichtige Patterns mit einem vollständigen Backup. Wähle Quelle **A/B** und den Zielslot in der nativen Leiste. Wähle denselben Slot an der TB-3, Pattern Lock **OFF**, Sequencer **STOP**.
+2. **Aktuellen Slot lesen…** liest zuerst alle fünf Blöcke. Prüfe den bestätigten Zielslot; ein Wechsel zwischen Read und Write ist nicht zulässig.
+3. **DT1-Schreiben bestätigen…** und der Warndialog senden genau einmal fünf DT1 mit 196 Bytes. Warte auf die vollständige Live-Rücklesung. Bei Fehler oder Abweichung nicht wiederholen.
+4. Zum dauerhaften Speichern an der TB-3 bei STOP **REALTIME REC genau einmal** drücken. Beobachteter Zustand: REALTIME REC ON, PLAY/STOP blinkt, Display `rEC`. Keine Noten, kein START/STOP und kein zweiter Druck.
+5. Direkt aus `rEC` USB/MIDI trennen und die TB-3 regulär kaltstarten. Anschließend anderen Slot und erneut den Zielslot wählen. Mit erneutem RQ1 und einem Vollbackup prüfen, ob der Zielinhalt persistent ist.
+
+Es gibt keinen automatischen Retry oder Restore. Die P4/P5/P6-Belege sind in [QUELLENLAGE.md](../QUELLENLAGE.md) und [SYSEX-MAP.md](../SYSEX-MAP.md) zusammengefasst; temporäre Controller-Arbeitsdateien gehören nicht zum integrierten Quellbestand. F2/F3/F4 und inaktive Steps wurden in P6 wire- und PRM-seitig verifiziert; die musikalische F2-Slide-/Tie- und F4-Accent-Semantik folgt dem bestehenden R2-Mapping und wurde durch den Bytevergleich nicht unabhängig akustisch neu bewiesen. Andere Slots verwenden denselben aktuellen Edit-Puffer, waren aber nicht Gegenstand separater Hardwareläufe.
 
 ## 12. MIDI- und JSON-Import im Detail
 
@@ -399,8 +451,6 @@ Der eingebettete Export verwendet das **TB-03/TB-3-Profil**: ein Loop, 96 PPQ, V
 
 Stoppe natives Pattern-Lab-Playback, bevor die DAW dieselben Noten spielt, sonst können Noten doppelt erklingen. Pattern Lab A/B folgt keiner eingehenden DAW-MIDI-Clock. Die separate Quelle TB-3-interner-Sequencer kann stattdessen `FA`/`F8`/`FC` im Pattern-Lab-BPM senden, wenn die TB-3 auf AUTO steht. Verwende genau einen Clock-Master und vermeide konkurrierende Noten-/Clock-Pfade.
 
-Das separate VST3 exponiert offizielle Editorparameter und Direct-Device-Ports, aber weder Pattern Lab noch Host-MIDI-/SysEx-Routing. Es ist kein gleichwertiger Ersatz für den Standalone-Workflow.
-
 ## 16. Diagnose
 
 Starte für normale musikalische Arbeit ohne Argumente. Falls Support Diagnosedaten anfordert:
@@ -436,7 +486,7 @@ Vor Bearbeitung oder Playback über Hardware:
 - U2-Funktionsabnahme auf `3de45ba` bestanden; die dokumentierte Titelleisten-Verzögerung bleibt ein nicht abnahmeblockierender UI-Punkt. Frühere Hardware-Pässe gelten nur für ihre protokollierten Commits.
 - Das Verhalten auf einem Rechner ohne vorinstallierte WebView2-/VC++-Laufzeit ist ungetestet.
 - Gesamtpatch-Send ist gesperrt; es gibt keine vollständige Geräte-Backup-/Restore-Funktion.
-- Kein Zugriff auf internen TB-3-Pattern-Speicher, Pattern-/Tone-Auswahl, Program Change, Firmware oder Reset. TB-3-Transport startet das bereits am Instrument gewählte Pattern.
+- Der Fünfblock-Patterntransfer ist nach SYSEX-P6 mit geführtem REALTIME-REC-/Kaltstart-Speichern freigegeben; Hardwarebeleg konkret auf Slot 34, andere Slots nicht einzeln getestet. Keine Pattern-/Tone-Auswahl, Program Change, Firmware oder Reset. TB-3-Transport startet das bereits am Instrument gewählte Pattern ohne Speicherwrite.
 - Pattern Lab A/B folgt keiner eingehenden MIDI Clock. Ausgehende `FA`/`F8`/`FC` existieren nur für die Quelle TB-3-interner-Sequencer und verlangen AUTO.
 - Aktuelle A- und B-Werte bleiben erhalten, Generierungshistory, Masken und manuelle Undo-/Redo-Stapel dagegen nicht.
 - Direkte Zellbearbeitung und `B aus A anlegen` existieren; Ein-Klick-Leerpattern nicht. Neuinterpretation/Fremd sind experimentell und ignorieren Masken.

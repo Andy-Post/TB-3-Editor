@@ -4,13 +4,13 @@
 
 **English** | [Deutsch](README.de.md)
 
-> **Development status:** **Standalone U1/U2 functional acceptance PASS**, recorded on production commit `3de45ba` and generator commit `bfa4897`. Repository cleanup/review continued through `192a75e` without changing the accepted standalone product code. Version v0.1.0 is available; clean-machine runtime testing and current U2 screenshots remain pending. See [Current status and evidence](#current-status-and-evidence).
+> **Release status:** Version **0.3.0** is the standalone R1+R2 release with safe preset management, PRM/A/B pattern workflows and the persistent five-block transfer previously accepted under SYSEX-P6. The release binary was verified on origin commit `d541cec63f0b601e3997092e5c55bd8902eb0fb6`. Clean-machine runtime testing and current screenshots remain pending. See [Current status and evidence](#current-status-and-evidence) and the [0.3.0 release notes](RELEASE_NOTES.md).
 
 ## Download (Windows 10/11 x64)
 
-**[Download v0.1.0 for Windows x64 (ZIP, 38.2 MiB)](https://github.com/Andy-Post/TB-3-Editor/releases/download/v0.1.0/TB3-Standalone-Editor-0.1.0-3de45ba.zip)** · [Release notes](https://github.com/Andy-Post/TB-3-Editor/releases/tag/v0.1.0)
+**[Download v0.3.0 for Windows x64 (ZIP)](https://github.com/Andy-Post/TB-3-Editor/releases/download/v0.3.0/TB3-Standalone-Editor-0.3.0-rc-d541cec63f0b.zip)** · [Release notes](https://github.com/Andy-Post/TB-3-Editor/releases/tag/v0.3.0) · [SHA-256 checksum](https://github.com/Andy-Post/TB-3-Editor/releases/download/v0.3.0/TB3-Standalone-Editor-0.3.0-rc-d541cec63f0b.zip.sha256)
 
-The standalone editor **v0.1.0** passed functional acceptance on a real TB-3 on 26 November 2026. The published package is the exact accepted ZIP, with SHA-256 `460247bdb1d6136c6f7d65f73dbeb1af0314156230da2bddcb30b418af5a9a24`.
+Version **0.3.0** passed 20/20 CTests and 27/27 offline WebView self-tests on both the build and extracted package application. The ZIP and its internal SHA-256 manifest are verified. No new hardware test was performed for this package.
 
 Download and extract the entire ZIP, then start `TB-3 Standalone Editor.exe`. Keep the `PatternLab` folder next to the executable. No CMake, Visual Studio or compilation is needed; the Microsoft Edge WebView2 Runtime is required for Pattern Lab.
 
@@ -36,7 +36,7 @@ The application does not emulate a TB-3 and does not replace its audio engine. A
 - **Sound:** independent oscillator switch/level pairs, Decay and Volume, with an Extended safety area in the same section.
 - **Effects:** Distortion plus two independent multi-effect blocks with documented type names, mode-specific parameter names, ranges and validation; genuinely unused slots are hidden without placeholders.
 - **Extended Layer:** opt-in, manually read LFO/VCF values based on reverse engineering; only LFO Retrigger has a verified single-value write path. Everything else in this layer is read-only.
-- **Library:** local `.tb3patch` files, search, tags, favorites, complete/partial indication and patch-to-working-state comparison.
+- **Library:** local `.tb3patch` files with name-independent IDs, source-path/digest-checked Save/Save As, confirmed replacement, Trash/Restore, Rename/Duplicate and lossless metadata; search, tags, favorites, complete/partial indication and comparison remain available.
 - **Recovery:** atomic saves, five-second working-state autosave, shutdown save and quarantine of defective recovery files — never automatic replay to hardware.
 - **Direct Pattern editing:** Gate/Tie/Rest, Pitch, octave, Accent, Slide, Rotate, Transpose and Last Step for A and B. A edits enter the generation history; B has independent manual Undo/Redo.
 - **Pattern Generator V5:** MIDI/JSON import, seeded mutation, five distance zones, deterministic one-edit neighbors, masks, distance comparison, history and SMF export.
@@ -51,7 +51,7 @@ The five zones are **Nuance**, **Variante**, **Geschwister**, **Neuinterpretatio
 
 You can also work without generating anything: **B aus A anlegen** creates an editable copy, and both A and B can be changed directly in the pattern view. Native project format version 2 stores A, B, their values, the selected slot/source, tempo and generator parameters atomically with a previous-version recovery file. Generation history, masks and manual Undo/Redo stacks are session-only.
 
-Pattern Lab is not a DAW or a TB-3 pattern-memory librarian. It never writes to the TB-3's internal pattern memory. The generator starts from an existing source; there is no one-click blank-pattern generator.
+Pattern Lab is not a DAW. A/B playback and TB-3 transport alone do not write internal pattern memory. The separate, explicitly confirmed five-block SysEx pattern transfer is released following SYSEX-P6 with read-before-write, 196-byte live verification and a guided REALTIME REC/cold-start save sequence. The generator starts from an existing source; there is no one-click blank-pattern generator.
 
 [Pattern Generator V5 and direct editing](docs/USER_GUIDE.md#13-pattern-generator-v5-in-detail) · [Complete feature reference](docs/FEATURES.md)
 
@@ -116,15 +116,15 @@ For diagnostics, start the same executable from PowerShell with:
 | Screenshot inventory and shot list | [SCREENSHOTS.md](docs/SCREENSHOTS.md) | [SCREENSHOTS.de.md](docs/SCREENSHOTS.de.md) |
 | Release readiness and licensing checks | [RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) | [RELEASE_CHECKLIST.de.md](docs/RELEASE_CHECKLIST.de.md) |
 | Changelog | [CHANGELOG.md](CHANGELOG.md) | [CHANGELOG.de.md](CHANGELOG.de.md) |
-| U2 functional acceptance | [U2_MANUELLE_ABNAHME.md](docs/U2_MANUELLE_ABNAHME.md) | German original |
 
-Protocol maps, architecture and dated hardware evidence remain available for developers: [PARAMETER-MAP.md](PARAMETER-MAP.md), [SYSEX-MAP.md](SYSEX-MAP.md), [docs/architecture.md](docs/architecture.md), [docs/state-model.md](docs/state-model.md), [docs/testing.md](docs/testing.md) and the public [U2 acceptance report](docs/U2_MANUELLE_ABNAHME.md). Historical planning and acceptance material under `artifacts/` in older revisions is not current user documentation. U3 moved legacy Java/Maven sources and development artifacts out of the active reproducible C++ checkout into an external archive.
+Protocol maps, architecture and software-test documentation remain available for developers: [PARAMETER-MAP.md](PARAMETER-MAP.md), [SYSEX-MAP.md](SYSEX-MAP.md), [docs/architecture.md](docs/architecture.md), [docs/state-model.md](docs/state-model.md) and [docs/testing.md](docs/testing.md). Historical acceptance results are summarized in this README and the changelog; raw hardware reports, internal development material and release binaries are not committed to the public source tree.
 
 ## Current status and evidence
 
 The documentation distinguishes four levels: **implemented**, **software-tested**, **confirmed on a specific hardware build**, and **planned/not available**.
 
-- Accepted standalone production commit: `3de45babe949c77eedd865426b9ebec344a2a4e7`.
+- Standalone release 0.3.0: binary origin commit `d541cec63f0b601e3997092e5c55bd8902eb0fb6`; 20/20 CTests and 27/27 offline self-tests passed on both build and extracted package. The historical SYSEX-P6 run confirmed the persistent five-block transfer on slot 34 with 63/63 unchanged non-target slots; no new hardware run is claimed.
+- Accepted standalone 0.1.0 production commit: `3de45babe949c77eedd865426b9ebec344a2a4e7`.
 - Embedded Pattern Lab source: `bfa4897b68017b1eb8b10f898057428999686ba3`.
 - Documentation/repository review covered through `192a75e7cb4ba51caab920ae11e66440873a2bcd`; subsequent U3 changes are cleanup/documentation, not another hardware acceptance.
 - Final U2-FIX2 manual acceptance on 26 November 2026: **FIX2.01–FIX2.04 PASS; FIX2.05 PASS within the logged scope**. It covered hardware Start/Stop, live tempo, hardware/software switching, Panic and Disconnect/Reconnect.
@@ -136,7 +136,7 @@ The documentation distinguishes four levels: **implemented**, **software-tested*
 ### Known limitations
 
 - Whole-patch `Send` is deliberately disabled. Individual supported parameters can be written only through conscious Live-Edit actions after TB-3 identity confirmation.
-- There is no import or playback of internal TB-3 pattern memory and no Program Change, pattern/tone selection, factory reset, firmware or bootloader control. The global TB-3 transport starts the pattern already selected on the instrument.
+- The direct five-block pattern transfer is released after SYSEX-P6 with confirmed target slot, live read-back and guided REALTIME REC/cold-start saving. Hardware acceptance used slot 34; other slots were not individually tested. There is no Program Change, pattern/tone selection, factory reset, firmware or bootloader control. Global TB-3 transport starts the pattern already selected on the instrument without writing pattern memory.
 - Live CC values are not all readable through RQ1. Missing device echoes are not simulated; a sent value can remain `WRITTEN` rather than becoming `OBSERVED`.
 - `Modulation`, `Expression` and outbound `Pattern Slide`/`Pattern Accent` are not enabled for output. Scatter has no meaningful inbound hardware-gesture mapping.
 - Native Pattern Lab A/B playback uses Note On/Off only, without slide CC#102. Only the TB-3 internal-sequencer source generates `FA`/`F8`/`FC`. Software Pattern Lab playback does not follow incoming MIDI Clock.
@@ -144,7 +144,6 @@ The documentation distinguishes four levels: **implemented**, **software-tested*
 - Generation history, masks and manual Undo/Redo stacks are not restored by native persistence. A, B and their current values are restored.
 - Pattern Generator V5's broad musical usefulness is not established by technical tests alone. Its distance metric is a guide, not a guarantee of a good bassline.
 - The documented title-bar delay remains a non-acceptance-blocking UI issue. The clean-machine test is still open.
-- The separate VST3 target does **not** include Pattern Lab or host MIDI/SysEx routing. It must not be treated as equivalent to the standalone application.
 
 See the [release checklist](docs/RELEASE_CHECKLIST.md) for the release-readiness review and remaining checks.
 
@@ -154,14 +153,14 @@ Ein besonderer Dank gilt **JC ([Dope Robot](https://www.doperobot.com/tb3.html))
 
 Special thanks to **JC (Dope Robot)** for his pioneering reverse-engineering work on the Roland TB-3 and for sharing his unofficial SysEx implementation with the community. His work made the editor's extended LFO and VCF features possible.
 
-The Extended Layer uses *Dope Robot — Unofficial TB-3 MIDI Sysex Implementation v1.4.1* (23 August 2024). This attribution does not imply DopeRobot's endorsement of this project.
+The Extended Layer uses *Dope Robot — Unofficial TB-3 MIDI Sysex Implementation v1.4.1* (23 August 2024). The direct pattern buffer was additionally verified from *Dope Robot Editor 2.21*. This attribution does not imply DopeRobot's endorsement of this project.
 
 Official protocol behavior is implemented separately from that reverse-engineered layer, using Roland's *TB-3 MIDI Implementation*, version 1.10 (4 July 2014), and the TB-3 Owner's Manual. Source provenance is recorded in [QUELLENLAGE.md](QUELLENLAGE.md) and the code's parameter registry.
 
-The application uses JUCE 9.0.2, Preact, Microsoft WebView2 and the VST3 SDK integrated by JUCE. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Roland, AIRA, TB-3, JUCE, Bitwig and other named products belong to their respective owners. This is an independent project and is not affiliated with or endorsed by Roland.
+The application uses JUCE 9.0.2, Preact and Microsoft WebView2. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Roland, AIRA, TB-3, JUCE, Bitwig and other named products belong to their respective owners. This is an independent project and is not affiliated with or endorsed by Roland.
 
 ## License
 
-The existing project decision licenses the standalone editor, VST3 and Pattern Lab under the **GNU Affero General Public License, version 3 (AGPLv3)**. Copyright (C) 2026 AndyPost. See [LICENSE.md](LICENSE.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The existing project decision licenses the standalone editor and Pattern Lab under the **GNU Affero General Public License, version 3 (AGPLv3)**. Copyright (C) 2026 AndyPost. See [LICENSE.md](LICENSE.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 The published Windows package includes the corresponding editor and Pattern Lab source archives, build instructions and third-party notices. Redistributions must preserve the applicable license and source-offer obligations. The [release checklist](docs/RELEASE_CHECKLIST.md) records the publication scope and remaining checks; no new licensing decision is made here.

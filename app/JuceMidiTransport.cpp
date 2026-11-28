@@ -2,6 +2,10 @@
 
 #include <algorithm>
 
+namespace {
+bool offlineMode() { return juce::SystemStats::getEnvironmentVariable("TB3EDITOR_OFFLINE", {}) == "1"; }
+}
+
 JuceMidiTransport::JuceMidiTransport() { startTimer(500); }
 // Regular shutdown: accepted writes are still delivered before the device closes.
 JuceMidiTransport::~JuceMidiTransport() { closeImpl(true); }
@@ -25,6 +29,7 @@ void JuceMidiTransport::reportWriteFailure() {
 
 std::vector<studio::midi::MidiPort> JuceMidiTransport::enumeratePorts() const {
     std::vector<studio::midi::MidiPort> result;
+    if (offlineMode()) return result;
     for (const auto& device : juce::MidiInput::getAvailableDevices())
         result.push_back({device.identifier.toStdString(), device.name.toStdString(), true, false});
     for (const auto& device : juce::MidiOutput::getAvailableDevices())
@@ -34,6 +39,7 @@ std::vector<studio::midi::MidiPort> JuceMidiTransport::enumeratePorts() const {
 
 bool JuceMidiTransport::open(const std::string& inputId, const std::string& outputId) {
     close();
+    if (offlineMode()) return false;
     OpenAttempt attempt;
     auto newInput = juce::MidiInput::openDevice(juce::String(inputId), this);
     auto uniqueOutput = juce::MidiOutput::openDevice(juce::String(outputId));
@@ -114,6 +120,7 @@ bool JuceMidiTransport::isOpen() const {
 }
 
 bool JuceMidiTransport::send(std::span<const std::uint8_t> message) {
+    if (offlineMode()) return false;
     std::lock_guard lock(mutex_);
     return sender_ && sender_->send(message);
 }

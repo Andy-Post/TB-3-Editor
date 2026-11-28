@@ -1,104 +1,72 @@
-# Checkliste zur Veröffentlichungsreife
+# Checkliste zur Veröffentlichungsreife — v0.3.0
 
 [English](RELEASE_CHECKLIST.md) | **Deutsch**
 
-Prüfbasis: funktional abgenommener Standalone-Produktionscommit `3de45babe949c77eedd865426b9ebec344a2a4e7` mit eingebetteter Pattern-Lab-Quelle `bfa4897b68017b1eb8b10f898057428999686ba3`, öffentliche Repository-Historie bis `8511b70` und kuratierte Dokumentation aus `cb78af2`. Diese Checkliste erteilt keine Veröffentlichungsfreigabe und trifft keine neue Lizenzentscheidung.
+Prüfbasis: Standalone 0.3.0 mit Binär-Ausgangscommit `d541cec63f0b601e3997092e5c55bd8902eb0fb6` und eingebetteter Pattern-Lab-Quelle `bfa4897b68017b1eb8b10f898057428999686ba3`. Die bestehende öffentliche Historie auf `main` bleibt erhalten. Diese Checkliste ersetzt nicht die abschließende Freigabe durch den Projektinhaber und trifft keine neue Lizenzentscheidung.
 
-## 1. Erledigte Produkt- und öffentliche Repository-Grundlagen
+## 1. Produktumfang abgeschlossen
 
-- [x] **Standalone U1/U2: FUNCTIONAL ACCEPTANCE PASS** auf `3de45ba`: FIX2.01–FIX2.04 PASS und FIX2.05 PASS im protokollierten Umfang.
-- [x] Abgenommenes Paket `TB3-Standalone-Editor-0.1.0-3de45ba.zip` hat SHA-256 `460247bdb1d6136c6f7d65f73dbeb1af0314156230da2bddcb30b418af5a9a24`; ZIP-Test und alle 23 internen Prüfsummen bestanden.
-- [x] Öffentliche Hardware-Abnahmezusammenfassung bleibt unverändert in [U2_MANUELLE_ABNAHME.md](U2_MANUELLE_ABNAHME.md).
-- [x] Produktiver Anwendungscode und abgenommenes Pattern-Lab-Bundle bleiben unverändert.
-- [x] Das öffentliche Repository enthält nur Produkt und kuratierte öffentliche Dokumentation; keine private Git-Historie wurde importiert.
-- [x] Kein privates Swiss-Army-Knife-Projekt, Rohdiagnosearchiv, internes Paketskript oder DopeRobot-Grafikasset wurde ergänzt.
-- [x] Downloadbereich und persönliche JC-/Dope-Robot-Würdigung aus `8511b70` sind in beiden README-Dateien erhalten.
-- [x] Englische und deutsche Funktionsübersicht, Benutzerhandbuch, Build-Anleitung und Fehlerbehebung beschreiben das abgenommene U2-Verhalten und die öffentliche CMake-Konfiguration.
-- [x] Vorhandene AGPLv3-Entscheidung und Copyright sind dokumentiert; keine neue Projektlizenzentscheidung wurde getroffen.
-- [x] DopeRobot-Attribution verweist auf die öffentliche Ressourcenseite und bleibt von offiziellen Roland-Quellen getrennt.
-- [x] Preacts MIT-Hinweis steht in `THIRD_PARTY_NOTICES.md` und `licenses/preact-LICENSE.txt`.
-- [x] Changelog und öffentlicher Abnahmebericht sind aktuell.
+- [x] R1 sichere Presetverwaltung: unabhängige IDs, geprüftes Save/Save As, bestätigtes Replace, Papierkorb/Restore, Rename/Duplicate und Metadaten.
+- [x] R2-PRM-/A/B-Workflows einschließlich korrigierter, unmittelbarer Step-Anleitung ohne Backup und getrennt abgesichertem PRM-Export.
+- [x] Der bestehende Fünfblock-SysEx-Transfer bleibt unverändert; historische SYSEX-P6-Ergebnisse bleiben an ihren ursprünglichen Lauf gebunden und werden nicht als neue Hardwareprüfung dargestellt.
+- [x] Deutsche und englische README, Funktionsübersicht, Benutzerhandbuch, Build-/Fehlerbehebungsdokumentation, Changelog und Release Notes beschreiben Version 0.3.0.
+- [x] Downloadlinks verweisen auf Tag `v0.3.0` und die ZIP-/Prüfsummen-Assets, ohne einen selbstreferenziellen ZIP-Hash in der versionierten README einzubetten.
 
-## 2. Durch dieses Repository gelöste Veröffentlichungsgrenzen
+## 2. Grenzen des öffentlichen Repositorys
 
-- **Private Historie:** nicht importiert. Das öffentliche Repository beginnt mit kuratierter Produkthistorie statt älterer interner Artefakte.
-- **Diagnosebelege:** Roh-Sessionlogs und Capability-Exporte bleiben außerhalb des öffentlichen Repositories; die öffentliche U2-Zusammenfassung dokumentiert relevante Ergebnisse und Grenzen.
-- **Generatorquelle:** Das abgenommene Paket enthält bereits `pattern-lab-generator-source-bfa4897.zip`; für die Corresponding-Source-Distribution ist kein separates öffentliches Generator-Repository erforderlich. Prüfen, dass dieses Archiv im Release-Paket bleibt.
-- **DopeRobot-Grafiken:** nicht enthalten. Stattdessen sachliche Textattribution und öffentlicher Dope-Robot-Link.
-- **Legacy-Werkzeuge:** Java-/Maven- und Swiss-Army-Knife-Quellen sind keine aktiven Build-Targets oder Abhängigkeiten des öffentlichen Produkts.
-- **Paketierung:** Abgenommenes U2-Paket und `source/BAUEN.txt` sind die Referenzen für dieses Release. Für die Dokumentationsaktualisierung ist weder neuer Build noch neuer Paketlauf erforderlich.
+- [x] Enthalten sind nur Standalone-Anwendungsquellen, gemeinsamer Produktcode, Softwaretests und öffentliche Benutzer-/Entwicklerdokumentation.
+- [x] Es werden keine internen VST3- oder Swiss-Army-Knife-Quellen, Controller-/Handoff-Dateien, rohen Hardwareberichte, Sessionlogs, internen Paketskripte oder Entwicklungsstatus-Artefakte ergänzt.
+- [x] Keine EXE, DLL, Release-ZIP oder andere Build-Ausgabe wird in Git versioniert.
+- [x] `build/`, `artifacts/` und andere lokale Ausgabeordner bleiben ignoriert.
+- [x] Die öffentliche Historie wird durch einen normalen Commit fortgeschrieben; kein Force-Push und kein Merge privater Historie.
+- [x] DopeRobot-Grafiken und Roland-Quell-PDFs werden nicht weiterverteilt. Sachliche Attribution und öffentliche Quellenlinks bleiben erhalten.
 
-## 3. Tatsächlich verbleibende Punkte vor bzw. nach Veröffentlichung
+## 3. Verifiziertes Release-Paket
 
-| ID | Punkt | Aktueller Nachweis | Erforderliche Auflösung |
-|---|---|---|---|
-| R1 | **Laufzeittest auf sauberem Rechner fehlt** | Das abgenommene U2-Paket bestand interne Prüfungen, aber ein Start auf einem Rechner ohne vorinstallierte WebView2-/VC++-Laufzeit ist nicht dokumentiert. | Gesamtes abgenommenes Paket auf unterstütztem sauberem Windows-Ziel testen: Normalstart, Pattern Lab und Fallback bei fehlender WebView. OS-/Laufzeitdetails dokumentieren. |
-| R2 | **Aktuelle U2-Screenshots fehlen** | Alle kuratierten Bilder sind historisch: S2-Performance-Layouts und eine ältere Pattern-Lab-Diagnoseansicht. | Priorität-1-Bilder aus [SCREENSHOTS.de.md](SCREENSHOTS.de.md) auf dem abgenommenen U2-Build aufnehmen und Bildtexte/Links prüfen. Historische Bilder sind entsprechend gekennzeichnet. |
-| R3 | **Downloadstatus nach Veröffentlichung aktualisieren** | Der erhaltene `8511b70`-Text sagt zutreffend, dass das ZIP noch nicht öffentlich bereitgestellt ist. Ein separater `v0.1.0`-Entwurf ist für spätere Veröffentlichung vorbereitet. | Unmittelbar nach Veröffentlichung README-Status auf tatsächliche Verfügbarkeit ändern und Release-Asset-URL/Hash prüfen. Verfügbarkeit nicht vorher behaupten. |
+Asset-Name: `TB3-Standalone-Editor-0.3.0-rc-d541cec63f0b.zip`.
 
-R1 und R2 sind Dokumentations-/Abnahmelücken, kein Fehlernachweis im abgenommenen Produkt. R3 ist eine erforderliche Aktualisierung nach Veröffentlichung und kein Grund für ein weiteres Release.
+- [x] Die bereits verifizierte Build-Anwendung bleibt bytegleich erhalten.
+- [x] Das Paket enthält `PatternLab/`, Release-x64-VC++-Laufzeit-DLLs, Lizenzen, zweisprachige Benutzerhandbücher, Release Notes, Changelog und `SHA256SUMS.txt`.
+- [x] Das ursprüngliche interne Editor-Quellarchiv wird durch ein Archiv des bereinigten öffentlichen Standalone-Quellcommits ersetzt.
+- [x] `source/` enthält außerdem das fixierte Generator-, JUCE-, Preact- und WebView2-Material sowie `BAUEN.txt`.
+- [x] `RELEASE_INFO.txt` unterscheidet Binär-Ausgangscommit und öffentlichen Quellcommit und enthält keine privaten Build-Pfade.
+- [x] Bestehende Paketnachweise: 20/20 CTests, 27/27 Offline-Selbsttests der Build-Anwendung und 27/27 der entpackten Paketanwendung.
+- [x] ZIP-CRC-/Pfadprüfung und alle 30 internen SHA-256-Einträge bestehen auch nach dem Ersatz des öffentlichen Quellarchivs.
+- [x] Die ZIP-SHA-256-Sidecar-Datei wird aus dem finalen Asset erzeugt und nicht in dieses eingebettet.
 
-## 4. Dokumentierte Einschränkungen, keine aktuellen Abnahmeblocker
+## 4. Lizenz- und Corresponding-Source-Prüfung
 
-- **Titelleisten-Verzögerung:** dokumentierter, nicht abnahmeblockierender UI-Punkt.
-- **Frühere Reconnect-Beobachtung:** `distortion-drive 0 → 109` auf S1 `29e2331` war read-only ohne ausgehenden Write und bleibt ungeklärt. U2-Disconnect/Reconnect bestand, aber die alte Beobachtung wird nicht als ursächlich gelöst erklärt.
-- **Musikalische Validierung von Generator V5:** Technische Tests und U2-Funktionsabnahme beweisen keine breite musikalische Brauchbarkeit des Distanzmodells.
-- **Clock-Nachweis:** Ausgehende `F8` sind nicht einzeln protokolliert. Die Abnahme beruht auf manueller Hardwarebeobachtung und Softwaretests.
-- **SMF-Ziel:** Der Export schreibt Quelle A, auch wenn B zur Wiedergabe gewählt ist.
-- **VST3-Produktivierung:** separate spätere Phase, kein Ersatz für und kein Blocker des abgenommenen Standalone-Produkts.
+Die vorhandene Projektentscheidung verwendet **AGPLv3** für Standalone-Editor und Pattern Lab. `LICENSE.md` enthält Lizenztext und Copyright `(C) 2026 AndyPost`.
 
-## 5. Lizenz- und Attributionsprüfung
+Das Paket muss weiterhin enthalten:
 
-Die vorhandene Projektentscheidung verwendet **AGPLv3** für Standalone-Editor, VST3 und Pattern Lab. `LICENSE.md` enthält Lizenztext und Copyright `(C) 2026 AndyPost`.
-
-Vor Veröffentlichung des vorbereiteten Releases muss sein Paket weiterhin enthalten:
-
-- `LICENSE.md` und `THIRD_PARTY_NOTICES.md`;
-- exakte Editor- und Generator-Corresponding-Source-Archive;
+- `LICENSE.md`, `THIRD_PARTY_NOTICES.md` und `licenses/`;
+- das exakte öffentliche Standalone-Editor-Quellarchiv und die Generatorquelle;
 - unveränderte JUCE-Quelle und -Lizenz;
 - Preact-Paket und MIT-Hinweis;
 - WebView2-NuGet-Paket, LICENSE und NOTICE;
 - Release-x64-MSVC-Laufzeit-DLLs und deren Hinweis;
 - `source/BAUEN.txt`, `RELEASE_INFO.txt` und `SHA256SUMS.txt`.
 
-Roland-Handbücher in `docs/primary/` sind bewusst ignoriert und werden nicht weiterverteilt. DopeRobots Dokument wird als technische Quelle zitiert; Zitation allein gibt kein Recht zur Weitergabe der Quell-PDF oder zugehöriger Grafiken. Keine DopeRobot-Grafik ist in diesem öffentlichen Repository enthalten.
+## 5. Verbleibende Freigabe- und Veröffentlichungsschritte
 
-Die archivierte Java-/Maven-/Bitwig-Extension ist nicht Teil dieses Produktbuilds. Bei einer separaten Veröffentlichung wäre eine eigene Abhängigkeits- und Paketprüfung erforderlich.
+- [ ] Finalen lokalen Commit, öffentliche Dateiliste und Release-Assets prüfen.
+- [ ] Ausdrückliche Freigabe des Projektinhabers für die externe Veröffentlichung einholen.
+- [ ] `origin/main` ohne Force-Push per Fast-Forward auf den geprüften lokalen Commit bringen.
+- [ ] Den annotierten lokalen Tag `v0.3.0` pushen.
+- [ ] GitHub-Release `TB-3 Standalone Editor 0.3.0` mit den vorbereiteten zweisprachigen Hinweisen erstellen.
+- [ ] Nur das finale ZIP und seine `.zip.sha256`-Sidecar-Datei als Release-Assets hochladen.
+- [ ] Beide veröffentlichten Assets herunterladen und ihre Hashes sowie die README-Releaselinks prüfen.
 
-## 6. Öffentliche und interne Bestandteile
+## 6. Dokumentierte, nicht blockierende Folgepunkte
 
-Öffentliche Produktdokumentation umfasst:
+- Clean-Machine-Verhalten ohne vorinstallierte WebView2-/VC++-Laufzeit bleibt ungetestet.
+- Aktuelle Screenshots stehen weiterhin aus; vorhandene Bilder sind ausdrücklich als historisch gekennzeichnet.
+- Die bekannte Titelleisten-Verzögerung, SMF-Quelle-A-Verhalten und übrige Produktgrenzen bleiben in `OFFENE-PUNKTE.md`, README und Benutzerhandbuch dokumentiert.
 
-- `README.md`, `README.de.md`, `CHANGELOG*.md`, `LICENSE.md`, `THIRD_PARTY_NOTICES.md`, `licenses/`;
-- `docs/FEATURES*`, `USER_GUIDE*`, `BUILD*`, `TROUBLESHOOTING*`, `SCREENSHOTS*`, `RELEASE_CHECKLIST*`, `U2_MANUELLE_ABNAHME.md` und kuratierte `docs/screenshots/`;
-- erforderliche Produktquellen und Protokollreferenzen nach Prüfung.
+## 7. Nachweisreferenzen
 
-Außerhalb des öffentlichen Repositories bleiben:
-
-- private Historie und Entwicklungs-/Evidenzartefakte;
-- Roh-Sessionlogs und Capability-Exporte;
-- interne Paketskripte und maschinenspezifische Pfade;
-- DopeRobot-Grafiken mit ungeklärten Weiterverteilungsrechten;
-- Build-Ausgaben und das abgenommene ZIP als unnötiges doppeltes Repository-Artefakt.
-
-Das ist eine Veröffentlichungsgrenze, keine Erlaubnis zum Löschen erhaltener interner Evidenz.
-
-## 7. Abschließende Prüfung dieses Dokumentationsupdates und des vorbereiteten Releases
-
-- [x] `origin/main` per Fast-Forward auf `8511b70` integrieren; kein Force-Push und kein Merge privater Historie.
-- [x] Downloadbereich und persönliche JC-/Dope-Robot-Würdigung erhalten.
-- [x] Produktiven Code, Pattern-Lab-Bundle, abgenommenes ZIP und Hardwareabnahme unverändert lassen.
-- [x] Build-Anleitung an öffentliche CMake-Optionen und hash-geprüften WebView2-Download anpassen.
-- [x] Zweisprachige Struktur, Markdown-Links/Anker, Release-Hashes und öffentliche Dateimenge ohne Builds oder Hardwaretests prüfen.
-- [ ] Vorhandenen `v0.1.0`-Entwurf separat durch den vorgesehenen menschlichen Workflow veröffentlichen; kein weiteres GitHub-Release für diesen Dokumentationscommit erzeugen.
-- [ ] Veröffentlichen Asset-Namen und SHA-256 `460247bdb1d6136c6f7d65f73dbeb1af0314156230da2bddcb30b418af5a9a24` gegen `TB3-Standalone-Editor-0.1.0-3de45ba.zip` prüfen.
-- [ ] README-Downloadstatus nach Veröffentlichung aktualisieren und Releases-Link prüfen.
-- [ ] Historische Screenshots ersetzen und Clean-Machine-Test durchführen, sobald die erforderliche Umgebung verfügbar ist.
-
-## 8. Nachweisreferenzen
-
-- Abgenommener öffentlicher U2-Bericht: [U2_MANUELLE_ABNAHME.md](U2_MANUELLE_ABNAHME.md)
-- SHA-256 des abgenommenen Pakets: `460247bdb1d6136c6f7d65f73dbeb1af0314156230da2bddcb30b418af5a9a24`
-- Pattern-Bundle-Identität/-Hashes: `assets/pattern-lab/BUNDLE.md`
-- Drittanbieterübersicht: `THIRD_PARTY_NOTICES.md`
-- Aktuelle Produkt-/Liefergrenzen: `OFFENE-PUNKTE.md`
+- Release Notes: [../RELEASE_NOTES.md](../RELEASE_NOTES.md) / [../RELEASE_NOTES.de.md](../RELEASE_NOTES.de.md)
+- Pattern-Bundle-Identität/-Hashes: [../assets/pattern-lab/BUNDLE.md](../assets/pattern-lab/BUNDLE.md)
+- Drittanbieterübersicht: [../THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)
+- Aktuelle Produkt-/Liefergrenzen: [../OFFENE-PUNKTE.md](../OFFENE-PUNKTE.md)

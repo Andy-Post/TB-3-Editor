@@ -3,6 +3,7 @@
 #include "studio/core/StateStore.h"
 #include "studio/diagnostics/Diagnostics.h"
 #include "studio/midi/IMidiTransport.h"
+#include "tb3/pattern/StepTransfer.h"
 #include "tb3/protocol/ProtocolMap.h"
 #include "tb3/protocol/RolandCodec.h"
 
@@ -32,7 +33,20 @@ struct TimingPolicy {
     int readRetries { 2 };
 };
 
-enum class RequestKind { Identity, ReadBlock, VerifyBlock, GateProbe };
+enum class RequestKind { Identity, ReadBlock, VerifyBlock, GateProbe, PatternRead, PatternVerify };
+
+enum class PatternTransferState { Idle, Reading, ReadReady, Writing, Verifying, Verified, Failed };
+
+struct PatternTransferStatus {
+    PatternTransferState state { PatternTransferState::Idle };
+    int slot {};
+    std::uint64_t generation {};
+    std::size_t readBlocks {};
+    std::size_t sentMessages {};
+    std::size_t totalMessages {};
+    std::uint64_t revision {};
+    std::string message;
+};
 
 // R2 F11: open ports are not a confirmed device. Writes require a Universal
 // Identity Reply that decodes as Roland TB-3 in the current connection.
@@ -48,6 +62,7 @@ struct PendingRequest {
     std::chrono::steady_clock::time_point sentAt;
     std::chrono::steady_clock::time_point deadline;
     int attempt {};
+    std::optional<pattern::PatternBlock> patternBlock;
 };
 
 struct SendProgress {
@@ -173,13 +188,20 @@ public:
     void endPatternPlayback();
     [[nodiscard]] bool patternPlaybackActive() const;
     [[nodiscard]] bool largeTransferActive() const;
+
+    bool requestPatternRead(int slot);
+    bool sendPatternDump(const pattern::PrmDocument& document, int slot, bool confirmed);
+    bool writePatternStep(pattern::PatternBlock block, int stepIndex, int value, int slot, bool confirmed);
+    [[nodiscard]] const std::optional<pattern::PrmDocument>& observedPattern() const { return observedPattern_; }
+    [[nodiscard]] const PatternTransferStatus& patternTransferStatus() const { return patternTransferStatus_; }
+
     // Sends one pattern message. Accepted are only Note Off (0x8n), Note On
-    // (0x9n), All Sound Off (CC 120) and All Notes Off (CC 123) with value 0,
-    // all 3 bytes long, plus single-byte Start (FA) and Stop (FC) for the TB-3
-    // internal sequencer. Clock and every other realtime message are rejected.
-    // SysEx (and thus any DT1/RQ1 to pattern memory) is rejected. Requires
-    // writesAllowed(); Note On and FA/FC also need an active playback. Note Off /
-    // CC 120 / CC 123 may follow the end of playback (stop/panic).
+    // (0x9n), All Sound Off (CC 120), All Notes Off (CC 123) with value 0 and
+    // documented Pattern Slide/Accent (CC 102/103), all 3 bytes long, plus
+    // single-byte Start (FA) and Stop (FC). Clock and other realtime messages
+    // are rejected. SysEx (and thus DT1/RQ1 to pattern memory) is rejected.
+    // Requires writesAllowed(); Note On, articulation CC and FA also need an
+    // active playback. Note Off / CC 120 / CC 123 / FC may follow playback.
     bool sendPatternMessage(std::span<const std::uint8_t> message);
     [[nodiscard]] std::uint64_t patternMessagesRejected() const;
 
@@ -208,6 +230,11 @@ private:
     void onDisconnect();
     void logClockSummary();
     bool sendRead(protocol::BlockId block, RequestKind kind, int attempt = 0);
+    bool sendPatternRead(pattern::PatternBlock block, RequestKind kind, int attempt = 0);
+    bool beginPatternVerification(const pattern::PrmDocument& expected, int slot);
+    void applyPatternDt1(const protocol::Dt1Message& message, const PendingRequest& request);
+    void failPatternTransfer(const std::string& reason);
+    void clearPatternSession();
     bool sendParameter(const protocol::ParameterDefinition& parameter, int value,
                        core::ValueSource source);
     void applyDt1(const protocol::Dt1Message& message, const PendingRequest* request);
@@ -235,6 +262,12 @@ private:
     std::deque<std::pair<protocol::BlockId, RequestKind>> readQueue_;
     std::map<protocol::BlockId, std::chrono::steady_clock::time_point> verifyDue_;
     std::map<protocol::BlockId, std::vector<std::uint8_t>> observedBlocks_;
+    std::deque<pattern::PatternBlock> patternReadQueue_;
+    std::array<std::optional<std::vector<std::uint8_t>>, pattern::patternBlockCount> patternReadPayloads_;
+    pattern::PatternFrames patternVerifyFrames_;
+    std::optional<pattern::PrmDocument> observedPattern_;
+    PatternTransferStatus patternTransferStatus_;
+    RequestKind patternReadKind_ { RequestKind::PatternRead };
     std::map<core::ParameterId, int> recentDt1Writes_;
     SendProgress sendProgress_;
     std::uint64_t nextRequestId_ { 1 };

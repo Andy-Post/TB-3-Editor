@@ -98,11 +98,31 @@ juce::File PatternLabComponent::bundleDirectory() {
 PatternLabComponent::PatternLabComponent(tb3::patternlab::Controller& controller) : controller_(controller) {
     exportButton_.setButtonText(u8("SMF exportieren\xE2\x80\xA6"));
     importButton_.setButtonText(u8("SMF importieren\xE2\x80\xA6"));
+    recordingButton_.setButtonText(u8("MIDI-Aufnahmetest\xE2\x80\xA6"));
+    stepGuideButton_.setButtonText(u8("Step-Anleitung\xE2\x80\xA6"));
+    exportPrmButton_.setButtonText(u8("PRM exportieren\xE2\x80\xA6"));
+    importPrmButton_.setButtonText(u8("PRM importieren\xE2\x80\xA6"));
+    directTransferButton_.setButtonText(u8("Aktuellen Slot lesen\xE2\x80\xA6"));
+    probeReadButton_.setButtonText(u8("Slot-34-RQ1"));
+    probeWriteButton_.setButtonText(u8("Pitch-DT1\xE2\x80\xA6"));
+    transferSource_.addItem("A", 1);
+    transferSource_.addItem("B", 2);
+    transferSource_.setSelectedId(1, juce::dontSendNotification);
+    for (int slot = 1; slot <= 64; ++slot)
+        transferTarget_.addItem("Bank " + juce::String((slot - 1) / 8 + 1) + " / Platz " + juce::String((slot - 1) % 8 + 1)
+                                    + " (" + juce::String(slot) + ")", slot);
+    transferTarget_.setSelectedId(34, juce::dontSendNotification);
     for (auto* c : std::initializer_list<juce::Component*> {&playButton_, &stopButton_, &releaseToggle_,
-                                                            &exportButton_, &importButton_, &reloadButton_, &status_, &unavailable_})
+                                                            &exportButton_, &importButton_, &reloadButton_, &recordingButton_,
+                                                            &transferSource_, &transferTarget_, &stepGuideButton_, &exportPrmButton_, &importPrmButton_,
+                                                            &directTransferButton_, &probeReadButton_, &probeWriteButton_, &status_, &unavailable_})
         addAndMakeVisible(c);
     releaseToggle_.setVisible(controller_.diagnosticsMode());
     reloadButton_.setVisible(controller_.diagnosticsMode());
+    recordingButton_.setVisible(false);
+    directTransferButton_.setVisible(true);
+    probeReadButton_.setVisible(controller_.diagnosticsMode());
+    probeWriteButton_.setVisible(controller_.diagnosticsMode());
     releaseToggle_.setToggleState(false, juce::dontSendNotification); // locked by default, never persisted
     releaseToggle_.setTooltip(u8("Standardm\xC3\xA4\xC3\x9Fig gesperrt. Die Freigabe gilt nur f\xC3\xBCr diese Sitzung; "
                                  "zus\xC3\xA4tzlich ist eine best\xC3\xA4tigte TB-3-Identity n\xC3\xB6tig."));
@@ -120,6 +140,25 @@ PatternLabComponent::PatternLabComponent(tb3::patternlab::Controller& controller
     exportButton_.onClick = [this] { chooseExport(); };
     importButton_.onClick = [this] { chooseImport(); };
     reloadButton_.onClick = [this] { recreateView(); };
+    recordingButton_.onClick = [this] { askToStartRecordingTest(); };
+    stepGuideButton_.onClick = [this] { chooseStepGuide(); };
+    exportPrmButton_.onClick = [this] { choosePrmExport(); };
+    importPrmButton_.onClick = [this] { choosePrmImport(); };
+    directTransferButton_.onClick = [this] {
+        if (controller_.directTransferConfirmationPending()) askToConfirmDirectTransfer();
+        else controller_.prepareDirectTransfer(transferSource_.getSelectedId() == 2 ? "B" : "A", transferTarget_.getSelectedId());
+        refreshControls();
+    };
+    probeReadButton_.onClick = [this] { controller_.requestPitchProbeRead(); refreshControls(); };
+    probeWriteButton_.onClick = [this] { askToConfirmPitchProbe(); };
+    transferSource_.setTooltip(u8("Quelle für Anleitung, PRM-Export und SysEx bzw. Ziel für PRM-Import; unabhängig von der Wiedergabequelle"));
+    transferTarget_.setTooltip(u8("Zielslot für Anleitung, PRM-Export und SysEx; für SysEx muss er auch aktuell an der TB-3 ausgewählt sein"));
+    stepGuideButton_.setTooltip(u8("Speichert nur STEP-GUIDE.md direkt aus A/B; kein Backup, kein PRM-Export und kein MIDI-Zugriff"));
+    exportPrmButton_.setTooltip(u8("PRM und Manifest aus A/B; erfordert ein vollständiges, geprüftes 64-Pattern-Backup"));
+    directTransferButton_.setTooltip(u8("Erst fünf RQ1-Reads, dann nach separater Bestätigung fünf DT1 mit 196 Bytes und Live-Rücklesung"));
+    probeReadButton_.setTooltip(u8("Nur lesen: fünf RQ1 auf dem aktuell gewählten Slot 34, kein DT1"));
+    probeWriteButton_.setTooltip(u8("Nach gelesener Baseline: separat bestätigter einzelner Pitch-DT1 auf Step 1 und Live-Rücklesung"));
+    recordingButton_.setTooltip(u8("Gezielter Hardwaretest nur für Slot 34 (Bank 5, Platz 2) nach manueller Aufnahmebereitschaft"));
     reloadButton_.setTooltip(u8("Zerst\xC3\xB6rt die Ansicht und baut sie neu auf; das Pattern liegt im Editor und bleibt erhalten"));
     status_.setColour(juce::Label::textColourId, juce::Colour(mutedColour));
     status_.setMinimumHorizontalScale(0.8f);
@@ -137,13 +176,13 @@ PatternLabComponent::PatternLabComponent(tb3::patternlab::Controller& controller
         status_.setText(s.text, juce::dontSendNotification);
     } else {
         status_.setText(controller_.diagnosticsMode()
-                            ? u8("Software-Pattern-Editor \xC2\xB7 schreibt nie in den Pattern-Speicher der TB-3 \xC2\xB7 Hardware-Playback gesperrt")
+                            ? u8("Software-Pattern-Editor \xC2\xB7 SysEx nur nach Read und separater Bestätigung \xC2\xB7 Hardware-Playback gesperrt")
                             : u8("Pattern Lab bereit"),
                         juce::dontSendNotification);
     }
 
     if (!webViewCompiledIn())
-        unavailableReason_ = u8("Pattern Lab ist in diesem Build nicht enthalten (ohne WebView2). Der Editor bleibt voll benutzbar.");
+        unavailableReason_ = u8("Pattern Lab ohne WebView2 nicht verfügbar; übriger Editor bleibt nutzbar.");
     else if (!bundleDirectory().getChildFile("index.html").existsAsFile())
         unavailableReason_ = u8("Pattern-Lab-Bundle fehlt neben der .exe (PatternLab/index.html). Der Editor bleibt voll benutzbar.");
     unavailable_.setText(unavailableReason_, juce::dontSendNotification);
@@ -284,6 +323,137 @@ void PatternLabComponent::askToReleasePlayback() {
     });
 }
 
+void PatternLabComponent::askToStartRecordingTest() {
+    auto options = juce::MessageBoxOptions::makeOptionsOkCancel(
+        juce::MessageBoxIconType::WarningIcon, u8("MIDI-Aufnahme auf Slot 34 starten?"),
+        u8("Nur für TB-3 Firmware 1.10 und den freigegebenen Testslot 34 (Bank 5, Platz 2).\n\n"
+           "Vorher am Gerät: Slot 34 wählen, Pattern Lock OFF, Sequencer stoppen und [REALTIME REC] "
+           "drücken, sodass die Aufnahmebereitschaft blinkt. Der aktuelle Inhalt von Slot 34 wird überschrieben. "
+           "Kein Backup-/Restore-Modus.\n\n"
+           "Der Editor sendet nach Bestätigung FA, MIDI Clock, CC102/103 und genau einen 8-Step-Durchlauf "
+           "ohne Vorzähler. Das Pattern muss vorher vollständig geleert sein. Anschließend [REALTIME REC] am Gerät beenden."),
+        u8("Slot 34 ist bereit – Test starten"), u8("Abbrechen"), this);
+    juce::AlertWindow::showAsync(options, [safe = juce::Component::SafePointer<PatternLabComponent>(this)](int result) {
+        if (safe == nullptr || result != 1) return;
+        safe->controller_.startRecordingTest();
+        safe->refreshControls();
+    });
+}
+
+void PatternLabComponent::askToConfirmDirectTransfer() {
+    const auto source = transferSource_.getSelectedId() == 2 ? juce::String("B") : juce::String("A");
+    const int slot = transferTarget_.getSelectedId();
+    const auto text = u8("Quelle ") + source + u8(" auf Slot ") + juce::String(slot)
+        + u8(" (Bank ") + juce::String((slot - 1) / 8 + 1) + u8(", Platz ") + juce::String((slot - 1) % 8 + 1)
+        + u8(") schreiben?\n\nDieser Slot muss aktuell an der TB-3 ausgewählt sein und darf bis zum Ende nicht gewechselt werden. "
+             "Der aktuelle Puffer wurde bereits gelesen. Jetzt werden fünf DT1-Blöcke mit insgesamt 196 Bytes gesendet und "
+             "anschließend live zurückgelesen. Pattern Lock OFF und Sequencer STOP sind erforderlich.\n\n"
+             "Eine erfolgreiche Rücklesung ist noch kein Persistenznachweis.\n\n"
+             "Danach an der TB-3 bei STOP [REALTIME REC] genau einmal drücken: ON, PLAY/STOP blinkt, Display rEC. "
+             "Keine Noten, kein START/STOP und kein zweiter Druck. Direkt aus rEC regulär kaltstarten, danach anderen Slot "
+             "und erneut den Zielslot wählen. Kein PRM-Restore und keine automatische Wiederholung.");
+    const auto options = juce::MessageBoxOptions::makeOptionsOkCancel(
+        juce::MessageBoxIconType::WarningIcon, u8("Direkten SysEx-Pattern-Transfer freigeben?"), text,
+        u8("Fünf DT1 auf diesen Slot schreiben"), u8("Abbrechen"), this);
+    juce::AlertWindow::showAsync(options, [safe = juce::Component::SafePointer<PatternLabComponent>(this)](int result) {
+        if (safe == nullptr) return;
+        safe->controller_.confirmDirectTransfer(result == 1);
+        safe->refreshControls();
+    });
+}
+
+void PatternLabComponent::askToConfirmPitchProbe() {
+    if (!controller_.pitchProbeConfirmationPending()) return;
+    const int baseline = controller_.pitchProbeBaseline();
+    const int target = controller_.pitchProbeTarget();
+    const auto text = u8("Nur Slot 34 (Bank 5, Platz 2), Step 1, Pitch.\n\nGelesene Baseline: ")
+        + juce::String(baseline) + u8("\nGenau ein DT1 mit Zielwert: ") + juce::String(target)
+        + u8("\n\nDer Slot muss aktuell an der TB-3 ausgewählt sein; Pattern Lock OFF, Sequencer STOP. "
+             "Nach dem DT1 folgen fünf RQ1 zur Live-Rücklesung. Kein weiterer Write, kein PRM-Restore, keine automatische Wiederholung.\n\n"
+             "Persistenz wird erst nach regulärem Kaltstart und erneutem RQ1/Backup geprüft.");
+    const auto options = juce::MessageBoxOptions::makeOptionsOkCancel(
+        juce::MessageBoxIconType::WarningIcon, u8("Genau einen Pitch-DT1 auf Slot 34 freigeben?"), text,
+        u8("Einen DT1 senden"), u8("Abbrechen"), this);
+    juce::AlertWindow::showAsync(options, [safe = juce::Component::SafePointer<PatternLabComponent>(this)](int result) {
+        if (safe == nullptr) return;
+        safe->controller_.confirmPitchProbeWrite(result == 1);
+        safe->refreshControls();
+    });
+}
+
+void PatternLabComponent::chooseStepGuide() {
+    const auto source = transferSource_.getSelectedId() == 2 ? juce::String("B") : juce::String("A");
+    const int slot = transferTarget_.getSelectedId();
+    chooser_ = std::make_unique<juce::FileChooser>(u8("Step-Anleitung direkt aus Quelle ") + source + u8(" speichern"),
+                                                   juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("STEP-GUIDE.md"),
+                                                   "*.md");
+    chooser_->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                              | juce::FileBrowserComponent::warnAboutOverwriting,
+                          [safe = juce::Component::SafePointer<PatternLabComponent>(this), source, slot](const juce::FileChooser& chooser) {
+        if (safe == nullptr) return;
+        auto output = chooser.getResult();
+        if (output == juce::File()) return;
+        if (!output.hasFileExtension(".md")) output = output.withFileExtension(".md");
+        try {
+            safe->controller_.exportStepGuide(source, slot,
+                std::filesystem::path(output.getFullPathName().toWideCharPointer()));
+        } catch (...) {
+        }
+    });
+}
+
+void PatternLabComponent::choosePrmExport() {
+    const auto source = transferSource_.getSelectedId() == 2 ? juce::String("B") : juce::String("A");
+    const int slot = transferTarget_.getSelectedId();
+    chooser_ = std::make_unique<juce::FileChooser>(u8("Vollständiges 64-Datei-Backup für PRM-Export wählen"),
+                                                   juce::File::getSpecialLocation(juce::File::userDocumentsDirectory));
+    chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                          [safe = juce::Component::SafePointer<PatternLabComponent>(this), source, slot](const juce::FileChooser& chooser) {
+        if (safe == nullptr) return;
+        const auto backup = chooser.getResult();
+        if (backup == juce::File()) return;
+        safe->chooser_ = std::make_unique<juce::FileChooser>(u8("Neuen, leeren Ordner für PRM-Export wählen"), backup);
+        safe->chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                                    [safe, source, slot, backup](const juce::FileChooser& outputChooser) {
+            if (safe == nullptr) return;
+            const auto output = outputChooser.getResult();
+            if (output == juce::File()) return;
+            try {
+                safe->controller_.exportPrm(source, slot,
+                    std::filesystem::path(backup.getFullPathName().toWideCharPointer()),
+                    std::filesystem::path(output.getFullPathName().toWideCharPointer()));
+            } catch (...) {
+            }
+        });
+    });
+}
+
+void PatternLabComponent::choosePrmImport() {
+    chooser_ = std::make_unique<juce::FileChooser>(u8("PRM-Datei zum Einlesen wählen"),
+                                                   juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), "*.PRM");
+    chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [safe = juce::Component::SafePointer<PatternLabComponent>(this)](const juce::FileChooser& chooser) {
+        if (safe == nullptr) return;
+        const auto file = chooser.getResult();
+        if (file == juce::File()) return;
+        tb3::pattern::PatternData preview;
+        try {
+            preview = safe->controller_.previewPrmImport(std::filesystem::path(file.getFullPathName().toWideCharPointer()));
+        } catch (...) {
+            return;
+        }
+        const auto target = safe->transferSource_.getSelectedId() == 2 ? juce::String("B") : juce::String("A");
+        const auto table = juce::String(tb3::pattern::stepTable(preview));
+        const auto options = juce::MessageBoxOptions::makeOptionsOkCancel(
+            juce::MessageBoxIconType::QuestionIcon, u8("PRM-Vorschau"),
+            u8("Diese Schrittfolge nach ") + target + u8(" importieren?\nGegenpattern und Wiedergabequelle bleiben erhalten.\n\n") + table,
+            u8("Nach ") + target + u8(" importieren"), u8("Abbrechen"), safe);
+        juce::AlertWindow::showAsync(options, [safe, file, target](int result) {
+            if (safe != nullptr) safe->controller_.importPrm(std::filesystem::path(file.getFullPathName().toWideCharPointer()), target, result == 1);
+        });
+    });
+}
+
 void PatternLabComponent::chooseExport() {
     chooser_ = std::make_unique<juce::FileChooser>(u8("SMF exportieren"), juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), "*.mid");
     chooser_->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
@@ -312,11 +482,17 @@ void PatternLabComponent::refreshControls() {
     const bool released = controller_.player().hardwarePlaybackReleased();
     const bool ready = controller_.viewReady();
     const bool connected = controller_.identityConfirmed();
+    const auto transferState = controller_.patternTransferStatus().state;
+    const bool transferActive = transferState == tb3::engine::PatternTransferState::Reading
+        || transferState == tb3::engine::PatternTransferState::Writing
+        || transferState == tb3::engine::PatternTransferState::Verifying;
+    const bool directConfirmation = controller_.directTransferConfirmationPending();
+    const bool probeConfirmation = controller_.pitchProbeConfirmationPending();
     const bool releasedForMode = released || !controller_.diagnosticsMode();
     releaseToggle_.setToggleState(released, juce::dontSendNotification);
     releaseToggle_.setColour(juce::ToggleButton::textColourId, juce::Colour(released ? lockColour : textColour));
     const bool available = controller_.playbackSource() == "TB3" || (controller_.playbackSource() == "A" ? controller_.hasPattern() : controller_.hasCandidate());
-    playButton_.setEnabled(releasedForMode && connected && available && !playing);
+    playButton_.setEnabled(releasedForMode && connected && available && !playing && !transferActive);
     playButton_.setTooltip(!available ? u8("Gew\xC3\xA4hlte Quelle hat kein Pattern")
                            : !connected ? u8("Keine best\xC3\xA4tigte TB-3-Verbindung")
                            : !releasedForMode ? u8("Gesperrt: erst Hardware-Playback freigeben")
@@ -325,6 +501,19 @@ void PatternLabComponent::refreshControls() {
     exportButton_.setEnabled(ready && controller_.hasPattern());
     importButton_.setEnabled(ready);
     reloadButton_.setEnabled(controller_.diagnosticsMode() && webViewCompiledIn() && unavailableReason_.isEmpty());
+    recordingButton_.setEnabled(controller_.diagnosticsMode() && connected && released && !playing && !transferActive);
+    const bool transferAvailable = transferSource_.getSelectedId() == 1 ? controller_.hasPattern() : controller_.hasCandidate();
+    stepGuideButton_.setEnabled(transferAvailable);
+    exportPrmButton_.setEnabled(transferAvailable);
+    importPrmButton_.setEnabled(true);
+    directTransferButton_.setEnabled(connected && transferAvailable && !playing
+                                     && ((!transferActive && !probeConfirmation) || directConfirmation));
+    directTransferButton_.setButtonText(directConfirmation ? u8("DT1-Schreiben bestätigen\xE2\x80\xA6")
+                                                           : u8("Aktuellen Slot lesen\xE2\x80\xA6"));
+    probeReadButton_.setEnabled(controller_.diagnosticsMode() && connected && !playing && !transferActive && !directConfirmation);
+    probeWriteButton_.setEnabled(probeConfirmation);
+    transferSource_.setEnabled(!transferActive && !directConfirmation && !probeConfirmation);
+    transferTarget_.setEnabled(!transferActive && !directConfirmation && !probeConfirmation);
     unavailable_.setVisible(unavailableReason_.isNotEmpty());
 }
 
@@ -353,8 +542,11 @@ void PatternLabComponent::resized() {
     // buttons (the narrow bar hid SMF export/import and reload), and the status text
     // has its own row(s) below it instead of whatever was left of the bar.
     struct Item { juce::Component* component; int width; };
-    const std::array<Item, 6> items {{{&playButton_, 60}, {&stopButton_, 60}, {&releaseToggle_, 216},
-                                      {&exportButton_, 150}, {&importButton_, 150}, {&reloadButton_, 160}}};
+    const std::array<Item, 15> items {{{&playButton_, 60}, {&stopButton_, 60}, {&releaseToggle_, 216},
+                                       {&exportButton_, 150}, {&importButton_, 150}, {&reloadButton_, 160},
+                                       {&recordingButton_, 190}, {&transferSource_, 52}, {&transferTarget_, 170},
+                                       {&stepGuideButton_, 160}, {&exportPrmButton_, 160}, {&importPrmButton_, 160}, {&directTransferButton_, 190},
+                                       {&probeReadButton_, 120}, {&probeWriteButton_, 120}}};
     constexpr int margin = 4;
     constexpr int rowHeight = 32;
     int x = margin, y = margin;

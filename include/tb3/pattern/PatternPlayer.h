@@ -1,6 +1,7 @@
 #pragma once
 
-// I1: looping software-pattern playback through the shared MIDI owner.
+// Software-pattern playback through the shared MIDI owner: continuous looping
+// by default, or a confirmed single recording pass with CC102/103 articulation.
 // No own port, no own scheduler thread: tick() runs on the engine owner thread
 // (the message thread in the app) and hands due Note On/Off messages to
 // Tb3Engine::sendPatternMessage. Rules (Auftrag I1 §3.4 / plan §7 I1.1):
@@ -52,6 +53,8 @@ public:
     [[nodiscard]] bool hardwarePlaybackReleased() const { return released_; }
 
     PlayOutcome play(const PatternData& pattern, Clock::time_point now = Clock::now());
+    PlayOutcome playRecordingPass(const PatternData& pattern, int leadInSteps = 4,
+                                  Clock::time_point now = Clock::now());
     // A changed pattern while playing takes effect at the next loop boundary.
     void updatePattern(const PatternData& pattern);
     void stop(StopReason reason = StopReason::User);
@@ -59,6 +62,8 @@ public:
     void tick(Clock::time_point now = Clock::now());
 
     [[nodiscard]] bool playing() const { return playing_; }
+    [[nodiscard]] bool recordingPass() const { return recordingPass_; }
+    [[nodiscard]] bool recordingPassComplete() const { return recordingPassComplete_; }
     [[nodiscard]] StopReason lastStopReason() const { return lastStopReason_; }
     [[nodiscard]] std::size_t queuedEvents() const { return queue_.size(); }
     [[nodiscard]] std::size_t soundingNotes() const;
@@ -86,12 +91,15 @@ private:
         }
     };
     struct Event {
-        bool on {};
+        enum class Kind { NoteOn, NoteOff, Control } kind { Kind::NoteOn };
         int pitch {};
         int velocity {};
+        int controller {};
         std::uint64_t noteId {};
     };
 
+    PlayOutcome start(const PatternData& pattern, int leadInSteps, bool recording,
+                      Clock::time_point now);
     void scheduleLoop();
     void sendOffsAndAllNotesOff(bool allSoundOff);
     void abortWithoutSending(StopReason reason);
@@ -102,6 +110,8 @@ private:
     PlaybackProfile profile_;
     bool released_ { false };
     bool playing_ { false };
+    bool recordingPass_ { false };
+    bool recordingPassComplete_ { false };
     StopReason lastStopReason_ { StopReason::None };
     PatternData current_;
     std::optional<PatternData> nextPattern_;
