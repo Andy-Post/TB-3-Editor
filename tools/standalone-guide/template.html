@@ -1,0 +1,63 @@
+<!doctype html>
+<!-- Adapted from Andy Post's TB-3 Supportfiles Frontpanel Guide.
+{{LICENSE}}
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+<style>
+{{CSS}}
+</style>
+</head>
+<body>
+<header>
+  <div class="header-in">
+    <div><h1>{{TITLE}}</h1><p class="sub" id="subtitle"></p></div>
+    <div class="lang-switch" id="language" role="group">
+      <button type="button" lang="de" data-lang="de" aria-label="Deutsch">DE</button>
+      <button type="button" lang="en" data-lang="en" aria-label="English">EN</button>
+      <button type="button" lang="fr" data-lang="fr" aria-label="Français">FR</button>
+    </div>
+    <div class="search" role="search"><input id="search" type="search" autocomplete="off"></div>
+  </div>
+</header>
+<a id="skip" class="skip" href="#task-heading"></a>
+<div class="layout">
+  <details class="sidebar" id="sidebar" open>
+    <summary id="navigation-name"></summary>
+    <nav id="navigation" aria-labelledby="navigation-name"></nav>
+    <p class="empty" id="no-results" role="status" hidden></p>
+  </details>
+  <main class="main">
+    <section class="hero" aria-labelledby="task-heading">
+      <div class="eyebrow" id="category"></div>
+      <h2 id="task-heading" tabindex="-1"></h2>
+      <p id="summary"></p>
+      <nav class="quick" id="quick"></nav>
+    </section>
+    <div class="grid">
+      <section class="card" aria-labelledby="steps-heading">
+        <h3 id="steps-heading"></h3>
+        <p class="legend" id="legend"></p>
+        <ol class="steps" id="steps"></ol>
+        <div id="notes"></div>
+      </section>
+      <section class="card visual-card" aria-labelledby="visual-heading">
+        <h3 id="visual-heading"></h3>
+        <div id="visuals"></div>
+      </section>
+    </div>
+    <div id="details"></div>
+  </main>
+</div>
+<dialog id="zoom"><div class="zoom-header"><button type="button" class="qbtn" id="zoom-close"></button></div><div id="zoom-image"></div></dialog>
+<script id="guide-data" type="application/json">
+{{DATA}}
+</script>
+<script>
+{{LOGIC}}
+</script>
+</body>
+</html>

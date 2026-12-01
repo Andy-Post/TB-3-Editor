@@ -1,0 +1,1393 @@
+{
+  "version": "0.3.0",
+  "languages": [
+    "de",
+    "en",
+    "fr"
+  ],
+  "categories": [
+    "start",
+    "sound",
+    "library",
+    "pattern",
+    "transfer",
+    "help"
+  ],
+  "quick": [
+    "connect",
+    "patch-save",
+    "first-pattern",
+    "mutate",
+    "step-guide",
+    "midi-help"
+  ],
+  "operations": [
+    {
+      "id": "install",
+      "cat": "start",
+      "visuals": [
+        "general-startup-no-device",
+        "general-compact-layout",
+        "general-mini-layout"
+      ],
+      "controls": [
+        null,
+        null,
+        "general-startup-no-device:43",
+        "general-startup-no-device:6"
+      ],
+      "manual": "1 2 4"
+    },
+    {
+      "id": "connect",
+      "cat": "start",
+      "visuals": [
+        "device-offline-ports"
+      ],
+      "controls": [
+        null,
+        "device-offline-ports:21",
+        "device-offline-ports:19",
+        "device-offline-ports:22",
+        "device-offline-ports:23"
+      ],
+      "manual": "3 4"
+    },
+    {
+      "id": "offline",
+      "cat": "start",
+      "visuals": [
+        "general-startup-no-device"
+      ],
+      "controls": [
+        null,
+        "general-startup-no-device:46",
+        "general-startup-no-device:48"
+      ],
+      "manual": "9"
+    },
+    {
+      "id": "performance",
+      "cat": "sound",
+      "visuals": [
+        "performance-live-edit-off",
+        "performance-live-edit-on"
+      ],
+      "controls": [
+        "performance-live-edit-off:43",
+        "performance-live-edit-on:6",
+        null,
+        "performance-live-edit-off:6"
+      ],
+      "manual": "4 5 17"
+    },
+    {
+      "id": "sound",
+      "cat": "sound",
+      "visuals": [
+        "sound-extended-layer-off"
+      ],
+      "controls": [
+        "sound-extended-layer-off:40",
+        "sound-extended-layer-off:19",
+        "sound-extended-layer-off:31"
+      ],
+      "manual": "6"
+    },
+    {
+      "id": "effects",
+      "cat": "sound",
+      "visuals": [
+        "effects-bypass",
+        "effects-compressor-delay",
+        "effects-delay-reverb",
+        "effects-eq-compressor"
+      ],
+      "controls": [
+        "effects-delay-reverb:81",
+        "effects-delay-reverb:19",
+        "effects-delay-reverb:34"
+      ],
+      "manual": "7"
+    },
+    {
+      "id": "extended",
+      "cat": "sound",
+      "visuals": [
+        "sound-extended-layer-empty",
+        "sound-extended-layer-values"
+      ],
+      "controls": [
+        null,
+        "sound-extended-layer-empty:36",
+        "sound-extended-layer-empty:37",
+        null
+      ],
+      "manual": "10"
+    },
+    {
+      "id": "patch-save",
+      "cat": "library",
+      "visuals": [
+        "library-save-as",
+        "library-save-replace-confirm",
+        "library-save-complete"
+      ],
+      "controls": [
+        "library-save-as:9",
+        "library-save-complete:8",
+        "library-save-replace-confirm:2"
+      ],
+      "manual": "8"
+    },
+    {
+      "id": "patch-receive",
+      "cat": "library",
+      "visuals": [
+        "library-overview",
+        "device-offline-ports"
+      ],
+      "controls": [
+        null,
+        "device-offline-ports:11",
+        null
+      ],
+      "manual": "8"
+    },
+    {
+      "id": "patch-find",
+      "cat": "library",
+      "visuals": [
+        "library-search-filter",
+        "library-favorites",
+        "library-compare-partial",
+        "library-load-locally"
+      ],
+      "controls": [
+        "library-search-filter:20",
+        "library-favorites:21",
+        "library-compare-partial:36",
+        "library-load-locally:29"
+      ],
+      "manual": "8"
+    },
+    {
+      "id": "patch-metadata",
+      "cat": "library",
+      "visuals": [
+        "library-overview",
+        "library-metadata-editing",
+        "library-metadata-saved",
+        "library-rename",
+        "library-duplicate"
+      ],
+      "controls": [
+        "library-overview:33",
+        "library-overview:30",
+        "library-overview:31"
+      ],
+      "manual": "8"
+    },
+    {
+      "id": "patch-restore",
+      "cat": "library",
+      "visuals": [
+        "library-trash-confirm",
+        "library-trash",
+        "library-restore-conflict",
+        "library-restore-keep-both"
+      ],
+      "controls": [
+        "library-trash-confirm:2",
+        "library-trash:34",
+        "library-restore-conflict:2"
+      ],
+      "manual": "8"
+    },
+    {
+      "id": "data-recovery",
+      "cat": "library",
+      "visuals": [
+        "diagnostics-recovery-pending",
+        "diagnostics-recovery-corrupt",
+        "diagnostics-library-error"
+      ],
+      "controls": [
+        null,
+        null,
+        null,
+        null
+      ],
+      "manual": "8 9"
+    },
+    {
+      "id": "first-pattern",
+      "cat": "pattern",
+      "visuals": [
+        "release-pattern-lab",
+        "pattern-lab-ab-variant",
+        "pattern-lab-midi-import-assumptions",
+        "release-pattern-lab-mini"
+      ],
+      "controls": [
+        null,
+        "pattern-lab-ab-variant:37",
+        "pattern-lab-ab-variant:44",
+        null
+      ],
+      "manual": "11 12"
+    },
+    {
+      "id": "midi-import",
+      "cat": "pattern",
+      "visuals": [
+        "release-pattern-lab",
+        "pattern-lab-midi-import-assumptions"
+      ],
+      "controls": [
+        "release-pattern-lab@smfImport",
+        null,
+        "pattern-lab-midi-import-assumptions:51"
+      ],
+      "manual": "12"
+    },
+    {
+      "id": "json-import",
+      "cat": "pattern",
+      "visuals": [
+        "pattern-lab-json-pattern-import",
+        "pattern-lab-json-project-import"
+      ],
+      "controls": [
+        "pattern-lab-json-project-import:37",
+        null,
+        null
+      ],
+      "manual": "9 12"
+    },
+    {
+      "id": "direct-edit",
+      "cat": "pattern",
+      "visuals": [
+        "pattern-lab-direct-step-edit",
+        "pattern-lab-candidate-diff"
+      ],
+      "controls": [
+        null,
+        "pattern-lab-direct-step-edit:120",
+        "pattern-lab-direct-step-edit:191",
+        "pattern-lab-direct-step-edit:192"
+      ],
+      "manual": "13"
+    },
+    {
+      "id": "mutate",
+      "cat": "pattern",
+      "visuals": [
+        "pattern-lab-generator-controls",
+        "pattern-lab-nuance",
+        "pattern-lab-sibling",
+        "pattern-lab-seed-distance"
+      ],
+      "controls": [
+        "pattern-lab-generator-controls:131",
+        "pattern-lab-generator-controls:143",
+        "pattern-lab-generator-controls:150",
+        null
+      ],
+      "manual": "13"
+    },
+    {
+      "id": "locks",
+      "cat": "pattern",
+      "visuals": [
+        "pattern-lab-layer-locks",
+        "pattern-lab-nuance"
+      ],
+      "controls": [
+        null,
+        null,
+        null,
+        "pattern-lab-layer-locks:203"
+      ],
+      "manual": "13 14"
+    },
+    {
+      "id": "neighbors",
+      "cat": "pattern",
+      "visuals": [
+        "pattern-lab-nuance-explorer"
+      ],
+      "controls": [
+        "pattern-lab-nuance-explorer:253",
+        null,
+        null
+      ],
+      "manual": "13"
+    },
+    {
+      "id": "reinterpret",
+      "cat": "pattern",
+      "visuals": [
+        "pattern-lab-reinterpretation-controls",
+        "pattern-lab-reinterpretation",
+        "pattern-lab-foreign"
+      ],
+      "controls": [
+        "pattern-lab-reinterpretation-controls:147",
+        "pattern-lab-reinterpretation-controls:156",
+        null
+      ],
+      "manual": "13 14"
+    },
+    {
+      "id": "keep-history",
+      "cat": "pattern",
+      "visuals": [
+        "pattern-lab-ab-variant",
+        "pattern-lab-generator-controls",
+        "pattern-lab-history-keep",
+        "pattern-lab-discard",
+        "pattern-lab-undo-a",
+        "pattern-lab-redo-a",
+        "pattern-lab-undo-b"
+      ],
+      "controls": [
+        null,
+        "pattern-lab-generator-controls:152",
+        "pattern-lab-generator-controls:153",
+        "pattern-lab-undo-a:192"
+      ],
+      "manual": "13 14"
+    },
+    {
+      "id": "play-pattern",
+      "cat": "transfer",
+      "visuals": [
+        "general-startup-no-device",
+        "pattern-lab-ab-variant"
+      ],
+      "controls": [
+        null,
+        "general-startup-no-device:14",
+        "general-startup-no-device:13",
+        "general-startup-no-device:49"
+      ],
+      "manual": "11 17"
+    },
+    {
+      "id": "clock",
+      "cat": "transfer",
+      "visuals": [
+        "general-startup-no-device"
+      ],
+      "controls": [
+        null,
+        "general-startup-no-device:14",
+        "general-startup-no-device:13",
+        null
+      ],
+      "manual": "11"
+    },
+    {
+      "id": "smf-export",
+      "cat": "transfer",
+      "visuals": [
+        "release-pattern-lab",
+        "pattern-lab-smf-export"
+      ],
+      "controls": [
+        null,
+        "release-pattern-lab@smfExport",
+        null,
+        null
+      ],
+      "manual": "15"
+    },
+    {
+      "id": "step-guide",
+      "cat": "transfer",
+      "visuals": [
+        "release-pattern-lab",
+        "release-step-guide"
+      ],
+      "controls": [
+        "release-pattern-lab@transferSource",
+        "release-pattern-lab@stepGuide",
+        null,
+        null
+      ],
+      "manual": "11.1"
+    },
+    {
+      "id": "prm-export",
+      "cat": "transfer",
+      "visuals": [
+        "release-pattern-lab",
+        "release-prm-export"
+      ],
+      "controls": [
+        "release-pattern-lab@transferTarget",
+        "release-pattern-lab@exportPrm",
+        null,
+        null
+      ],
+      "manual": "11.1"
+    },
+    {
+      "id": "prm-import",
+      "cat": "transfer",
+      "visuals": [
+        "release-pattern-lab",
+        "release-prm-import-preview"
+      ],
+      "controls": [
+        "release-pattern-lab@importPrm",
+        "release-prm-import-preview@confirmPrm",
+        null
+      ],
+      "manual": "11.1"
+    },
+    {
+      "id": "sysex-transfer",
+      "cat": "transfer",
+      "visuals": [
+        "release-pattern-lab"
+      ],
+      "controls": [
+        "release-pattern-lab@transferTarget",
+        "release-pattern-lab@directTransfer",
+        null,
+        null,
+        null
+      ],
+      "manual": "11.2",
+      "pendingVisual": true
+    },
+    {
+      "id": "midi-help",
+      "cat": "help",
+      "visuals": [
+        "device-offline-ports",
+        "diagnostics-capabilities",
+        "diagnostics-inspector"
+      ],
+      "controls": [
+        "device-offline-ports:21",
+        "device-offline-ports:22",
+        "device-offline-ports:23",
+        "diagnostics-inspector:17"
+      ],
+      "manual": "3 4 16 17"
+    },
+    {
+      "id": "runtime-help",
+      "cat": "help",
+      "visuals": [
+        "general-startup-no-device"
+      ],
+      "controls": [
+        null,
+        null,
+        null
+      ],
+      "manual": "2"
+    },
+    {
+      "id": "play-help",
+      "cat": "help",
+      "visuals": [
+        "diagnostics-panic-offline",
+        "diagnostics-playback-release-confirm"
+      ],
+      "controls": [
+        null,
+        null,
+        "diagnostics-panic-offline:53",
+        null
+      ],
+      "manual": "11 15 16 18"
+    },
+    {
+      "id": "pattern-help",
+      "cat": "help",
+      "visuals": [
+        "pattern-lab-midi-import-assumptions",
+        "pattern-lab-generator-controls"
+      ],
+      "controls": [
+        null,
+        "pattern-lab-generator-controls:143",
+        null
+      ],
+      "manual": "12 13"
+    },
+    {
+      "id": "diagnostics",
+      "cat": "help",
+      "visuals": [
+        "diagnostics-capabilities",
+        "diagnostics-inspector",
+        "diagnostics-midi-monitor"
+      ],
+      "controls": [
+        null,
+        "diagnostics-inspector:17",
+        "diagnostics-capabilities:33",
+        null
+      ],
+      "manual": "16 18"
+    },
+    {
+      "id": "transfer-help",
+      "cat": "help",
+      "visuals": [
+        "release-pattern-lab"
+      ],
+      "controls": [
+        "release-pattern-lab@transferSource",
+        null,
+        "release-pattern-lab@exportPrm",
+        null
+      ],
+      "manual": "11.1 11.2"
+    }
+  ],
+  "assets": {
+    "general-startup-no-device": {
+      "file": "assets/general-startup-no-device.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "533c7fe332d673a9ec6e3c13b3954f05c68b767b2e8c4ab8a18c41b7b9a96922",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "general-compact-layout": {
+      "file": "assets/general-compact-layout.png",
+      "width": 1100,
+      "height": 900,
+      "sha256": "e3710371939dd4afcc67d836db1b2d5ead2787b321725523bb45de22965136e2",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "general-mini-layout": {
+      "file": "assets/general-mini-layout.png",
+      "width": 900,
+      "height": 900,
+      "sha256": "b5e2f1e72543639f7481271067e8b4dbc6684497df8e946a3412e06836118a38",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "device-offline-ports": {
+      "file": "assets/device-offline-ports.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "0c22c94faf12bd00795c37f4c9d7b17379bc01b8c6788ea2770b2dd8b0567c31",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "performance-live-edit-off": {
+      "file": "assets/performance-live-edit-off.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "f59e8a3e49c327b5e4eb6951c6ad1f1e54f9547cd0a6192f64098dda48cbd5e5",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "performance-live-edit-on": {
+      "file": "assets/performance-live-edit-on.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "9f3c48c5df22aacada83f2b88c9cf224498fc38c2d47c04a913bc87f4fc8d657",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "sound-extended-layer-off": {
+      "file": "assets/sound-extended-layer-off.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "e54c96702073f0c4c942c4cd7b89ccba9ee99eebcf3866a985c242bcc2aadab9",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "effects-bypass": {
+      "file": "assets/effects-bypass.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "b6627d2200cf5a3ef747900e47fcf92ebf21dde16556cff74857dc7d6eeb2c38",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "effects-compressor-delay": {
+      "file": "assets/effects-compressor-delay.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "052db9ab8cbdce4ef991dda410b59b0b22873b9d4130ca1dec99a112a51f2981",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "effects-delay-reverb": {
+      "file": "assets/effects-delay-reverb.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "da3b97084e4df1c04252585ef4ae6440f94337b350489406c15cdbd141337305",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "effects-eq-compressor": {
+      "file": "assets/effects-eq-compressor.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "e983b7cc18c910a15d37673d691697a34f925e7231f1dfc0e9e7a827f8fec41d",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "sound-extended-layer-empty": {
+      "file": "assets/sound-extended-layer-empty.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "84bb399a2769cacdde109f1aecb2faa618d0ab320c298e075a1d0e25004020a8",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "sound-extended-layer-values": {
+      "file": "assets/sound-extended-layer-values.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "fc4bab71c5558a83bd3aac4e619cf696bfcc7ea95bb8138623defce8d6ff463b",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "library-save-as": {
+      "file": "assets/library-save-as.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "a79edc68e562668818ba34583ebf20e1054aa62d8baa3aad7f15dfe51b8dc845",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "library-save-replace-confirm": {
+      "file": "assets/library-save-replace-confirm.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "aef82d9d9ba051e5792b02ec3905523ba58173e6f64f8741fbd61a90831f2b4c",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "library-save-complete": {
+      "file": "assets/library-save-complete.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "cb0ed6d1d847b6fdca4e367d2f1a842158fa41a6f35d58c0957f98e527099b4c",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "library-overview": {
+      "file": "assets/library-overview.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "0aeb533d82605bbef88cb2de9142a4bdffae21439034e9d80ac6d84135b66e3a",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "library-search-filter": {
+      "file": "assets/library-search-filter.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "86275e08da6d831fc7365e1f04aef14780a10d9326c19b76ddb1ca45e214ef14",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "library-favorites": {
+      "file": "assets/library-favorites.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "1ff975b5e19cd0cb4f4a8bd5a3ef48eef3dbdcde8f9365a2ffa9da8e473dcc39",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "library-compare-partial": {
+      "file": "assets/library-compare-partial.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "3fc006bf6d69cbabb7c83558aeb2d151e3ebc6d0eda391e66299ac15b01c7933",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "library-load-locally": {
+      "file": "assets/library-load-locally.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "e2912354a603137e29a137a2c8fd91a6657f708b3715db703ef1b1737d4f9862",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "library-metadata-editing": {
+      "file": "assets/library-metadata-editing.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "028de55fa934d7eb465dab10428584188ada63cd863061e5328af9062d52bb2f",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "library-metadata-saved": {
+      "file": "assets/library-metadata-saved.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "bba50517e18e77b233ed9c6b6a30eb8fc7ea10d969a872bfdd151b77dcc49af6",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "library-rename": {
+      "file": "assets/library-rename.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "f3b5549abdedfc8e94cba5d5e66ab2a7ed477ca286884ab56cb2771d302dd885",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "library-duplicate": {
+      "file": "assets/library-duplicate.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "9bcdbc51634dfd6c2b6a390ea7ff76a609c986dd2161338ef3eddd938b135d01",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "library-trash-confirm": {
+      "file": "assets/library-trash-confirm.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "803e06c6d297740a51df78c933ac02fc042e84a65454f3908aee127aa83af07c",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "library-trash": {
+      "file": "assets/library-trash.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "b32dc0900ed441775835c355c13a9f0733b6a32df9e9b901a4de18fa34da4b7f",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "library-restore-conflict": {
+      "file": "assets/library-restore-conflict.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "d9b224db79388671521b8050cf25e0cc4796de44f570e3e679f546f8f25d60a7",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "library-restore-keep-both": {
+      "file": "assets/library-restore-keep-both.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "fcd6b9cf96c38710ae1e01c6c32e1fbb2c208639e2c383aeb0299c400d20e97c",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "diagnostics-recovery-pending": {
+      "file": "assets/diagnostics-recovery-pending.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "c6f3ae487e9ea329d68eef36a287ff57df635cd537dde1ee116ed583140347af",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "diagnostics-recovery-corrupt": {
+      "file": "assets/diagnostics-recovery-corrupt.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "47305a1702c48b8a3a377ec0eac94788389f04b22d6e187ab393424152f2bf5f",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "diagnostics-library-error": {
+      "file": "assets/diagnostics-library-error.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "fe1f9203fe69583f84c73f5c978c5c0cad5f6421b31a4cc2d3e4e4545771c41c",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "release-pattern-lab": {
+      "file": "assets/release-pattern-lab.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "42b12eaab8b715e6adcb9cf9bed814d70df3933995526721f63bec7bb22e3939",
+      "commit": "d541cec63f0b601e3997092e5c55bd8902eb0fb6"
+    },
+    "pattern-lab-ab-variant": {
+      "file": "assets/pattern-lab-ab-variant.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "ac71938a90e96d8a07ffee705af7277e53d0dde58a321614724670fe4f0fc0dd",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28",
+      "crop": [
+        170,
+        209,
+        1408,
+        650
+      ]
+    },
+    "pattern-lab-midi-import-assumptions": {
+      "file": "assets/pattern-lab-midi-import-assumptions.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "070cc2f031a327eb6b3ccae011748a166f141e06e0cdf9df51e1aae74bcd3c27",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28",
+      "crop": [
+        170,
+        209,
+        1408,
+        650
+      ]
+    },
+    "release-pattern-lab-mini": {
+      "file": "assets/release-pattern-lab-mini.png",
+      "width": 900,
+      "height": 900,
+      "sha256": "febea1f8707c9f89a5a4fbd56411f86a771fbb2add3f141bfbe74164e3523c8c",
+      "commit": "d541cec63f0b601e3997092e5c55bd8902eb0fb6"
+    },
+    "pattern-lab-json-pattern-import": {
+      "file": "assets/pattern-lab-json-pattern-import.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "d130b107e6c22cf965ec45962f74e905610a34c6a1c34b0e4064f489c915ef2a",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28",
+      "crop": [
+        170,
+        209,
+        1408,
+        650
+      ]
+    },
+    "pattern-lab-json-project-import": {
+      "file": "assets/pattern-lab-json-project-import.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "cd55a65760f42566014caf1de285f5f96e85a8e14c2760881ac4f0d0ba3d86a3",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28",
+      "crop": [
+        170,
+        209,
+        1408,
+        650
+      ]
+    },
+    "pattern-lab-direct-step-edit": {
+      "file": "assets/pattern-lab-direct-step-edit.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "fb19a96e9eb1caa523616c929ea7fffd32f839bee9a2b12cabb9c3e284cfcb4b",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28",
+      "crop": [
+        170,
+        209,
+        1408,
+        650
+      ]
+    },
+    "pattern-lab-candidate-diff": {
+      "file": "assets/pattern-lab-candidate-diff.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "a6a640b103042984848ff2d0a1a692155574516512f7b3ce14109c7c8cbe68fd",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28",
+      "crop": [
+        170,
+        209,
+        1408,
+        650
+      ]
+    },
+    "pattern-lab-generator-controls": {
+      "file": "assets/pattern-lab-generator-controls.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "fc6560e857d9c2c8b25d8bafbac6b54f24eae622c0f9e0d55f3a70207814ef26",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28",
+      "crop": [
+        170,
+        209,
+        1408,
+        650
+      ]
+    },
+    "pattern-lab-nuance": {
+      "file": "assets/pattern-lab-nuance.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "b05f0c29c659751b604235b029ecc44de774ab5d9ad9528257ab848c913d197b",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28",
+      "crop": [
+        170,
+        209,
+        1408,
+        650
+      ]
+    },
+    "pattern-lab-sibling": {
+      "file": "assets/pattern-lab-sibling.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "e11b61a1f80d8294d1020ad831b9b532b3cea79504303d14e2d3204b2d43dac1",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28",
+      "crop": [
+        170,
+        209,
+        1408,
+        650
+      ]
+    },
+    "pattern-lab-seed-distance": {
+      "file": "assets/pattern-lab-seed-distance.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "df8ba4e783068a3c30b1155755aef7935fca890fd8a7e1ded3eaedc0cc01d476",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28",
+      "crop": [
+        170,
+        209,
+        1408,
+        650
+      ]
+    },
+    "pattern-lab-layer-locks": {
+      "file": "assets/pattern-lab-layer-locks.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "17328d4acd79c122f844c852069e7dd5b91c001ab6dbccbbf6fab51134684c70",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28",
+      "crop": [
+        170,
+        209,
+        1408,
+        650
+      ]
+    },
+    "pattern-lab-nuance-explorer": {
+      "file": "assets/pattern-lab-nuance-explorer.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "1d344e22a89ef6056bb341cae41955b75dd7eed3b952cb7cfc41e695153d033d",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28",
+      "crop": [
+        170,
+        209,
+        1408,
+        650
+      ]
+    },
+    "pattern-lab-reinterpretation-controls": {
+      "file": "assets/pattern-lab-reinterpretation-controls.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "2c632cff25289e670417a01f86228f735120a25b968122b638b33ebce6c2d74f",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28",
+      "crop": [
+        170,
+        209,
+        1408,
+        650
+      ]
+    },
+    "pattern-lab-reinterpretation": {
+      "file": "assets/pattern-lab-reinterpretation.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "8a31bd948d6d5205ccdb13e1fc21ad3390eb574171a6003bd321bac5e45877c9",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28",
+      "crop": [
+        170,
+        209,
+        1408,
+        650
+      ]
+    },
+    "pattern-lab-foreign": {
+      "file": "assets/pattern-lab-foreign.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "81ac69c6a16bbc970c1237b364957cfb23a0a7e554d66fca215656d6b9873824",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28",
+      "crop": [
+        170,
+        209,
+        1408,
+        650
+      ]
+    },
+    "pattern-lab-history-keep": {
+      "file": "assets/pattern-lab-history-keep.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "f565cdf0d0ed722cdbf1667e76d1baec1617929f23684d38dd78e40785f10de8",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28",
+      "crop": [
+        170,
+        209,
+        1408,
+        650
+      ]
+    },
+    "pattern-lab-discard": {
+      "file": "assets/pattern-lab-discard.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "e130f2aab5713c96ca9847e971570c950df4ff9ad860379b1eab8ca1e016f3b6",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28",
+      "crop": [
+        170,
+        209,
+        1408,
+        650
+      ]
+    },
+    "pattern-lab-undo-a": {
+      "file": "assets/pattern-lab-undo-a.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "c5f6a7f8604d71c9b340ce1bbf486b6b30d28811249619841b1b87d28b7533fd",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28",
+      "crop": [
+        170,
+        209,
+        1408,
+        650
+      ]
+    },
+    "pattern-lab-redo-a": {
+      "file": "assets/pattern-lab-redo-a.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "909a58b8faae893fb0dd0f5785982629566dd3ba6046ba166661bb931494d4e0",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28",
+      "crop": [
+        170,
+        209,
+        1408,
+        650
+      ]
+    },
+    "pattern-lab-undo-b": {
+      "file": "assets/pattern-lab-undo-b.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "c9cd9cdd6952dfcc67cd9a9b22fc6afb3999c4fd936e1ebdd057cfc9fbe90168",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28",
+      "crop": [
+        170,
+        209,
+        1408,
+        650
+      ]
+    },
+    "pattern-lab-smf-export": {
+      "file": "assets/pattern-lab-smf-export.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "11b2762aa31fa0ae63058e9f4c3b2b03143e53a21e16103f493d84afd8161c6c",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28",
+      "crop": [
+        170,
+        209,
+        1408,
+        650
+      ]
+    },
+    "release-step-guide": {
+      "file": "assets/release-step-guide.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "7e05a0432ff2aa8494853afe8d726134d0390713f3d102d568166726d92ea471",
+      "commit": "d541cec63f0b601e3997092e5c55bd8902eb0fb6"
+    },
+    "release-prm-export": {
+      "file": "assets/release-prm-export.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "4cf9ebf0c909f08e2ce7ee9572b7b8ba48be7e4ac122fc1c9a6a71cd3d8ba8bc",
+      "commit": "d541cec63f0b601e3997092e5c55bd8902eb0fb6"
+    },
+    "release-prm-import-preview": {
+      "file": "assets/release-prm-import-preview.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "51d97a318781f26d3d5715f54f9082ea8ff6ac8e31e2f36ea39fc5d523067a61",
+      "commit": "d541cec63f0b601e3997092e5c55bd8902eb0fb6"
+    },
+    "diagnostics-capabilities": {
+      "file": "assets/diagnostics-capabilities.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "227eaaa82ad98e23a82fe8830b93fc41eeca6e91e9f7ec9a73b293e5b5eb55a2",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "diagnostics-inspector": {
+      "file": "assets/diagnostics-inspector.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "5d790b9316e1f61c9acb8539fce424b44d8a2f7838e68fd88da9a310f29910a1",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "diagnostics-panic-offline": {
+      "file": "assets/diagnostics-panic-offline.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "69fbdf5deec4a87210d1d1b4aaed24316ff693ae8bf9dcfff1149ffbb77decd7",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    },
+    "diagnostics-playback-release-confirm": {
+      "file": "assets/diagnostics-playback-release-confirm.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "38ac3584faa5ce49d1ea4c68d8a039c0c20a0e9da249f60bc2f199e9ac0cf69b",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28",
+      "crop": [
+        389,
+        278,
+        693,
+        264
+      ]
+    },
+    "diagnostics-midi-monitor": {
+      "file": "assets/diagnostics-midi-monitor.png",
+      "width": 1600,
+      "height": 900,
+      "sha256": "8427f946999fe5b8a79868d21a8d7b63b08622654a82f00df9fb3b78d4d0adbc",
+      "commit": "7dcad640ff69e6a25ca75acd870eb83796064b28"
+    }
+  },
+  "controls": {
+    "general-startup-no-device:43": {
+      "asset": "general-startup-no-device",
+      "element": 43
+    },
+    "general-startup-no-device:6": {
+      "asset": "general-startup-no-device",
+      "element": 6
+    },
+    "device-offline-ports:21": {
+      "asset": "device-offline-ports",
+      "element": 21
+    },
+    "device-offline-ports:19": {
+      "asset": "device-offline-ports",
+      "element": 19
+    },
+    "device-offline-ports:22": {
+      "asset": "device-offline-ports",
+      "element": 22
+    },
+    "device-offline-ports:23": {
+      "asset": "device-offline-ports",
+      "element": 23
+    },
+    "general-startup-no-device:46": {
+      "asset": "general-startup-no-device",
+      "element": 46
+    },
+    "general-startup-no-device:48": {
+      "asset": "general-startup-no-device",
+      "element": 48
+    },
+    "performance-live-edit-off:43": {
+      "asset": "performance-live-edit-off",
+      "element": 43
+    },
+    "performance-live-edit-on:6": {
+      "asset": "performance-live-edit-on",
+      "element": 6
+    },
+    "performance-live-edit-off:6": {
+      "asset": "performance-live-edit-off",
+      "element": 6
+    },
+    "sound-extended-layer-off:40": {
+      "asset": "sound-extended-layer-off",
+      "element": 40
+    },
+    "sound-extended-layer-off:19": {
+      "asset": "sound-extended-layer-off",
+      "element": 19
+    },
+    "sound-extended-layer-off:31": {
+      "asset": "sound-extended-layer-off",
+      "element": 31
+    },
+    "effects-delay-reverb:81": {
+      "asset": "effects-delay-reverb",
+      "element": 81
+    },
+    "effects-delay-reverb:19": {
+      "asset": "effects-delay-reverb",
+      "element": 19
+    },
+    "effects-delay-reverb:34": {
+      "asset": "effects-delay-reverb",
+      "element": 34
+    },
+    "sound-extended-layer-empty:36": {
+      "asset": "sound-extended-layer-empty",
+      "element": 36
+    },
+    "sound-extended-layer-empty:37": {
+      "asset": "sound-extended-layer-empty",
+      "element": 37
+    },
+    "library-save-as:9": {
+      "asset": "library-save-as",
+      "element": 9
+    },
+    "library-save-complete:8": {
+      "asset": "library-save-complete",
+      "element": 8
+    },
+    "library-save-replace-confirm:2": {
+      "asset": "library-save-replace-confirm",
+      "element": 2
+    },
+    "device-offline-ports:11": {
+      "asset": "device-offline-ports",
+      "element": 11
+    },
+    "library-search-filter:20": {
+      "asset": "library-search-filter",
+      "element": 20
+    },
+    "library-favorites:21": {
+      "asset": "library-favorites",
+      "element": 21
+    },
+    "library-compare-partial:36": {
+      "asset": "library-compare-partial",
+      "element": 36
+    },
+    "library-load-locally:29": {
+      "asset": "library-load-locally",
+      "element": 29
+    },
+    "library-overview:33": {
+      "asset": "library-overview",
+      "element": 33
+    },
+    "library-overview:30": {
+      "asset": "library-overview",
+      "element": 30
+    },
+    "library-overview:31": {
+      "asset": "library-overview",
+      "element": 31
+    },
+    "library-trash-confirm:2": {
+      "asset": "library-trash-confirm",
+      "element": 2
+    },
+    "library-trash:34": {
+      "asset": "library-trash",
+      "element": 34
+    },
+    "library-restore-conflict:2": {
+      "asset": "library-restore-conflict",
+      "element": 2
+    },
+    "pattern-lab-ab-variant:37": {
+      "asset": "pattern-lab-ab-variant",
+      "element": 37
+    },
+    "pattern-lab-ab-variant:44": {
+      "asset": "pattern-lab-ab-variant",
+      "element": 44
+    },
+    "release-pattern-lab@smfImport": {
+      "asset": "release-pattern-lab",
+      "element": 20
+    },
+    "pattern-lab-midi-import-assumptions:51": {
+      "asset": "pattern-lab-midi-import-assumptions",
+      "element": 51
+    },
+    "pattern-lab-json-project-import:37": {
+      "asset": "pattern-lab-json-project-import",
+      "element": 37
+    },
+    "pattern-lab-direct-step-edit:120": {
+      "asset": "pattern-lab-direct-step-edit",
+      "element": 120
+    },
+    "pattern-lab-direct-step-edit:191": {
+      "asset": "pattern-lab-direct-step-edit",
+      "element": 191
+    },
+    "pattern-lab-direct-step-edit:192": {
+      "asset": "pattern-lab-direct-step-edit",
+      "element": 192
+    },
+    "pattern-lab-generator-controls:131": {
+      "asset": "pattern-lab-generator-controls",
+      "element": 131
+    },
+    "pattern-lab-generator-controls:143": {
+      "asset": "pattern-lab-generator-controls",
+      "element": 143
+    },
+    "pattern-lab-generator-controls:150": {
+      "asset": "pattern-lab-generator-controls",
+      "element": 150
+    },
+    "pattern-lab-layer-locks:203": {
+      "asset": "pattern-lab-layer-locks",
+      "element": 203
+    },
+    "pattern-lab-nuance-explorer:253": {
+      "asset": "pattern-lab-nuance-explorer",
+      "element": 253
+    },
+    "pattern-lab-reinterpretation-controls:147": {
+      "asset": "pattern-lab-reinterpretation-controls",
+      "element": 147
+    },
+    "pattern-lab-reinterpretation-controls:156": {
+      "asset": "pattern-lab-reinterpretation-controls",
+      "element": 156
+    },
+    "pattern-lab-generator-controls:152": {
+      "asset": "pattern-lab-generator-controls",
+      "element": 152
+    },
+    "pattern-lab-generator-controls:153": {
+      "asset": "pattern-lab-generator-controls",
+      "element": 153
+    },
+    "pattern-lab-undo-a:192": {
+      "asset": "pattern-lab-undo-a",
+      "element": 192
+    },
+    "general-startup-no-device:14": {
+      "asset": "general-startup-no-device",
+      "element": 14
+    },
+    "general-startup-no-device:13": {
+      "asset": "general-startup-no-device",
+      "element": 13
+    },
+    "general-startup-no-device:49": {
+      "asset": "general-startup-no-device",
+      "element": 49
+    },
+    "release-pattern-lab@smfExport": {
+      "asset": "release-pattern-lab",
+      "element": 19
+    },
+    "release-pattern-lab@transferSource": {
+      "asset": "release-pattern-lab",
+      "element": 21
+    },
+    "release-pattern-lab@stepGuide": {
+      "asset": "release-pattern-lab",
+      "element": 23
+    },
+    "release-pattern-lab@transferTarget": {
+      "asset": "release-pattern-lab",
+      "element": 22
+    },
+    "release-pattern-lab@exportPrm": {
+      "asset": "release-pattern-lab",
+      "element": 24
+    },
+    "release-pattern-lab@importPrm": {
+      "asset": "release-pattern-lab",
+      "element": 25
+    },
+    "release-prm-import-preview@confirmPrm": {
+      "asset": "release-prm-import-preview",
+      "element": 2
+    },
+    "release-pattern-lab@directTransfer": {
+      "asset": "release-pattern-lab",
+      "element": 26
+    },
+    "diagnostics-inspector:17": {
+      "asset": "diagnostics-inspector",
+      "element": 17
+    },
+    "diagnostics-panic-offline:53": {
+      "asset": "diagnostics-panic-offline",
+      "element": 53
+    },
+    "diagnostics-capabilities:33": {
+      "asset": "diagnostics-capabilities",
+      "element": 33
+    }
+  }
+}

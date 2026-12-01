@@ -1,0 +1,651 @@
+{
+  "general-startup-no-device": {
+    "43": {
+      "name": "Performance",
+      "bounds": {
+        "x": 16,
+        "y": 147,
+        "width": 134,
+        "height": 34
+      }
+    },
+    "6": {
+      "name": "Live-Edit",
+      "bounds": {
+        "x": 341,
+        "y": 40,
+        "width": 86,
+        "height": 42
+      }
+    },
+    "46": {
+      "name": "Library",
+      "bounds": {
+        "x": 16,
+        "y": 261,
+        "width": 134,
+        "height": 34
+      }
+    },
+    "48": {
+      "name": "Pattern Lab",
+      "bounds": {
+        "x": 16,
+        "y": 337,
+        "width": 134,
+        "height": 34
+      }
+    },
+    "14": {
+      "name": "",
+      "bounds": {
+        "x": 111,
+        "y": 98,
+        "width": 224,
+        "height": 30
+      }
+    },
+    "13": {
+      "name": "Start",
+      "bounds": {
+        "x": 21,
+        "y": 98,
+        "width": 84,
+        "height": 30
+      }
+    },
+    "49": {
+      "name": "Panic",
+      "bounds": {
+        "x": 16,
+        "y": 375,
+        "width": 134,
+        "height": 34
+      }
+    }
+  },
+  "device-offline-ports": {
+    "21": {
+      "name": "Refresh ports",
+      "bounds": {
+        "x": 184,
+        "y": 281,
+        "width": 126,
+        "height": 38
+      }
+    },
+    "19": {
+      "name": "",
+      "bounds": {
+        "x": 182,
+        "y": 206,
+        "width": 1386,
+        "height": 32
+      }
+    },
+    "22": {
+      "name": "Connect",
+      "bounds": {
+        "x": 314,
+        "y": 281,
+        "width": 96,
+        "height": 38
+      }
+    },
+    "23": {
+      "name": "Read all readable",
+      "bounds": {
+        "x": 414,
+        "y": 281,
+        "width": 146,
+        "height": 38
+      }
+    },
+    "11": {
+      "name": "Receive",
+      "bounds": {
+        "x": 1214,
+        "y": 40,
+        "width": 69,
+        "height": 42
+      }
+    }
+  },
+  "performance-live-edit-off": {
+    "43": {
+      "name": "Performance",
+      "bounds": {
+        "x": 16,
+        "y": 147,
+        "width": 134,
+        "height": 34
+      }
+    },
+    "6": {
+      "name": "Live-Edit",
+      "bounds": {
+        "x": 341,
+        "y": 40,
+        "width": 86,
+        "height": 42
+      }
+    }
+  },
+  "performance-live-edit-on": {
+    "6": {
+      "name": "Live-Edit",
+      "bounds": {
+        "x": 341,
+        "y": 40,
+        "width": 86,
+        "height": 42
+      }
+    }
+  },
+  "sound-extended-layer-off": {
+    "40": {
+      "name": "Sound",
+      "bounds": {
+        "x": 16,
+        "y": 185,
+        "width": 134,
+        "height": 34
+      }
+    },
+    "19": {
+      "name": "",
+      "bounds": {
+        "x": 172,
+        "y": 153,
+        "width": 108,
+        "height": 108
+      }
+    },
+    "31": {
+      "name": "",
+      "bounds": {
+        "x": 636,
+        "y": 153,
+        "width": 108,
+        "height": 108
+      }
+    }
+  },
+  "effects-delay-reverb": {
+    "81": {
+      "name": "Effects",
+      "bounds": {
+        "x": 16,
+        "y": 223,
+        "width": 134,
+        "height": 34
+      }
+    },
+    "19": {
+      "name": "",
+      "bounds": {
+        "x": 172,
+        "y": 175,
+        "width": 108,
+        "height": 108
+      }
+    },
+    "34": {
+      "name": "",
+      "bounds": {
+        "x": 172,
+        "y": 329,
+        "width": 108,
+        "height": 108
+      }
+    }
+  },
+  "sound-extended-layer-empty": {
+    "36": {
+      "name": "Enable Extended Layer",
+      "bounds": {
+        "x": 270,
+        "y": 286,
+        "width": 1146,
+        "height": 26
+      }
+    },
+    "37": {
+      "name": "Extended lesen",
+      "bounds": {
+        "x": 1427,
+        "y": 286,
+        "width": 120,
+        "height": 26
+      }
+    }
+  },
+  "library-save-as": {
+    "9": {
+      "name": "Save As",
+      "bounds": {
+        "x": 1064,
+        "y": 40,
+        "width": 80,
+        "height": 42
+      }
+    }
+  },
+  "library-save-complete": {
+    "8": {
+      "name": "Save",
+      "bounds": {
+        "x": 1004,
+        "y": 40,
+        "width": 54,
+        "height": 42
+      }
+    }
+  },
+  "library-save-replace-confirm": {
+    "2": {
+      "name": "Replace",
+      "bounds": {
+        "x": 704,
+        "y": 525,
+        "width": 92,
+        "height": 40
+      }
+    }
+  },
+  "library-search-filter": {
+    "20": {
+      "name": "",
+      "bounds": {
+        "x": 182,
+        "y": 204,
+        "width": 1246,
+        "height": 32
+      }
+    }
+  },
+  "library-favorites": {
+    "21": {
+      "name": "Favorites only",
+      "bounds": {
+        "x": 1434,
+        "y": 204,
+        "width": 128,
+        "height": 32
+      }
+    }
+  },
+  "library-compare-partial": {
+    "36": {
+      "name": "",
+      "bounds": {
+        "x": 182,
+        "y": 577,
+        "width": 1386,
+        "height": 133
+      }
+    }
+  },
+  "library-load-locally": {
+    "29": {
+      "name": "Load locally",
+      "bounds": {
+        "x": 184,
+        "y": 497,
+        "width": 116,
+        "height": 34
+      }
+    }
+  },
+  "library-overview": {
+    "33": {
+      "name": "Metadata",
+      "bounds": {
+        "x": 184,
+        "y": 535,
+        "width": 96,
+        "height": 34
+      }
+    },
+    "30": {
+      "name": "Rename",
+      "bounds": {
+        "x": 304,
+        "y": 497,
+        "width": 86,
+        "height": 34
+      }
+    },
+    "31": {
+      "name": "Duplicate",
+      "bounds": {
+        "x": 394,
+        "y": 497,
+        "width": 91,
+        "height": 34
+      }
+    }
+  },
+  "library-trash-confirm": {
+    "2": {
+      "name": "Move to Trash",
+      "bounds": {
+        "x": 683,
+        "y": 525,
+        "width": 133,
+        "height": 40
+      }
+    }
+  },
+  "library-trash": {
+    "34": {
+      "name": "Restore",
+      "bounds": {
+        "x": 284,
+        "y": 535,
+        "width": 96,
+        "height": 34
+      }
+    }
+  },
+  "library-restore-conflict": {
+    "2": {
+      "name": "Keep both",
+      "bounds": {
+        "x": 700,
+        "y": 511,
+        "width": 107,
+        "height": 40
+      }
+    }
+  },
+  "pattern-lab-ab-variant": {
+    "37": {
+      "name": "LOAD",
+      "bounds": {
+        "x": 494,
+        "y": 224,
+        "width": 33,
+        "height": 17
+      }
+    },
+    "44": {
+      "name": "BPM",
+      "bounds": {
+        "x": 1475,
+        "y": 218,
+        "width": 76,
+        "height": 29
+      }
+    }
+  },
+  "release-pattern-lab": {
+    "20": {
+      "name": "SMF importieren…",
+      "bounds": {
+        "x": 444,
+        "y": 151,
+        "width": 146,
+        "height": 28
+      }
+    },
+    "19": {
+      "name": "SMF exportieren…",
+      "bounds": {
+        "x": 294,
+        "y": 151,
+        "width": 146,
+        "height": 28
+      }
+    },
+    "21": {
+      "name": "",
+      "bounds": {
+        "x": 594,
+        "y": 151,
+        "width": 48,
+        "height": 28
+      }
+    },
+    "23": {
+      "name": "Step-Anleitung…",
+      "bounds": {
+        "x": 816,
+        "y": 151,
+        "width": 156,
+        "height": 28
+      }
+    },
+    "22": {
+      "name": "",
+      "bounds": {
+        "x": 646,
+        "y": 151,
+        "width": 166,
+        "height": 28
+      }
+    },
+    "24": {
+      "name": "PRM exportieren…",
+      "bounds": {
+        "x": 976,
+        "y": 151,
+        "width": 156,
+        "height": 28
+      }
+    },
+    "25": {
+      "name": "PRM importieren…",
+      "bounds": {
+        "x": 1136,
+        "y": 151,
+        "width": 156,
+        "height": 28
+      }
+    },
+    "26": {
+      "name": "Aktuellen Slot lesen…",
+      "bounds": {
+        "x": 1296,
+        "y": 151,
+        "width": 186,
+        "height": 28
+      }
+    }
+  },
+  "pattern-lab-midi-import-assumptions": {
+    "51": {
+      "name": "Importannahmen (10)",
+      "bounds": {
+        "x": 197,
+        "y": 364,
+        "width": 987,
+        "height": 16
+      }
+    }
+  },
+  "pattern-lab-json-project-import": {
+    "37": {
+      "name": "LOAD",
+      "bounds": {
+        "x": 494,
+        "y": 224,
+        "width": 33,
+        "height": 17
+      }
+    }
+  },
+  "pattern-lab-direct-step-edit": {
+    "120": {
+      "name": "Step 1: Pitch setzen",
+      "bounds": {
+        "x": 316,
+        "y": 401,
+        "width": 53,
+        "height": 126
+      }
+    },
+    "191": {
+      "name": "A: Last Step",
+      "bounds": {
+        "x": 555,
+        "y": 676,
+        "width": 77,
+        "height": 29
+      }
+    },
+    "192": {
+      "name": "Undo A",
+      "bounds": {
+        "x": 647,
+        "y": 677,
+        "width": 59,
+        "height": 27
+      }
+    }
+  },
+  "pattern-lab-generator-controls": {
+    "131": {
+      "name": "Nuance",
+      "bounds": {
+        "x": 197,
+        "y": 594,
+        "width": 195,
+        "height": 34
+      }
+    },
+    "143": {
+      "name": "Seed",
+      "bounds": {
+        "x": 197,
+        "y": 673,
+        "width": 31,
+        "height": 20
+      }
+    },
+    "150": {
+      "name": "MUTATE M",
+      "bounds": {
+        "x": 197,
+        "y": 707,
+        "width": 124,
+        "height": 47
+      }
+    },
+    "152": {
+      "name": "KEEP Enter",
+      "bounds": {
+        "x": 507,
+        "y": 707,
+        "width": 124,
+        "height": 47
+      }
+    },
+    "153": {
+      "name": "Verwerfen Esc",
+      "bounds": {
+        "x": 640,
+        "y": 707,
+        "width": 143,
+        "height": 47
+      }
+    }
+  },
+  "pattern-lab-layer-locks": {
+    "203": {
+      "name": "Maske zurücksetzen",
+      "bounds": {
+        "x": 708,
+        "y": 779,
+        "width": 125,
+        "height": 25
+      }
+    }
+  },
+  "pattern-lab-nuance-explorer": {
+    "253": {
+      "name": "NUANCE EXPLORER",
+      "bounds": {
+        "x": 1224,
+        "y": 317,
+        "width": 314,
+        "height": 16
+      }
+    }
+  },
+  "pattern-lab-reinterpretation-controls": {
+    "147": {
+      "name": "Schichttausch:",
+      "bounds": {
+        "x": 197,
+        "y": 676,
+        "width": 76,
+        "height": 17
+      }
+    },
+    "156": {
+      "name": "MUTATE M",
+      "bounds": {
+        "x": 197,
+        "y": 750,
+        "width": 124,
+        "height": 47
+      }
+    }
+  },
+  "pattern-lab-undo-a": {
+    "192": {
+      "name": "Undo A",
+      "bounds": {
+        "x": 647,
+        "y": 677,
+        "width": 59,
+        "height": 27
+      }
+    }
+  },
+  "release-prm-import-preview": {
+    "2": {
+      "name": "Nach B importieren",
+      "bounds": {
+        "x": 727,
+        "y": 679,
+        "width": 168,
+        "height": 40
+      }
+    }
+  },
+  "diagnostics-inspector": {
+    "17": {
+      "name": "Inspector",
+      "bounds": {
+        "x": 1328,
+        "y": 151,
+        "width": 248,
+        "height": 36
+      }
+    }
+  },
+  "diagnostics-panic-offline": {
+    "53": {
+      "name": "Panic",
+      "bounds": {
+        "x": 16,
+        "y": 375,
+        "width": 134,
+        "height": 34
+      }
+    }
+  },
+  "diagnostics-capabilities": {
+    "33": {
+      "name": "Export diagnostics",
+      "bounds": {
+        "x": 184,
+        "y": 453,
+        "width": 156,
+        "height": 34
+      }
+    }
+  }
+}

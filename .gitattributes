@@ -1,1 +1,4 @@
 /tests/fixtures/g2test.tb3patch text eol=crlf
+/docs/TB-3-Standalone-Guide.html text eol=lf
+/docs/USER_GUIDE*.md text eol=lf
+/docs/standalone-guide/*.md text eol=lf

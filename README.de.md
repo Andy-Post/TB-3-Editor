@@ -4,7 +4,7 @@
 
 [English](README.md) | **Deutsch**
 
-> **Release-Status:** Version **0.3.0** ist das Standalone-R1+R2-Release mit sicherer Presetverwaltung, PRM-/A/B-Patternfunktionen und dem zuvor durch SYSEX-P6 abgenommenen persistenten Fünfblocktransfer. Die Release-Anwendung wurde auf Ausgangscommit `d541cec63f0b601e3997092e5c55bd8902eb0fb6` verifiziert. Clean-Machine-Test und aktuelle Screenshots stehen weiterhin aus. Siehe [Aktueller Stand und Nachweise](#aktueller-stand-und-nachweise) und die [Release Notes 0.3.0](RELEASE_NOTES.de.md).
+> **Release-Status:** Version **0.3.0** ist das Standalone-R1+R2-Release mit sicherer Presetverwaltung, PRM-/A/B-Patternfunktionen und dem zuvor durch SYSEX-P6 abgenommenen persistenten Fünfblocktransfer. Die Release-Anwendung wurde auf Ausgangscommit `d541cec63f0b601e3997092e5c55bd8902eb0fb6` verifiziert. Clean-Machine-Test und ergänzende Hardwareaufnahmen stehen weiterhin aus. Siehe [Aktueller Stand und Nachweise](#aktueller-stand-und-nachweise) und die [Release Notes 0.3.0](RELEASE_NOTES.de.md).
 
 ## Download (Windows 10/11 x64)
 
@@ -57,7 +57,7 @@ Pattern Lab ist keine DAW. A/B-Playback und TB-3-Transport allein schreiben nich
 
 ## Screenshots
 
-Die kuratierten Bilder sind **historisch** und zeigen nicht die abgenommene U2-Oberfläche. Sie bleiben als echte Nachweise erhalten, während aktuelle U2-Screenshots vorbereitet werden.
+Die [interaktive Offline-Anleitung](docs/TB-3-Standalone-Guide.html) enthält Aufnahmen zu 0.3.0. Der [Abnahmebericht](docs/standalone-guide/ABNAHME.md) dokumentiert ihre Herkunft. Die folgenden Bilder belegen frühere Builds.
 
 ### S2-Performance-Layout — historisch
 
@@ -71,7 +71,7 @@ Die kuratierten Bilder sind **historisch** und zeigen nicht die abgenommene U2-O
 
 ![Historisches Pattern Lab im Diagnosebuild 3c6e193](docs/screenshots/pattern-lab-diagnostics-3c6e193.png)
 
-*Die abgenommene U2-Oberfläche ergänzt die globale Transportzeile und direkte A/B-Editor-Controls; außerdem wurden Regler und Effektgruppen überarbeitet. Aktuelle U2-Aufnahmen stehen noch aus; siehe [Screenshot-Plan](docs/SCREENSHOTS.de.md).*
+*Die abgenommene U2-Oberfläche ergänzt die globale Transportzeile und direkte A/B-Bedienelemente. Auch Regler und Effektgruppen wurden überarbeitet. Der [Screenshot-Plan](docs/SCREENSHOTS.de.md) enthält den ursprünglichen Aufnahmeumfang.*
 
 ## Systemvoraussetzungen
 
@@ -102,7 +102,9 @@ Für die Diagnose wird dieselbe EXE aus PowerShell gestartet:
 & ".\TB-3 Standalone Editor.exe" --diagnostics
 ```
 
-[Vollständiges Benutzerhandbuch](docs/USER_GUIDE.de.md) · [Aus dem Quellcode bauen](docs/BUILD.de.md) · [Fehlerbehebung](docs/TROUBLESHOOTING.de.md)
+[Interaktive Offline-Anleitung (DE / EN / FR)](docs/TB-3-Standalone-Guide.html) · [Benutzerhandbuch](docs/USER_GUIDE.de.md) · [Aus dem Quellcode bauen](docs/BUILD.de.md) · [Fehlerbehebung](docs/TROUBLESHOOTING.de.md)
+
+Lade die HTML-Rohdatei herunter und öffne sie im Browser. Sie enthält Originalaufnahmen des Standalone Editors, eine Suche und interaktive Schrittmarkierungen. Sie funktioniert ohne Webserver und ohne Internetverbindung.
 
 ## Dokumentation
 
@@ -110,12 +112,15 @@ Für die Diagnose wird dieselbe EXE aus PowerShell gestartet:
 |---|---|---|
 | GitHub-Übersicht | [README.md](README.md) | [README.de.md](README.de.md) |
 | Vollständige Funktionsübersicht | [FEATURES.md](docs/FEATURES.md) | [FEATURES.de.md](docs/FEATURES.de.md) |
+| Interaktive Offline-Anleitung | [HTML (DE / EN / FR)](docs/TB-3-Standalone-Guide.html) | [Wartung](docs/standalone-guide/README.md) |
 | Benutzerhandbuch und Generator V5 | [USER_GUIDE.md](docs/USER_GUIDE.md) | [USER_GUIDE.de.md](docs/USER_GUIDE.de.md) |
 | Build und Paket | [BUILD.md](docs/BUILD.md) | [BUILD.de.md](docs/BUILD.de.md) |
 | Fehlerbehebung | [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | [TROUBLESHOOTING.de.md](docs/TROUBLESHOOTING.de.md) |
 | Screenshot-Bestand und Shotlist | [SCREENSHOTS.md](docs/SCREENSHOTS.md) | [SCREENSHOTS.de.md](docs/SCREENSHOTS.de.md) |
 | Veröffentlichungsreife und Lizenzprüfung | [RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) | [RELEASE_CHECKLIST.de.md](docs/RELEASE_CHECKLIST.de.md) |
 | Änderungsverlauf | [CHANGELOG.md](CHANGELOG.md) | [CHANGELOG.de.md](CHANGELOG.de.md) |
+
+[Guide utilisateur en français](docs/USER_GUIDE.fr.md)
 
 Protokolltabellen, Architektur und Softwaretest-Dokumentation bleiben für Entwickler verfügbar: [PARAMETER-MAP.md](PARAMETER-MAP.md), [SYSEX-MAP.md](SYSEX-MAP.md), [docs/architecture.md](docs/architecture.md), [docs/state-model.md](docs/state-model.md) und [docs/testing.md](docs/testing.md). Historische Abnahmeergebnisse sind in dieser README und im Changelog zusammengefasst; rohe Hardwareberichte, internes Entwicklungsmaterial und Release-Binärdateien werden nicht im öffentlichen Quellbaum versioniert.
 

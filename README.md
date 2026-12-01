@@ -4,7 +4,7 @@
 
 **English** | [Deutsch](README.de.md)
 
-> **Release status:** Version **0.3.0** is the standalone R1+R2 release with safe preset management, PRM/A/B pattern workflows and the persistent five-block transfer previously accepted under SYSEX-P6. The release binary was verified on origin commit `d541cec63f0b601e3997092e5c55bd8902eb0fb6`. Clean-machine runtime testing and current screenshots remain pending. See [Current status and evidence](#current-status-and-evidence) and the [0.3.0 release notes](RELEASE_NOTES.md).
+> **Release status:** Version **0.3.0** is the standalone R1+R2 release with safe preset management, PRM/A/B pattern workflows and the persistent five-block transfer previously accepted under SYSEX-P6. The release binary was verified on origin commit `d541cec63f0b601e3997092e5c55bd8902eb0fb6`. Clean-machine runtime testing and supplementary hardware screenshots remain pending. See [Current status and evidence](#current-status-and-evidence) and the [0.3.0 release notes](RELEASE_NOTES.md).
 
 ## Download (Windows 10/11 x64)
 
@@ -57,7 +57,7 @@ Pattern Lab is not a DAW. A/B playback and TB-3 transport alone do not write int
 
 ## Screenshots
 
-The curated images below are **historical**, not captures of the accepted U2 interface. They remain as real evidence while current U2 screenshots are prepared.
+See the [interactive offline guide](docs/TB-3-Standalone-Guide.html) for screenshots of 0.3.0 and the [acceptance report](docs/standalone-guide/ABNAHME.md) for image provenance. The images below record earlier builds.
 
 ### S2 Performance layout — historical
 
@@ -71,7 +71,7 @@ The curated images below are **historical**, not captures of the accepted U2 int
 
 ![Historical Pattern Lab diagnostics build 3c6e193](docs/screenshots/pattern-lab-diagnostics-3c6e193.png)
 
-*The accepted U2 interface adds the global transport row and direct A/B editor controls, and also refines knobs and effect groups. Current U2 captures remain pending; see the [screenshot plan](docs/SCREENSHOTS.md).*
+*The accepted U2 interface adds the global transport row and direct A/B editor controls, and also refines knobs and effect groups. See the [screenshot plan](docs/SCREENSHOTS.md) for the original coverage plan.*
 
 ## System requirements
 
@@ -102,7 +102,9 @@ For diagnostics, start the same executable from PowerShell with:
 & ".\TB-3 Standalone Editor.exe" --diagnostics
 ```
 
-[Complete user guide](docs/USER_GUIDE.md) · [Build from source](docs/BUILD.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
+[Interactive offline guide (DE / EN / FR)](docs/TB-3-Standalone-Guide.html) · [User guide](docs/USER_GUIDE.md) · [Build from source](docs/BUILD.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
+
+Download the raw HTML file and open it in a browser. It contains the Standalone Editor screenshots, task search and interactive step markers, and works without a web server or internet connection.
 
 ## Documentation
 
@@ -110,12 +112,15 @@ For diagnostics, start the same executable from PowerShell with:
 |---|---|---|
 | GitHub overview | [README.md](README.md) | [README.de.md](README.de.md) |
 | Complete feature reference | [FEATURES.md](docs/FEATURES.md) | [FEATURES.de.md](docs/FEATURES.de.md) |
+| Interactive offline guide | [HTML (DE / EN / FR)](docs/TB-3-Standalone-Guide.html) | [Maintenance](docs/standalone-guide/README.md) |
 | User guide and Generator V5 | [USER_GUIDE.md](docs/USER_GUIDE.md) | [USER_GUIDE.de.md](docs/USER_GUIDE.de.md) |
 | Build and package | [BUILD.md](docs/BUILD.md) | [BUILD.de.md](docs/BUILD.de.md) |
 | Troubleshooting | [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | [TROUBLESHOOTING.de.md](docs/TROUBLESHOOTING.de.md) |
 | Screenshot inventory and shot list | [SCREENSHOTS.md](docs/SCREENSHOTS.md) | [SCREENSHOTS.de.md](docs/SCREENSHOTS.de.md) |
 | Release readiness and licensing checks | [RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) | [RELEASE_CHECKLIST.de.md](docs/RELEASE_CHECKLIST.de.md) |
 | Changelog | [CHANGELOG.md](CHANGELOG.md) | [CHANGELOG.de.md](CHANGELOG.de.md) |
+
+[Guide utilisateur en français](docs/USER_GUIDE.fr.md)
 
 Protocol maps, architecture and software-test documentation remain available for developers: [PARAMETER-MAP.md](PARAMETER-MAP.md), [SYSEX-MAP.md](SYSEX-MAP.md), [docs/architecture.md](docs/architecture.md), [docs/state-model.md](docs/state-model.md) and [docs/testing.md](docs/testing.md). Historical acceptance results are summarized in this README and the changelog; raw hardware reports, internal development material and release binaries are not committed to the public source tree.
 
