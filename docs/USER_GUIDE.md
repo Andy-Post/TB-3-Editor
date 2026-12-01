@@ -18,11 +18,11 @@
 
 #### Install the editor and find your way around
 
-Extract the Windows x64 release and explore the views before working with the TB-3.
+Set up the complete editor once so you can switch between sound editing, presets and the bassline generator. You can explore the interface before connecting your TB-3.
 
 1. Extract the complete ZIP to a writable folder. Keep the executable, runtime DLLs, PatternLab folder, licenses and source archive together.
 2. Start TB-3 Standalone Editor.exe. Pattern Lab requires Microsoft Edge WebView2 Runtime.
-3. Open views from the left navigation. Where space is tight, Mini shows P, S, E, L, D, PL and PN for Performance, Sound, Effects, Library, Device, Pattern Lab and Panic.
+3. Open views on the left: Performance for live controls, Sound for the basic tone, Effects for effects, Library for sounds, Device for connection, Pattern Lab for basslines and Panic as an emergency stop. When space is tight, Mini shows P, S, E, L, D, PL and PN.
 4. Check that Live-Edit is off in the header. The device connection and transport are idle at startup.
 
 - The target is Windows 10/11 x64. Recorded hardware testing used Windows 10 Pro 22H2. A clean machine without the preinstalled runtimes is untested.
@@ -31,21 +31,21 @@ Extract the Windows x64 release and explore the views before working with the TB
 
 #### Connect the TB-3 and read its values
 
-Connect a Roland AIRA TB-3 directly by USB. The screenshot shows the offline port controls.
+To view and change your TB-3’s settings on the computer, the editor must recognize the correct instrument and read its values. Connect your Roland AIRA TB-3 directly by USB; the screenshot shows the port selection without an active connection.
 
 1. Stop the hardware sequencer, lower monitoring volume and close other MIDI applications. Set the TB-3 to channel 2.
 2. Open Device and choose Refresh ports if needed.
 3. Select the matching TB-3 input and output ports.
-4. Click Connect and wait for the TB-3 identity badge and the initial read to finish.
+4. Click Connect. Wait for the TB-3 badge to confirm that the correct instrument was recognized and for the first read of its settings to finish. Only then change settings deliberately.
 5. Stop playback before using Read all readable. Enable Auto reconnect if needed. Reconnecting never replays previous edits.
 
 <a id="task-offline"></a>
 
 #### Prepare a session without the device
 
-Use the Library and Pattern Lab in an isolated folder for a hardware-free session.
+Manage sounds and compose basslines away from your TB-3. A separate data folder keeps experiments out of your regular Library; no MIDI is sent.
 
-1. Launch the EXE with --offline-data-dir and an absolute, separate folder in quotes. Drive roots and the production default folder are rejected.
+1. Launch the EXE with --offline-data-dir followed by the full path of a separate data folder in quotes. Example in a Windows command prompt in the program folder: "TB-3 Standalone Editor.exe" --offline-data-dir "C:/TB3-Test". Drive roots and the regular data folder are rejected.
 2. Open Library for local patches.
 3. Open Pattern Lab, load an example and edit A or B. This mode blocks MIDI ports and output.
 
@@ -60,45 +60,45 @@ Use the Library and Pattern Lab in an isolated folder for a hardware-free sessio
 
 #### Use the Performance controls deliberately
 
-Cutoff, Resonance, Accent, Effect and Envelope X/Y let you shape the sound on the device.
+Shape the sound while a bassline plays: Cutoff changes the filter from darker to brighter, Resonance emphasizes the area around the cutoff frequency, Accent shapes the emphasis, Effect controls the effect amount and Envelope X/Y shapes the sound. Live-Edit lets you hear permitted changes on the instrument.
 
 1. Open Performance and inspect the values and trust lines. A dash means unknown.
 2. Enable Live-Edit only after device identity and the initial read are confirmed.
-3. Change one enabled knob or one axis of the Envelope pad. Tuning has a write path. Scatter Type/Depth stay locked without a confirmed write path.
+3. Change one enabled knob or one axis of the Envelope pad and listen to the result. Try moving Cutoff slowly, then Resonance. Tuning adjusts tuning and can be written; Scatter Type/Depth remain locked without a confirmed write method.
 4. Turn Live-Edit off again for inspection. Whole-patch Send is locked.
 
-- READ/VERIFIED indicate values confirmed by reads. WRITTEN means sent. ASSUMED means local or recovered. Check pending changes or conflicts before writing again.
+- Trust tells you how reliably the editor knows a value: READ/VERIFIED confirm read values, WRITTEN means only sent, ASSUMED means assumed locally or restored. Check pending changes or conflicts before writing further.
 
 <a id="task-sound"></a>
 
 #### Set oscillators and the sound envelope
 
-The Sound tab groups the official oscillator and sound parameters.
+Build a bass sound from its sound sources: Saw for a harmonically rich tone, Square for a different timbre, and white or pink noise for texture. Decay shapes how the sound dies away; Volume sets its level.
 
 1. Open Sound with a confirmed connection.
-2. With Live-Edit, enable the desired Saw, Square, White Noise and Pink Noise switches and set their separate levels.
+2. With Live-Edit on, turn on the desired Saw, Square, White Noise and Pink Noise sources using their switches. Set their separate levels: try Saw alone, then add a little noise.
 3. Adjust Decay and Volume. Check the displayed trust state and turn Live-Edit off when done.
 
 <a id="task-effects"></a>
 
 #### Set distortion, delay and other effects
 
-The selected types determine which parameters appear in Distortion, EFX 1 and EFX 2.
+Give the bassline character or space: Distortion adds grit, Delay repeats the sound and Reverb creates a sense of space. Choose the effect type first; the editor then shows the controls that belong to it.
 
 1. Open Effects after confirming the connection. Enable Live-Edit when you intend to change values.
-2. Select the Distortion type for bypass or an overdrive/distortion sound. Adjust the visible controls for that mode.
+2. Select the Distortion type: Bypass turns the effect off, while overdrive/distortion adds grit. Adjust the visible controls and compare the sound with and without the effect.
 3. Choose EFX 1 and EFX 2 independently, for example Delay and Reverb. Adjust the named parameters. Bypass hides the slots. An unknown type leaves only safe type selection available.
 
 <a id="task-extended"></a>
 
 #### Read the Extended Layer and edit LFO Retrigger
 
-The optional VCF and LFO values are reverse engineered. Back up the TB-3 and know how to restore it before trying a write.
+Extended Layer reveals additional filter (VCF) and modulation (LFO) settings. They were discovered by examining the device, not established as fully verified write functions. Back up the TB-3 and know how to restore it before trying a write.
 
 1. In Sound, scroll to the Extended safety area.
 2. Turn on Enable Extended Layer. The toggle alone sends nothing.
 3. Stop playback and choose Extended lesen with the device confirmed. Violet EXT panels show stored patch values.
-4. With Live-Edit enabled, change only LFO Retrigger. VCF Cutoff/Resonance and the other Extended values are read-only.
+4. With Live-Edit enabled, change only LFO Retrigger. This setting concerns restarting the modulation movement when a note plays. VCF Cutoff/Resonance and all other Extended values are read-only.
 
 ### Patch library
 
@@ -113,42 +113,42 @@ The optional VCF and LFO values are reverse engineered. Back up the TB-3 and kno
 
 #### Save the working state as a patch
 
-Save As creates a new .tb3patch. Save can replace the working reference after confirmation.
+Save a sound you like as a patch, a sound preset on your computer. Save As creates a new .tb3patch file for a variation; Save updates the loaded patch after confirmation.
 
 1. Choose Save As, enter a name and save a new copy.
-2. Use Save for the current working reference. List selections and filters leave this target unchanged.
+2. Use Save when you want to update the currently loaded patch. Selecting another list entry or changing a search filter does not change this save target.
 3. Check the named target and confirm Replace only for the intended patch. The previous version goes to Trash. A missing or externally changed reference falls back to Save As.
 
-- Both operations are local. Complete means the required values are known. A patch may be Partial if it contains live CC values that could not be read.
+- Both actions save only on the computer. Complete means required values are known. Partial means some values may be missing, for example when they are only available through MIDI Control Change (CC) messages.
 
 <a id="task-patch-receive"></a>
 
 #### Receive a patch from the TB-3
 
-Receive reads the complete official blocks before creating a new local file.
+If you like the current sound of your TB-3, use Receive to capture its readable settings as a new patch on your computer. The file is created only after all official data blocks have been read.
 
 1. Connect the TB-3, wait for identity confirmation and stop playback.
-2. Click Receive and wait for the result.
+2. Click Receive to bring the sound settings from the TB-3 to the computer. Wait for the completion message before looking for the new patch.
 3. Find the new entry in Library. Incomplete reads, invalid data and timeouts save no file. A successfully received patch can still be Partial.
 
 <a id="task-patch-find"></a>
 
 #### Find, compare and load patches locally
 
-Prepare a sound in the working state and inspect differences before editing the instrument.
+Find a favorite bass sound, compare it with the settings currently shown and load it into the editor for preparation. Load locally does not change the sound on the instrument.
 
 1. Search Library by name, category, tags or notes.
 2. Use Favorites only to narrow the results if needed.
-3. Select a patch and read the comparison of differing patch, working and trust values.
+3. Select a patch. The comparison shows only differences: Patch is the saved sound setting, Working is the current editor value and Trust shows its confirmation status. For example, spot a different Cutoff value.
 4. Choose Load locally to validate the patch and adopt known values locally. It sends no MIDI. Missing values stay unchanged and without a patch reference.
 
 <a id="task-patch-metadata"></a>
 
 #### Name, tag and duplicate patches
 
-Use metadata to find patches and Duplicate to make an independent copy.
+Give sounds memorable names and tags, such as Acid, mellow or live set, so you can find them again. Duplicate makes an independent copy for a new sound idea.
 
-1. Select a patch and open Metadata. Edit the name, comma-separated tags, Favorite, category or notes and save.
+1. Select a patch and open Metadata (information about the sound). Give it a name, comma-separated tags, mark it as Favorite, choose a category or add Notes, for example which track it is for. Save.
 2. Use Rename to change only the name.
 3. Choose Duplicate for an independent file with a new ID and the original sound data.
 
@@ -156,21 +156,21 @@ Use metadata to find patches and Duplicate to make an independent copy.
 
 #### Trash and restore a patch
 
-Trash is a local recycle bin with no automatic purge. It also holds older versions from Save.
+Tidy up your preset list without permanently losing a sound. Trash moves local files into a recycle bin that is not emptied automatically. Previous versions from Save are also kept there.
 
 1. Select a patch, click Trash and confirm Move to Trash.
 2. Select an entry in the trash list and click Restore.
-3. If the target filename already exists, Keep both restores under a new name. Abort leaves both files unchanged.
+3. If the original filename is already in use, choose Keep both to retain both versions under separate names. Abort cancels and leaves both files unchanged.
 
 <a id="task-data-recovery"></a>
 
 #### Back up patch files and recover a session
 
-The editor saves the working state every five seconds and on regular shutdown.
+Protect your sounds and basslines from data loss. The editor saves its working state every five seconds and on regular shutdown; a separate copy of your files also helps if your computer fails.
 
 1. Back up .tb3patch files from %APPDATA%/TB3Editor/Library with Explorer. TB3EDITOR_DATA_DIR can relocate the data root.
 2. Copy patches into Library as needed, then change search/filter or restart to refresh.
-3. After a restart, inspect recovered values and intentions. They are unconfirmed and are never resent automatically.
+3. After restarting, check which values and intended edits were recovered. They reflect your last working state, not necessarily the current hardware sound. They are unconfirmed and are never resent automatically.
 4. Keep broken .bad files for diagnosis and check permissions, disk space and other running instances. PatternLab contains current.tb3pattern and previous.tb3pattern.
 
 ### Pattern Lab and Generator V5
@@ -189,22 +189,22 @@ The editor saves the working state every five seconds and on regular shutdown.
 
 #### Open your first bassline
 
-Load an existing bassline as source A. You can inspect and edit its steps offline.
+Start with a musical idea instead of an empty grid. Source A is your starting bassline; its steps are the positions in the repeating note pattern. You can inspect and edit it without the TB-3.
 
 1. Open Pattern Lab and wait for the embedded view.
 2. Use Beispiele … for a supplied pattern or LOAD for your own file.
 3. Set BPM between 40 and 300.
-4. Inspect Pitch, Gate, Accent and Slide in A. Use global transport to hear it on the TB-3.
+4. Read the grid in A: Pitch is note height, Gate distinguishes a note, a rest and a held note (Tie). Accent emphasizes a note and Slide creates gliding transitions. To hear the pattern on the TB-3, use global transport.
 
 <a id="task-midi-import"></a>
 
 #### Import and check a MIDI bassline
 
-A monophonic clip with 16 or 32 sixteenth-note steps is a good starting point.
+Use a bassline from your DAW (music software) as a starting point for the generator. A clip with one note at a time and 16 or 32 sixteenth-note steps works best. Import translates it into the step grid.
 
-1. Set Accent ≥, initially 100, then choose SMF importieren… and a .mid/.midi file (format 0 or 1, up to 128 KiB). LOAD also accepts MIDI.
+1. Set Accent ≥ to 100 initially: notes at or above this MIDI velocity become accented. Choose SMF importieren… and a .mid/.midi file (format 0 or 1, up to 128 KiB). LOAD can open MIDI too.
 2. For polyphony, explicitly choose highest or lowest note per step. For clips over 32 steps, explicitly choose the first 32 if appropriate.
-3. Review Importannahmen for quantization, durations/ties, accent, slide, root and detected repetition.
+3. Review Importannahmen: how notes were aligned to the grid (quantization), how held notes (ties), accents and slides were interpreted, and what root note and repetition were detected. Check whether the result fits your bassline.
 
 - Microtiming, swing, exact velocity and per-note gate are lost. Same-pitch slides can re-import as ties.
 
@@ -212,10 +212,10 @@ A monophonic clip with 16 or 32 sixteenth-note steps is a good starting point.
 
 #### Load a pattern or project JSON file
 
-A JSON project can supply history for this session. The native working file keeps a different set of data.
+Open a previously saved bassline or generator project. JSON is simply a file format here; a project can include earlier variations for this session. The automatic working file keeps a different set of information.
 
 1. Choose LOAD and an .apl.json or .apl-project.json file.
-2. Check source A and any loaded project history.
+2. Check source A in the grid. If you opened a project, earlier versions may also be available in history.
 3. Back up the native current.tb3pattern when needed. Version 2 stores A/B, selected slot and source, tempo and generator settings. Version 1 remains readable.
 
 - The native file does not restore generation history, masks or manual Undo/Redo stacks on restart.
@@ -224,11 +224,11 @@ A JSON project can supply history for this session. The native working file keep
 
 #### Edit A and B by hand
 
-Shape a bassline one step at a time or make an independent candidate copy with B aus A anlegen.
+Work with pitches, rests, held notes, accents and glides as on a step sequencer. A is your starting idea; B aus A anlegen makes a second version to experiment with without changing A.
 
 1. Load A. Edit A directly or choose B aus A anlegen.
-2. Select a step or click the grid. The pitch area sets a note. Gate cycles Rest → Note → valid Tie → Rest. Accent and Slide have separate cells.
-3. Use Pitch, Octave, Rotate, Transpose and Last Step. Length is 1–64. Extending appends rests and shortening is undoable.
+2. Select a step or click the grid. Pitch sets a note at the desired pitch. Gate cycles through rest, a newly played note and a valid held note (Tie), then back to rest. Accent emphasizes and Slide makes notes glide; each has its own cells.
+3. Pitch and Octave change note height; Rotate shifts the pattern cyclically around the grid, and Transpose moves the whole bassline up or down in pitch. Last Step sets length (1–64). Extending adds rests; shortening can be undone.
 4. Use the selected side’s Undo/Redo. Edits to A create new history nodes. B has its own manual undo stack.
 
 - A tie on the first step or after a rest normalizes to a rest. Manual edits remain available with masks on.
@@ -237,45 +237,45 @@ Shape a bassline one step at a time or make an independent candidate copy with B
 
 #### Generate a variation with Generator V5
 
-MUTATE develops candidate B from A. Distance gives you a reference when listening.
+Let the generator suggest a new version B of bassline A, for example for the second half of a track. Distance sets roughly how different B should be from A; Seed gives you alternative suggestions with the same settings. A stays intact until you deliberately accept B.
 
-1. Set Abstand to 5–120%. Start with Variante (25–35%, default 30%). Use Nuance (10–15%) for small edits or Geschwister (45–60%) for greater independence. Gaps use the nearest zone.
-2. Set Seed (default 7) and rhythm semantics. step-fest binds Pitch/Accent/Slide to their step. 303-Liste places the ordered note list over the new timing.
-3. Click MUTATE or press M.
-4. Inspect B, highlighted differences and D (Rhythm/Pitch/Accent/Slide). Material-D additionally accounts for rotation and limited transposition.
+1. Set Abstand (5–120%): how different should the new bassline be from the original? Start at Variante (25–35%, default 30%) for a recognizable answer to A. Nuance (10–15%) suits a small fill; Geschwister (45–60%) suits a more independent bassline. Between ranges, the nearest method applies.
+2. Seed (default 7) is the starting number for selecting edits, not a sound control: change just the seed from 7 to 8 to seek another idea at the same distance. Rhythm semantics determines what happens to notes, accents and slides when the rhythm changes: step-fest keeps them at their steps (e.g. C at step 1); 303-Liste keeps their order and distributes them over the new timing (e.g. C–G–C remains a melodic motif).
+3. Click MUTATE or press M. The suggestion appears in B; A remains for comparison. Try another seed if needed without changing distance.
+4. Inspect the highlighted edits in B and listen to A and B. D shows the measured overall distance; the Rhythm/Pitch/Accent/Slide bars show which musical properties differ. Material-D additionally accounts for cyclic shifts and limited transposition to recognize similar motifs. The numbers do not rate musical quality.
 
-- 100% is the median distance over 300 deterministic reference patterns with matching length and scale. For reproducibility record source, seed, distance, semantics, swap mode, masks and engine version.
+- 100% does not mean every note changes. The reference is the median distance from 300 reproducibly generated random patterns of the same length and scale. The same source, seed and settings produce the same result with the same generator version. Record source, Seed, distance, rhythm semantics, swap mode, masks and engine version.
 
 <a id="task-locks"></a>
 
 #### Limit a fill to the last four steps
 
-Layer locks and the step mask preserve the rest of the bassline.
+Create a short fill at the end of a bar without rebuilding the main riff. Layer Locks protect musical properties such as pitch; the step mask selects the positions where the generator may attempt changes.
 
-1. Load 16 steps and lock Pitch with [L] to preserve the notes. Other [L] buttons protect Rhythm, Accent or Slide.
-2. Drag across step numbers 13–16.
-3. Choose Nuance and try seeds with MUTATE. Audition the best result and accept it with KEEP.
+1. Load 16 steps. Click [L] beside Pitch if the generator must not change pitches. [L] beside Rhythm protects the note/rest pattern, Accent the emphasis, Slide the gliding transitions. Lock only what must remain musically unchanged.
+2. Drag across step numbers 13–16 so permitted edits can occur only at the end of the bar. This preserves the beginning of the bassline.
+3. Choose Nuance and try different Seed numbers with MUTATE. Look for a fill that leads naturally back into the beginning. Audition the best version and accept it with KEEP.
 4. Use Maske zurücksetzen to clear the locks and range.
 
-- Nuance, Variante, Geschwister and Nuance Explorer honor the mask. Neuinterpretation and Fremd ignore it. An unreachable target is reported with the achieved or estimated maximum distance.
+- Nuance, Variante, Geschwister and Nuance Explorer honor locks and step ranges; you can still edit steps manually. Warning: Neuinterpretation and Fremd ignore the mask. If the requested distance is impossible under the locks, the editor reports the achieved or estimated maximum distance.
 
 <a id="task-neighbors"></a>
 
 #### Find a small edit in Nuance Explorer
 
-Browse distinct valid neighbors, each exactly one edit away from A.
+If a bassline is almost right, look for a specific small change instead of a whole new version. The Nuance Explorer browses distinct valid variations exactly one edit away from A, such as a changed accent.
 
 1. Open Nuance Explorer in Pattern Lab.
-2. Select all layers or choose Rhythm, Pitch, Accent or Slide.
+2. Browse all layers or filter deliberately: choose Accent if you only want to change an emphasis, or Pitch for a different note height. Rhythm concerns notes/rests and Slide concerns gliding transitions.
 3. Use ←/→ to browse neighbors in distance order. Inspect the change in B before accepting it.
 
 <a id="task-reinterpret"></a>
 
 #### Revoice a groove or rephrase a motif
 
-Neuinterpretation (70–85%) and Fremd (95–120%) are experimental zones and ignore layer locks and step masks.
+Invent a new bassline over the original groove or rephrase an existing motif. Neuinterpretation (70–85%) and Fremd (95–120%) are experimental ranges for bigger changes; both ignore Layer Locks and step masks.
 
-1. In Schichttausch, pick Rhythmus behalten / Pitch ersetzen, Pitch behalten / Rhythmus ersetzen or Rhythmus + Accent behalten / Pitch ersetzen.
+1. Choose Schichttausch based on your musical goal: Rhythmus behalten / Pitch ersetzen keeps the groove with new notes; Pitch behalten / Rhythmus ersetzen gives your motif new phrasing; Rhythmus + Accent behalten / Pitch ersetzen gives new notes with the same groove and emphasis.
 2. Try several seeds with MUTATE and compare groove, emphasis or phrasing with A. For a closer result, try Variante with Pitch locked.
 3. Choose Fremd to regenerate every layer within A’s broad density, note vocabulary and articulation. The swap selector has no effect in this zone.
 
@@ -283,10 +283,10 @@ Neuinterpretation (70–85%) and Fremd (95–120%) are experimental zones and ig
 
 #### Audition, keep and revisit candidates
 
-You can edit B and play it on the TB-3 before using KEEP.
+Compare original bassline A with suggestion B, edit B if needed and listen to both. KEEP makes a promising idea the new starting point; history helps you revisit earlier versions of A.
 
 1. Use A/B or Tab in Pattern Lab to select B. If A is playing the switch occurs at the loop boundary.
-2. Use KEEP or Enter to promote B to source A and add a history node.
+2. Choose KEEP or Enter only when B sounds right to you. B becomes the new A, appears in history and is the starting point for the next MUTATE suggestion.
 3. Alternatively choose Verwerfen or press Esc to discard B. If B was selected, KEEP or discard returns the source to A.
 4. Use Undo/Redo or a history node for A. B has its own manual stack. Export useful A versions and record generator settings for repeatable song sections.
 
@@ -304,11 +304,11 @@ You can edit B and play it on the TB-3 before using KEEP.
 
 #### Audition A or B on the TB-3
 
-Use global transport from any tab. Pattern Lab plays MIDI notes with accent velocity and a brief legato overlap for slide.
+Listen to your bassline with the actual TB-3 sound before choosing a variation. The common transport (Start/Stop) is available on every tab. Pattern Lab sends MIDI notes, accents through velocity and slides through a brief overlap for gliding transitions.
 
 1. Connect the TB-3, confirm identity and set the tempo in Pattern Lab.
 2. Choose Pattern Lab · Quelle A or Pattern Lab · Kandidat B in the global source field. B must exist.
-3. Press global Start, or Space with focus in Pattern Lab. A/B switches at the next loop boundary.
+3. Press global Start, or Space when Pattern Lab has focus. When auditioning A and B, the new version starts at the next loop boundary rather than jumping mid-pattern.
 4. Press global Stop to finish. Use Panic for stuck notes. Stop before Receive or Read all readable.
 
 - In normal mode, Start authorizes the playback session. With --diagnostics, playback also needs hardware release. Changing tabs does not stop playback.
@@ -317,11 +317,11 @@ Use global transport from any tab. Pattern Lab plays MIDI notes with accent velo
 
 #### Start the internal TB-3 sequencer with MIDI Clock
 
-The editor sends transport and clock. Select the pattern on the TB-3 itself.
+Let the TB-3 play its own stored patterns at the editor’s tempo. MIDI Clock provides the shared beat; the editor sends tempo timing and Start/Stop, but you select the pattern on the instrument.
 
 1. Set MIDI Clock Source on the device to AUTO and select the desired hardware slot.
 2. Choose global TB-3 · interner Sequencer. Switching between Pattern Lab and TB-3 stops the old source.
-3. Press Start again deliberately. Clock runs at the Pattern Lab tempo, 24 PPQN. Status reports the sent start as unconfirmed.
+3. Deliberately press Start again. Clock gives the TB-3 the Pattern Lab tempo (24 MIDI timing pulses per quarter note, 24 PPQN). Status reports the sent start as unconfirmed: check whether the device actually plays.
 4. Press Stop to end transport and clock. Panic also sends All Sound Off.
 
 - The editor does not follow incoming DAW clock. There is no automatic playback on startup or reconnect.
@@ -330,12 +330,12 @@ The editor sends transport and clock. Select the pattern on the TB-3 itself.
 
 #### Export A as a MIDI file for your DAW
 
-Native SMF export renders source A using the TB-03/TB-3 file profile for a MIDI track.
+Take a bassline you like into your DAW as a MIDI clip to arrange it. SMF (Standard MIDI File) stores notes and performance data rather than audio; export uses the TB-03/TB-3 file profile for source A.
 
 1. Check A and BPM. Use KEEP first if you want to export B.
 2. Choose SMF exportieren… above the embedded view.
 3. Save a .mid file and confirm overwrite only when intended.
-4. Import into your DAW and route to MIDI channel 2 for the TB-3.
+4. Import the .mid file into a MIDI track in your DAW and set its output to MIDI channel 2 for the TB-3. Now you can edit the notes in the arrangement and play the sound on the instrument.
 
 - The file holds one loop, format 0, 96 PPQ, channel 1, velocity 64/127, 50% gate, 10% slide overlap and CC#102 at slide targets. Live A/B playback uses channel 2 without that slide CC.
 
@@ -343,11 +343,11 @@ Native SMF export renders source A using the TB-03/TB-3 file profile for a MIDI 
 
 #### Create a step guide for manual entry
 
-In 0.3.0, Step-Anleitung… saves a single Markdown file directly from A or B. It requires no backup.
+If you prefer programming on the instrument, use Step-Anleitung… in version 0.3.0 to create a readable list of notes, rests and articulations to enter from A or B. You need no backup to create the file; it does not change the TB-3.
 
 1. Select native A or B and the bank/place target. This selection is independent of playback. B must exist.
 2. Click Step-Anleitung… and save STEP-GUIDE.md or your own .md filename.
-3. Open the file and verify source, target and steps. Let pending edits synchronize first.
+3. Open the file in a text editor. Check A/B, bank/place and the order of steps to enter. First wait for pending Pattern Lab changes to finish synchronizing with the main editor.
 4. Enter the steps on the TB-3 in its usual STEP REC mode and check the result on the instrument.
 
 - Supported patterns use 1–32 steps, a normal or triplet grid and applicable MIDI pitches 12–96 (C0–C6). Invalid ties, pitch, grids or lengths are rejected without output. This sends no MIDI.
@@ -356,11 +356,11 @@ In 0.3.0, Step-Anleitung… saves a single Markdown file directly from A or B. I
 
 #### Create a PRM comparison file from a complete backup
 
-PRM exportieren… prepares the expected state of one target slot in two local files.
+After manual entry, check whether the stored hardware pattern matches your design. PRM is the TB-3 pattern file format; PRM exportieren… creates an expected target file and a verification manifest locally, not a file for direct restore to the instrument.
 
 1. Make a full USB backup with 64 PRM files. Choose native A/B and check the bank/place. The default is slot 34, bank 5 / place 2.
 2. Click PRM exportieren…, choose the backup folder and then a new empty output folder.
-3. Check manifest.json and the one target file TB3_PTN<n>.PRM. SHA-256 checks cover the full backup. The target template preserves GATE_WIDTH, BANK, PATCH, inactive steps and latent rest pitches.
+3. Check manifest.json (verification record) and the single target file TB3_PTN<n>.PRM. Digital fingerprints (SHA-256) cover the entire backup. The template preserves GATE_WIDTH, BANK, PATCH, inactive steps and internally stored rest pitches.
 4. After manual entry, make a fresh full backup for the expected/actual comparison. The single export is not a restore file.
 
 - The manual guide’s step limits apply. Source-side F2 is Slide/Tie, F3 Rest and F4 Accent. The original backup stays intact. The export performs no restore and sends no MIDI.
@@ -369,23 +369,23 @@ PRM exportieren… prepares the expected state of one target slot in two local f
 
 #### Import a PRM file into A or B
 
-Re-import validates one file and previews the step sequence before applying it to the selected side.
+Bring a TB-3 pattern saved in a PRM file into the generator, for example to make variations of a favorite. You preview its step sequence before A or B changes.
 
 1. Select native target A or B and open one PRM file with PRM importieren….
-2. Inspect the preview and confirm the shown A/B target only if the step sequence matches.
+2. Read the preview of notes and articulations such as accent and slide. Confirm the displayed A/B target only if this is the sequence you want to apply there.
 3. Check the imported pattern in the grid. The other pattern and playback source are preserved. Cancelling or opening invalid input changes nothing.
 
 <a id="task-sysex-transfer"></a>
 
 #### Transfer a pattern directly and save it on the device
 
-The confirmed SysEx route works on the TB-3’s currently selected pattern buffer. The editor’s slot selector cannot verify or change the device selection.
+Transfer a pattern directly to the TB-3 instead of entering steps by hand. SysEx carries device-specific data over MIDI. The confirmed route changes the TB-3’s currently selected editing buffer; the editor cannot verify or change the device selection. Saving safely requires all the following steps.
 
 1. Back up important patterns. Choose A/B and the target in the editor and select that exact slot on the TB-3. Set Pattern Lock to OFF and stop its sequencer.
-2. Choose Aktuellen Slot lesen… and confirm the target and five read blocks. Do not change slots afterward.
-3. Confirm DT1-Schreiben bestätigen… and its warning. Wait for live read-back of all five DT1 blocks (196 bytes). Never resend after a mismatch or error.
+2. Choose Aktuellen Slot lesen… and verify the target and five read blocks. The editor needs the current data as a safe basis before writing. Do not change slots afterward.
+3. Confirm DT1-Schreiben bestätigen… and its warning. This writes the five DT1 data blocks (196 bytes each) into the pattern buffer. Wait for the editor to reread and compare all five (live read-back). Never resend after a mismatch or error.
 4. At STOP, press REALTIME REC exactly once. The display shows rEC. Play no notes, avoid PLAY/STOP and do not press a second time.
-5. Disconnect USB/MIDI directly from rEC and perform a regular cold start. Select a different slot then the target. Verify persistence with another RQ1 and a full backup.
+5. Disconnect USB/MIDI directly from rEC and perform a regular power-off and power-on (cold start). Select a different slot, then the target. Read the target again via RQ1 and create a full USB backup to verify that the pattern was stored permanently.
 
 - Persistence and 63 unchanged non-target slots were verified for test slot 34. Other slots were not individually accepted. The editor performs no automatic retry or restore.
 
@@ -402,63 +402,63 @@ The confirmed SysEx route works on the TB-3’s currently selected pattern buffe
 
 #### Resolve port, read and trust issues
 
-Check the physical connection first, then inspect the status of the affected value.
+If control values are missing or connection fails, start with the cable and MIDI ports. Then use Trust to see how reliable a displayed value is: read from the device, only sent, or assumed locally.
 
 1. Check power, direct USB, drivers and competing MIDI apps. Use Refresh ports and select the matching pair.
 2. If identity remains pending, check the ports again. For Not a TB-3, disconnect and choose the correct pair. For reconnect loops, try with Auto reconnect off.
 3. Stop playback. Wait for the initial read and any operation to finish. Try Read all readable again once stable. Some CC-only values remain a dash.
-4. For WRITTEN, pending values or conflicts, compare the read value with the local intention in Inspector. Resend a single value only deliberately with Live-Edit and confirmed identity.
+4. For WRITTEN (sent), Pending (not yet completed) or a conflict, check in Inspector whether the value read from the device matches your intended setting. Resend a single value only deliberately with Live-Edit and confirmed identity.
 
 <a id="task-runtime-help"></a>
 
 #### Fix startup errors or a blank Pattern Lab
 
-Check the complete package and the embedded editor’s runtime first.
+If the program fails to start or the bassline grid is blank, first check the supplied files and the Windows component that displays Pattern Lab. This avoids unnecessary changes to your sounds or patterns.
 
 1. For a missing DLL, extract the complete release again and check for the supplied runtime files beside the EXE.
-2. Install Microsoft Edge WebView2 Runtime if it is missing. For a missing bundle, check PatternLab/index.html and its assets within the release folder.
+2. Install Microsoft Edge WebView2 Runtime if missing: this Windows component displays Pattern Lab inside the editor. If the Pattern Lab files are missing, check PatternLab/index.html and its assets within the release folder.
 3. If the view stays blank, wait for initialization, check diagnostics and the bundle, and try the reload control available with --diagnostics. Back up data before manual repairs.
 
 <a id="task-play-help"></a>
 
 #### Check silence, stuck notes or a disabled Start
 
-Check separately whether the editor sends MIDI and whether you can hear audio from the TB-3.
+A silent setup does not necessarily mean the bassline is wrong: MIDI carries playing instructions, not audible sound. Check editor playback, instrument settings and the audio output separately.
 
 1. If Start is disabled, verify TB-3 identity and data for the selected source. In --diagnostics also check hardware release.
 2. If there is no sound, check channel 2, the audio output, volume and MIDI Clock Source = AUTO for the internal sequencer. For B, verify it exists and wait for the loop boundary.
-3. For stuck notes, use Stop then Panic. Restart deliberately after checking device stability and mode.
+3. If a note does not stop, press Stop then Panic to silence stuck notes. Restart deliberately once the device is stable and you have selected the correct playback mode.
 4. For DAW MIDI, check routing and channel 2. Capture diagnostics if the fault persists.
 
 <a id="task-pattern-help"></a>
 
 #### Diagnose import and generator failures
 
-Simplify the clip or generator constraints and check that A is a valid source.
+If import fails or the generator barely changes anything, start with a simple valid pattern A. Too many locked properties or too few editable steps may prevent the requested change.
 
 1. Check the format and MIDI note content on import failure. Export a monophonic 16- or 32-step clip or confirm options for polyphony and excess length.
-2. If MUTATE makes no change, check A, distance, seed and locks. Relax a lock or widen the step range if the target is unreachable.
+2. If MUTATE makes no change, check A, distance, Seed and locks. If Pitch, Rhythm, Accent and Slide are all locked, for example, the generator has no room to make changes. Relax a lock or widen the step range if the target distance is unreachable.
 3. Reusing a seed also requires the same source, distance, rhythm semantics, swap mode, masks and engine version. Start with an existing pattern or example.
 
 <a id="task-diagnostics"></a>
 
 #### Collect diagnostics for a reproducible issue
 
-Inspector, MIDI Monitor and the capability report complement the visible status messages.
+If an issue is repeatable, collect information for troubleshooting rather than changing random settings. Inspector shows where values came from, MIDI Monitor shows transmitted messages and the capability report lists available functions.
 
 1. Start the EXE with --diagnostics and reproduce the issue in as few steps as possible. Hardware playback requires explicit release.
 2. Inspect trust, origin, pending values, reference and conflicts in Inspector. Use Raw expert mode in MIDI Monitor if protocol details are needed.
-3. Export diagnostics writes capability-report.txt and session-log.txt to the data root. For recurring timeouts, check the diagnostics Read timeout setting.
+3. Choose Export diagnostics to save capability-report.txt and session-log.txt in the application data folder. This helps support understand available functions and what happened. For repeated timeouts, the diagnostic Read timeout setting may be relevant.
 4. Record the app and Windows versions, wiring, steps and status. Review the log for private information before sharing.
 
 <a id="task-transfer-help"></a>
 
 #### Troubleshoot rejected step guides, PRM or SysEx
 
-Read the native status line to see which operation stopped. Keep the working state and backup intact until you know the cause.
+If step-list creation, PRM comparison or direct transfer is rejected, the status line shows which operation stopped. Keep the working state and backup unchanged until you know why.
 
 1. Check A/B and let pending Pattern Lab changes synchronize. B must exist.
-2. For the step guide and PRM export, check length (1–32), grid and valid ties/pitches. A rejected PRM import preserves both patterns.
+2. For the step guide and PRM export, check length (1–32 steps), regular or triplet grid, valid ties and pitches. A rejected PRM import preserves both patterns.
 3. For PRM export use all 64 PRM files and a separate, new empty output folder. For the step list alone, use Step-Anleitung….
 4. After a SysEx error, read-back mismatch or uncertain device slot, avoid confirming writes or retrying the transfer. Record the state and follow the direct-transfer verification steps.
 

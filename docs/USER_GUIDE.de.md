@@ -18,11 +18,11 @@
 
 #### Editor installieren und orientieren
 
-Entpacke den Windows-x64-Release und lerne die Ansichten kennen, bevor du mit der TB-3 arbeitest.
+Richte den Editor einmal vollständig ein, damit du anschließend zwischen Klangbearbeitung, Presets und Bassline-Generator wechseln kannst. Du kannst dich zunächst ohne angeschlossene TB-3 mit der Oberfläche vertraut machen.
 
 1. Entpacke das vollständige ZIP an einen beschreibbaren Ort. EXE, Laufzeit-DLLs, PatternLab-Ordner, Lizenzen und Quellarchiv gehören zusammen.
 2. Starte TB-3 Standalone Editor.exe. Pattern Lab benötigt Microsoft Edge WebView2 Runtime.
-3. Öffne die Ansichten links. Bei weniger Platz zeigt das Mini-Layout P, S, E, L, D, PL und PN für Performance, Sound, Effects, Library, Device, Pattern Lab und Panic.
+3. Öffne links die Ansichten: Performance für Live-Regler, Sound für den Grundklang, Effects für Effekte, Library für Sounds, Device für die Verbindung, Pattern Lab für Basslines und Panic als Notstopp. Bei wenig Platz zeigt das Mini-Layout dafür P, S, E, L, D, PL und PN.
 4. Kontrolliere im Kopfbereich, dass Live-Edit aus ist. Beim Start sind Gerät und Wiedergabe inaktiv.
 
 - Zielplattform Windows 10/11 x64. Der dokumentierte Hardwaretest lief unter Windows 10 Pro 22H2. Die Installation auf einem Rechner ohne vorbereitete Laufzeitumgebung ist offen.
@@ -31,21 +31,21 @@ Entpacke den Windows-x64-Release und lerne die Ansichten kennen, bevor du mit de
 
 #### TB-3 verbinden und Werte lesen
 
-Verbinde eine Roland AIRA TB-3 direkt per USB. Das Bild zeigt die Port-Auswahl im Offline-Zustand.
+Damit du die Einstellungen deiner TB-3 am Rechner sehen und verändern kannst, muss der Editor das richtige Instrument erkennen und seine Werte einlesen. Verbinde die Roland AIRA TB-3 direkt per USB; das Bild zeigt die Anschlussauswahl ohne aktive Verbindung.
 
 1. Stoppe den Hardware-Sequencer, senke die Abhörlautstärke und schließe andere MIDI-Programme. Stelle an der TB-3 Kanal 2 ein.
 2. Öffne Device und wähle bei Bedarf Refresh ports.
 3. Wähle zusammengehörige TB-3-Eingangs- und Ausgangsports.
-4. Klicke Connect und warte auf den Geräte-Chip TB-3 sowie das Ende der automatischen Initiallesung.
+4. Klicke Connect. Warte, bis die Anzeige TB-3 bestätigt, dass das richtige Instrument erkannt wurde und das erste Auslesen seiner Einstellungen abgeschlossen ist. Erst dann kannst du gezielt Einstellungen verändern.
 5. Stoppe vor Read all readable die Wiedergabe. Aktiviere Auto reconnect nur bei Bedarf. Nach einem Reconnect sendet der Editor alte Änderungen nicht erneut.
 
 <a id="task-offline"></a>
 
 #### Ohne Gerät vorbereiten
 
-Die Library und Pattern Lab lassen sich für einen hardwarefreien Probelauf in einem isolierten Ordner verwenden.
+Du kannst unterwegs ohne TB-3 Sounds verwalten und Basslines komponieren. Ein separater Datenordner hält deine Experimente von deiner normalen Library fern; es werden keine MIDI-Signale ausgegeben.
 
-1. Starte die EXE mit --offline-data-dir und einem absoluten, separaten Datenordner in Anführungszeichen. Laufwerkswurzeln und der produktive Standardordner werden abgelehnt.
+1. Starte die EXE mit dem Zusatz --offline-data-dir und einem vollständigen Pfad zu einem separaten Datenordner in Anführungszeichen. Beispiel in einer Windows-Eingabeaufforderung im Programmordner: "TB-3 Standalone Editor.exe" --offline-data-dir "C:/TB3-Test". Laufwerkswurzeln und der normale Datenordner werden abgelehnt.
 2. Öffne Library für lokale Patches.
 3. Öffne Pattern Lab, lade ein Beispiel und bearbeite A oder B. In diesem Modus blockiert der Editor MIDI-Ports und MIDI-Ausgabe.
 
@@ -60,45 +60,45 @@ Die Library und Pattern Lab lassen sich für einen hardwarefreien Probelauf in e
 
 #### Performance-Regler gezielt einsetzen
 
-Cutoff, Resonance, Accent, Effect und Envelope X/Y eignen sich zum gezielten Verändern des Klangs am Gerät.
+Forme den Klang während einer Bassline: Cutoff macht den Filter dunkler oder heller, Resonance betont den Bereich um die Filterfrequenz, Accent beeinflusst die Betonung, Effect den Effektanteil und Envelope X/Y die Klangformung. Mit Live-Edit hörst du freigegebene Änderungen am Instrument.
 
 1. Öffne Performance und lies die angezeigten Werte und Trust-Zeilen. Unbekannte Werte erscheinen als „–“.
 2. Aktiviere Live-Edit erst nach bestätigter Geräte-Identität und abgeschlossener Initiallesung.
-3. Ändere einen freigegebenen Regler oder eine Achse des Envelope-Pads. Tuning hat einen Schreibpfad, Scatter Type/Depth bleiben ohne bestätigten Schreibpfad gesperrt.
+3. Ändere einen freigegebenen Regler oder eine Achse des Envelope-Pads und höre, wie sich der Klang verändert. Probiere etwa langsam Cutoff und dann Resonance. Tuning dient der Stimmung und ist schreibbar; Scatter Type/Depth bleiben ohne bestätigten Schreibweg gesperrt.
 4. Schalte Live-Edit vor dem bloßen Ansehen wieder aus. Gesamtpatch-Send ist gesperrt.
 
-- READ/VERIFIED bestätigen gelesene Werte. WRITTEN steht für gesendet, ASSUMED für lokal oder wiederhergestellt. Eine ausstehende Änderung oder einen Konflikt vor weiterem Schreiben prüfen.
+- Trust zeigt, wie sicher der Editor einen Wert kennt: READ/VERIFIED bestätigen gelesene Werte, WRITTEN bedeutet nur gesendet, ASSUMED lokal angenommen oder wiederhergestellt. Prüfe ausstehende Änderungen oder Konflikte vor weiterem Schreiben.
 
 <a id="task-sound"></a>
 
 #### Oszillatoren und Klanghüllkurve einstellen
 
-Der Sound-Tab bündelt die offiziellen Oszillator- und Klangparameter.
+Baue deinen Bass-Sound aus seinen Klangquellen auf: Sägezahn (Saw) für einen obertonreichen Klang, Rechteck (Square) für eine andere Klangfarbe und weißes oder rosa Rauschen für zusätzliche Textur. Decay beeinflusst das Abklingen, Volume die Lautstärke.
 
 1. Öffne Sound mit bestätigter Verbindung.
-2. Aktiviere mit Live-Edit gezielt die gewünschten Switches für Saw, Square, White Noise und Pink Noise und stelle ihre separaten Level ein.
+2. Aktiviere bei Live-Edit die gewünschten Klangquellen Saw, Square, White Noise und Pink Noise mit ihren Schaltern. Stelle ihre Level (Lautstärkeanteile) getrennt ein: Probiere zuerst Saw allein, dann etwas Rauschen dazu.
 3. Passe Decay und Volume an. Prüfe jeweils den angezeigten Wertzustand und schalte Live-Edit anschließend aus.
 
 <a id="task-effects"></a>
 
 #### Distortion, Delay und weitere Effekte einstellen
 
-Die ausgewählten Typen bestimmen, welche Parameter in Distortion, EFX 1 und EFX 2 sichtbar sind.
+Gib der Bassline Charakter oder Raum: Distortion erzeugt einen raueren Klang, Delay hörbare Wiederholungen und Reverb einen Raumeindruck. Wähle erst den Effekttyp; der Editor zeigt dann die dazu passenden Regler.
 
 1. Öffne Effects nach bestätigter Verbindung und aktiviere Live-Edit, wenn du Werte ändern möchtest.
-2. Wähle den Distortion-Typ für Bypass oder Overdrive/Distortion. Passe die sichtbaren Parameter im gewählten Modus an.
+2. Wähle den Distortion-Typ: Bypass schaltet den Effekt aus, Overdrive/Distortion macht den Bass rauer. Passe die sichtbaren Regler an und vergleiche den Klang mit und ohne Effekt.
 3. Wähle EFX 1 und EFX 2 unabhängig, zum Beispiel Delay und Reverb. Passe die benannten Parameter an. Bypass blendet die Slots aus. Bei unbekanntem Typ steht nur die sichere Typauswahl zur Verfügung.
 
 <a id="task-extended"></a>
 
 #### Extended Layer lesen und LFO Retrigger ändern
 
-Die optionalen VCF- und LFO-Werte beruhen auf Reverse Engineering. Sichere die TB-3 und kläre die Wiederherstellung vor einem Schreibversuch.
+Extended Layer zeigt zusätzliche Einstellungen für Filter (VCF) und automatische Klangbewegung (LFO). Sie wurden durch Untersuchung des Geräts erschlossen und sind keine vollständig bestätigten Schreibfunktionen. Sichere die TB-3 und kläre die Wiederherstellung vor jedem Schreibversuch.
 
 1. Scrolle in Sound zum Extended-Sicherheitsbereich.
 2. Schalte Enable Extended Layer ein. Das allein sendet nichts.
 3. Stoppe Playback und wähle Extended lesen bei bestätigter Verbindung. Die violetten EXT-Panels zeigen gespeicherte Patch-Werte.
-4. Ändere nur LFO Retrigger bei freigegebenem Live-Edit. VCF Cutoff/Resonance und die übrigen Extended-Werte sind schreibgeschützt.
+4. Ändere bei freigegebenem Live-Edit ausschließlich LFO Retrigger. Diese Einstellung betrifft den Neustart der automatischen Klangbewegung bei einer Note. VCF Cutoff/Resonance und alle übrigen Extended-Werte sind nur zum Ansehen, nicht zum Verändern freigegeben.
 
 ### Presetverwaltung
 
@@ -113,42 +113,42 @@ Die optionalen VCF- und LFO-Werte beruhen auf Reverse Engineering. Sichere die T
 
 #### Arbeitsstand als Patch speichern
 
-Save As legt eine neue .tb3patch-Datei an. Save kann nach Bestätigung die Arbeitsreferenz ersetzen.
+Speichere einen gelungenen Sound als Patch, also als Klangvorgabe auf dem Rechner. Save As erzeugt eine neue .tb3patch-Datei für eine Variante; Save aktualisiert nach Bestätigung den geladenen Patch.
 
 1. Wähle Save As, gib einen Namen ein und speichere eine neue Kopie.
-2. Verwende Save für die momentan geladene Arbeitsreferenz. Die Listenauswahl oder ein Filter ändert dieses Ziel nicht.
+2. Verwende Save, wenn du den derzeit geladenen Patch aktualisieren willst. Ein anderer Eintrag in der Liste oder ein Suchfilter ändert dieses Speicherziel nicht.
 3. Prüfe im Dialog die Zielversion und bestätige Replace nur für den passenden Patch. Die Vorgängerversion bleibt in Trash. Bei fehlender oder extern geänderter Referenz wechselt der Editor zu Save As.
 
-- Beide Speichervorgänge sind lokal. Complete bedeutet, dass die erforderlichen Werte bekannt sind. Partial kann beispielsweise bei reinen CC-Werten auftreten.
+- Beide Aktionen speichern nur auf dem Rechner. Complete bedeutet, dass die erforderlichen Werte bekannt sind. Partial bedeutet, dass Werte fehlen können, etwa wenn sie nur über MIDI-Control-Change (CC) gesendet werden können.
 
 <a id="task-patch-receive"></a>
 
 #### Patch von der TB-3 übernehmen
 
-Receive liest die offiziellen Datenblöcke vollständig und legt erst danach eine neue lokale Datei an.
+Wenn dir der aktuelle Klang deiner TB-3 gefällt, kannst du mit Receive die auslesbaren Einstellungen als neuen Patch auf dem Rechner festhalten. Erst nach vollständigem Lesen der offiziellen Datenblöcke wird eine Datei angelegt.
 
 1. Verbinde die TB-3, warte auf die bestätigte Identität und stoppe die Wiedergabe.
-2. Klicke Receive und warte auf die Abschlussmeldung.
+2. Klicke Receive, um die Klangwerte von der TB-3 auf den Rechner zu holen. Warte auf die Abschlussmeldung, bevor du nach dem neuen Patch suchst.
 3. Suche den neuen Eintrag in Library. Unvollständige Reads, ungültige Daten oder ein Timeout legen keine Datei an. Ein erfolgreicher Patch kann Partial sein.
 
 <a id="task-patch-find"></a>
 
 #### Patches finden, vergleichen und lokal laden
 
-Bereite einen Sound im Arbeitsstand vor und prüfe Unterschiede, bevor du am Instrument etwas änderst.
+Finde beispielsweise deinen Lieblingsbass, vergleiche ihn mit den gerade angezeigten Einstellungen und lade ihn zur Vorbereitung in den Editor. Load locally verändert nicht den Klang am Instrument.
 
 1. Suche in Library nach Name, Kategorie, Tags oder Notes.
 2. Schränke die Treffer bei Bedarf mit Favorites only ein.
-3. Wähle einen Patch und lies im Vergleich nur die Abweichungen zwischen Patch, Working und Trust.
+3. Wähle einen Patch. Der Vergleich zeigt nur Unterschiede: Patch ist der gespeicherte Klangwert, Working der aktuell im Editor stehende Wert, Trust sein Bestätigungsstatus. So erkennst du beispielsweise einen anderen Cutoff-Wert.
 4. Wähle Load locally, um die bekannten Werte nach Validierung lokal zu übernehmen. Es wird kein MIDI gesendet. Fehlende Werte bleiben unverändert und ohne Patch-Referenz.
 
 <a id="task-patch-metadata"></a>
 
 #### Patches benennen, markieren und duplizieren
 
-Nutze Metadaten zum Wiederfinden und Duplicate für eine unabhängige Kopie.
+Gib Sounds verständliche Namen und Stichwörter, etwa Acid, weich oder Live-Set. So findest du sie später schnell wieder. Mit Duplicate erzeugst du eine eigene Kopie, um eine neue Klangidee getrennt zu verwalten.
 
-1. Wähle einen Patch und öffne Metadata. Ändere Name, kommaseparierte Tags, Favorite, Kategorie oder Notes und speichere.
+1. Wähle einen Patch und öffne Metadata (Informationen zum Sound). Gib ihm einen Namen, Tags durch Kommas getrennt, markiere ihn als Favorite, wähle eine Kategorie oder hinterlege unter Notes eine Notiz, etwa für welchen Track er gedacht ist. Speichere.
 2. Mit Rename kannst du nur den Namen ändern.
 3. Wähle Duplicate für eine eigene Datei mit neuer ID und den originalen Klangdaten.
 
@@ -156,21 +156,21 @@ Nutze Metadaten zum Wiederfinden und Duplicate für eine unabhängige Kopie.
 
 #### Patch in den Papierkorb legen und zurückholen
 
-Trash ist ein lokaler Papierkorb ohne automatische Löschung. Auch ältere Save-Versionen sind dort auffindbar.
+Räume deine Preset-Liste auf, ohne einen Sound endgültig zu verlieren. Trash verschiebt lokale Dateien in den Papierkorb, der nicht automatisch geleert wird. Auch Vorgängerversionen von Save lassen sich dort wiederfinden.
 
 1. Wähle den Patch, klicke Trash und bestätige Move to Trash.
 2. Wähle im Papierkorb den gewünschten Eintrag und klicke Restore.
-3. Bei gleicher Zieldatei stellt Keep both unter neuem Dateinamen wieder her. Abort belässt beide Dateien unverändert.
+3. Ist der ursprüngliche Dateiname schon vergeben, wähle Keep both, um beide Versionen unter getrennten Namen zu behalten. Abort bricht ab und lässt beide Dateien unverändert.
 
 <a id="task-data-recovery"></a>
 
 #### Patch-Dateien sichern und Sitzung wiederherstellen
 
-Der Editor speichert den Arbeitsstand alle fünf Sekunden und beim regulären Schließen.
+Schütze deine Sounds und Basslines vor Datenverlust. Der Editor speichert den Arbeitsstand alle fünf Sekunden und beim regulären Schließen; eine zusätzliche Kopie deiner Dateien schützt dich auch bei Problemen mit dem Rechner.
 
 1. Sichere .tb3patch-Dateien im Ordner %APPDATA%/TB3Editor/Library über den Explorer. TB3EDITOR_DATA_DIR kann den Datenstamm verlegen.
 2. Kopiere Patches bei Bedarf in Library und ändere Suche/Filter oder starte neu, damit sie erscheinen.
-3. Prüfe nach einem Neustart wiederhergestellte Werte und Absichten. Sie sind unbestätigt und werden nicht erneut gesendet.
+3. Prüfe nach einem Neustart, welche Werte und beabsichtigten Änderungen wiederhergestellt wurden. Sie zeigen den letzten Arbeitsstand, nicht zwingend den aktuellen Hardware-Sound. Sie sind unbestätigt und werden nicht erneut gesendet.
 4. Sichere defekte .bad-Dateien zur Diagnose und prüfe Ordnerrechte, Speicherplatz und parallel laufende Instanzen. PatternLab enthält current.tb3pattern und previous.tb3pattern.
 
 ### Pattern Lab und Generator V5
@@ -189,22 +189,22 @@ Der Editor speichert den Arbeitsstand alle fünf Sekunden und beim regulären Sc
 
 #### Eine erste Bassline öffnen
 
-Lade eine vorhandene Bassline als Quelle A. Schon offline kannst du ihre Steps anschauen und verändern.
+Starte mit einem musikalischen Motiv statt mit einem leeren Raster. Quelle A ist deine Ausgangsbassline; ihre Steps sind die Positionen im wiederholten Notenmuster. Du kannst sie auch ohne TB-3 ansehen und verändern.
 
 1. Öffne Pattern Lab und warte, bis die eingebettete Ansicht bereit ist.
 2. Wähle Beispiele … für ein mitgeliefertes Pattern oder LOAD für eine eigene Datei.
 3. Setze BPM zwischen 40 und 300.
-4. Prüfe Pitch, Gate, Accent und Slide in A. Für das Anhören an der TB-3 nutze den globalen Transport.
+4. Lies das Raster in A: Pitch ist die Tonhöhe, Gate unterscheidet Note, Pause (Rest) und gehaltene Note (Tie). Accent betont eine Note, Slide lässt Übergänge gleiten. Höre das Pattern mit dem globalen Transport auf der TB-3 an.
 
 <a id="task-midi-import"></a>
 
 #### Eine MIDI-Bassline importieren und prüfen
 
-Ein monophoner Clip mit 16 oder 32 Sechzehntel-Steps ist ein guter Ausgangspunkt.
+Verwende eine Bassline aus deiner DAW (Musiksoftware) als Ausgangspunkt im Generator. Am besten eignet sich ein Clip mit einer Note zur gleichen Zeit und 16 oder 32 Sechzehntel-Steps. Der Import übersetzt ihn in das Step-Raster.
 
-1. Wähle Accent ≥, anfangs 100, dann SMF importieren… und eine .mid/.midi-Datei (Format 0 oder 1, bis 128 KiB). LOAD unterstützt ebenfalls MIDI.
+1. Stelle Accent ≥ zunächst auf 100: MIDI-Noten ab dieser Anschlagstärke werden als Accent übernommen. Wähle SMF importieren… und eine .mid/.midi-Datei (Format 0 oder 1, bis 128 KiB). LOAD kann ebenfalls MIDI öffnen.
 2. Bei Polyphonie wähle bewusst höchste oder tiefste Note pro Step. Bei mehr als 32 Steps kannst du ausdrücklich die ersten 32 übernehmen.
-3. Lies Importannahmen zu Quantisierung, Längen/Ties, Accent, Slide, Grundton und erkannten Wiederholungen.
+3. Lies die Importannahmen: Wie wurden Noten auf das Raster gelegt (Quantisierung), gehaltene Noten (Ties), Accent und Slide erkannt, welcher Grundton und welche Wiederholung wurden angenommen? Prüfe, ob das Ergebnis zu deiner Bassline passt.
 
 - Microtiming, Swing, exakte Velocity und individuelle Gate-Dauer bleiben nicht erhalten. Gleich hohe Slides können beim Rückimport als Ties erscheinen.
 
@@ -212,10 +212,10 @@ Ein monophoner Clip mit 16 oder 32 Sechzehntel-Steps ist ein guter Ausgangspunkt
 
 #### Pattern- oder Projekt-JSON laden
 
-Ein JSON-Projekt kann Verlauf für die laufende Sitzung mitbringen. Der native Arbeitsspeicher sichert einen anderen Umfang.
+Öffne eine früher gespeicherte Bassline oder ein Generatorprojekt. JSON ist hier lediglich ein Dateiformat; ein Projekt kann frühere Varianten für diese Sitzung mitbringen. Die automatische Arbeitsdatei speichert andere Informationen.
 
 1. Wähle LOAD und eine .apl.json oder .apl-project.json.
-2. Prüfe Quelle A und bei einem Projekt gegebenenfalls den importierten Verlauf.
+2. Prüfe Quelle A im Raster. Wenn du ein Projekt geöffnet hast, stehen gegebenenfalls auch frühere Versionen im Verlauf bereit.
 3. Sichere bei Bedarf den nativen Arbeitsstand current.tb3pattern. Version 2 speichert A/B, ausgewählten Slot und Quelle, Tempo und Generatorparameter. Version 1 bleibt lesbar.
 
 - Generierungsverlauf, Masken und manuelle Undo/Redo-Stapel aus dem nativen Arbeitsstand kommen beim Neustart nicht zurück.
@@ -224,11 +224,11 @@ Ein JSON-Projekt kann Verlauf für die laufende Sitzung mitbringen. Der native A
 
 #### A und B von Hand bearbeiten
 
-Forme eine Bassline Step für Step oder lege mit B aus A anlegen eine unabhängige Kandidatenkopie an.
+Spiele mit Tonhöhe, Pausen, gehaltenen Noten, Betonungen und gleitenden Übergängen wie an einem Step-Sequencer. A ist dein Ausgangsmotiv; mit B aus A anlegen kannst du eine zweite Idee ausprobieren, ohne A zu verändern.
 
 1. Lade A. Bearbeite A direkt oder wähle B aus A anlegen.
-2. Wähle einen Step oder klicke ins Raster. Die Pitch-Fläche setzt eine Note. Gate wechselt Rest → Note → zulässiger Tie → Rest. Accent und Slide sind eigene Zellen.
-3. Nutze Pitch, Oktave, Rotate, Transpose und Last Step. Die Länge liegt bei 1–64. Verlängern ergänzt Pausen, Kürzen lässt sich rückgängig machen.
+2. Wähle einen Step oder klicke ins Raster. Pitch setzt eine Note auf der gewünschten Tonhöhe. Gate wechselt zwischen Pause (Rest), neu gespielter Note und zulässiger gehaltener Note (Tie), dann wieder Pause. Accent betont, Slide verbindet Noten gleitend; beide haben eigene Zellen.
+3. Mit Pitch und Oktave änderst du die Tonhöhe; Rotate verschiebt das Muster zyklisch im Raster, Transpose versetzt die gesamte Bassline in der Tonhöhe. Last Step bestimmt die Länge (1–64). Verlängern fügt Pausen hinzu, Kürzen kannst du rückgängig machen.
 4. Nutze Undo/Redo der gewählten Seite. A-Änderungen werden neue Verlaufsknoten. B hat einen separaten manuellen Undo-Stapel.
 
 - Eine Bindung am ersten Step oder nach einer Pause normalisiert zu einer Pause. Manuelle Edits bleiben auch mit aktiven Masken möglich.
@@ -237,45 +237,45 @@ Forme eine Bassline Step für Step oder lege mit B aus A anlegen eine unabhängi
 
 #### Mit Generator V5 eine Variante erzeugen
 
-MUTATE entwickelt aus A einen Kandidaten B. Die Distanz dient zur Orientierung beim Hören.
+Lass den Generator aus deiner Bassline A eine neue Version B vorschlagen, etwa für den zweiten Teil eines Tracks. Der Abstand bestimmt, wie stark B sich ungefähr von A unterscheiden soll; der Seed liefert unterschiedliche Vorschläge bei gleicher Vorgabe. A bleibt erhalten, bis du B bewusst übernimmst.
 
-1. Wähle Abstand 5–120 %. Beginne bei Variante (25–35 %, Standard 30 %). Nuance (10–15 %) passt für kleine Änderungen, Geschwister (45–60 %) für eigenständigere Antworten. Zwischen den Zonen greift die nächste Methode.
-2. Setze Seed (Standard 7) und wähle Rhythmus-Semantik. step-fest behält Pitch/Accent/Slide am Step. 303-Liste legt die geordnete Notenliste über die neue Zeitliste.
-3. Klicke MUTATE oder drücke M.
-4. Prüfe B, markierte Unterschiede und D (Rhythm/Pitch/Accent/Slide). Material-D berücksichtigt zusätzlich Rotation und begrenzte Transposition.
+1. Stelle Abstand (5–120 %) ein: Wie stark soll sich der neue Basslauf vom Original unterscheiden? Beginne mit Variante (25–35 %, Standard 30 %) für eine erkennbare Antwort auf A. Nuance (10–15 %) eignet sich für einen kleinen Fill, Geschwister (45–60 %) für eine eigenständigere Bassline. Zwischen den Bereichen gilt die nächstgelegene Methode.
+2. Seed (Standard 7) ist die Startnummer für die Auswahl der Änderungen, kein Klangregler: Nur den Seed von 7 auf 8 ändern, um bei gleichem Abstand eine andere Idee zu suchen. Rhythmus-Semantik bestimmt, was bei einer Rhythmusänderung mit Noten, Accent und Slide passiert: step-fest hält sie am jeweiligen Step (z. B. C auf Step 1); 303-Liste hält ihre Reihenfolge und verteilt sie auf das neue Timing (z. B. C–G–C bleibt ein melodisches Motiv).
+3. Klicke MUTATE oder drücke M. Der Vorschlag erscheint in B; A bleibt als Vergleich erhalten. Probiere bei Bedarf einen anderen Seed, ohne den Abstand zu ändern.
+4. Prüfe die markierten Änderungen in B und höre A und B an. D zeigt die gemessene Gesamtdistanz, die Einzelbalken Rhythm/Pitch/Accent/Slide zeigen, welche musikalischen Eigenschaften sich unterscheiden. Material-D berücksichtigt zusätzlich zyklisches Verschieben und begrenztes Transponieren, damit ähnliche Motive besser erkennbar bleiben. Die Zahlen bewerten nicht, ob die Musik gut klingt.
 
-- 100 % bezieht sich auf den Median von 300 deterministischen Vergleichspatterns gleicher Länge und Skala. Für Wiederholbarkeit halte Quelle, Seed, Abstand, Semantik, Schichttausch, Masken und Engine-Version fest.
+- 100 % heißt nicht, dass alle Noten geändert werden. Der Maßstab ist die mittlere Distanz (Median) zu 300 reproduzierbar erzeugten Zufallspatterns mit gleicher Länge und Skala. Gleiche Quelle, gleicher Seed und dieselben Einstellungen ergeben bei gleicher Generator-Version dasselbe Ergebnis. Halte Quelle, Seed, Abstand, Rhythmus-Semantik, Schichttausch, Masken und Engine-Version fest.
 
 <a id="task-locks"></a>
 
 #### Einen Fill auf die letzten vier Steps begrenzen
 
-Mit Layer-Locks und Step-Maske bewahrst du den Rest deiner Bassline.
+Erzeuge einen kleinen Fill am Taktende, ohne das Hauptmotiv umzubauen. Layer Locks sind Sperren für musikalische Eigenschaften wie Tonhöhe; die Step-Maske bestimmt, an welchen Positionen der Generator überhaupt Änderungen versuchen darf.
 
-1. Lade 16 Steps und sperre Pitch mit [L], wenn die Noten gleich bleiben sollen. Weitere [L] schützen Rhythm, Accent oder Slide.
-2. Ziehe über die Step-Nummern 13–16.
-3. Wähle Nuance und probiere Seeds mit MUTATE. Höre die beste Version an und speichere sie mit KEEP.
+1. Lade 16 Steps. Klicke [L] neben Pitch, wenn der Generator die Tonhöhen nicht verändern darf. [L] neben Rhythm schützt das Spiel-/Pausenmuster, Accent die Betonungen, Slide die gleitenden Übergänge. Sperre nur, was musikalisch gleich bleiben soll.
+2. Ziehe über die Step-Nummern 13–16, damit die erlaubten Änderungen nur am Taktende stattfinden können. So bleibt der Anfang der Bassline erhalten.
+3. Wähle Nuance und probiere verschiedene Seed-Nummern mit MUTATE. Suche einen Fill, der sich gut an den Anfang anschließt. Höre die beste Version an und übernimm sie mit KEEP.
 4. Wähle Maske zurücksetzen, um Sperren und Bereich aufzuheben.
 
-- Nuance, Variante, Geschwister und Nuance Explorer respektieren die Maske. Neuinterpretation und Fremd ignorieren sie. Bei unerreichbarem Ziel zeigt der Editor den erreichten oder geschätzten Maximalabstand.
+- Nuance, Variante, Geschwister und Nuance Explorer respektieren Sperren und Step-Bereich; du selbst kannst die Steps weiterhin von Hand ändern. Achtung: Neuinterpretation und Fremd ignorieren die Maske. Ist die gewünschte Distanz mit den Sperren nicht erreichbar, zeigt der Editor den erreichten oder geschätzten Maximalabstand.
 
 <a id="task-neighbors"></a>
 
 #### Im Nuance Explorer eine kleine Änderung finden
 
-Durchsuche gültige, unterschiedliche Nachbarn, die jeweils genau einen Eingriff von A entfernt sind.
+Wenn dir eine Bassline fast gefällt, suche gezielt eine kleine Änderung statt einer völlig neuen Version. Der Nuance Explorer zeigt unterschiedliche gültige Varianten, die jeweils genau einen Eingriff von A entfernt sind, etwa eine andere Betonung.
 
 1. Öffne den Nuance Explorer in Pattern Lab.
-2. Wähle alle Schichten oder Rhythm, Pitch, Accent beziehungsweise Slide.
+2. Prüfe alle Schichten oder filtere gezielt: Wähle zum Beispiel Accent, wenn du nur eine Betonung ändern willst, oder Pitch für eine andere Tonhöhe. Rhythm betrifft Noten/Pausen, Slide die gleitenden Übergänge.
 3. Blättere mit ←/→ durch die nach Distanz geordneten Nachbarn. Vergleiche die Änderung in B, bevor du sie übernimmst.
 
 <a id="task-reinterpret"></a>
 
 #### Groove neu vertonen oder ein Motiv umformulieren
 
-Neuinterpretation (70–85 %) und Fremd (95–120 %) sind experimentelle Generatorzonen und ignorieren Layer-Locks und Step-Masken.
+Erfinde einen neuen Basslauf über den alten Groove oder verwandle die Phrasierung eines Motivs. Neuinterpretation (70–85 %) und Fremd (95–120 %) sind experimentelle Bereiche für größere Sprünge; beide ignorieren Layer Locks und Step-Masken.
 
-1. Wähle unter Schichttausch Rhythmus behalten / Pitch ersetzen, Pitch behalten / Rhythmus ersetzen oder Rhythmus + Accent behalten / Pitch ersetzen.
+1. Wähle den Schichttausch nach dem musikalischen Ziel: Rhythmus behalten / Pitch ersetzen für denselben Groove mit neuen Noten; Pitch behalten / Rhythmus ersetzen für dein Motiv in einer neuen Phrasierung; Rhythmus + Accent behalten / Pitch ersetzen für neue Noten bei gleichem Groove und gleicher Betonung.
 2. Probiere mit MUTATE mehrere Seeds und vergleiche Groove, Betonungen oder Phrasierung mit A. Bei zu großer Abweichung kann Variante mit Pitch-Lock besser passen.
 3. Wähle Fremd, um alle Schichten anhand der groben Dichte, des Notenvorrats und der Artikulation von A neu zu erzeugen. Schichttausch hat dabei keinen Einfluss.
 
@@ -283,10 +283,10 @@ Neuinterpretation (70–85 %) und Fremd (95–120 %) sind experimentelle Generat
 
 #### Kandidaten anhören, behalten und im Verlauf zurückgehen
 
-B kann vor KEEP bearbeitet und auf der TB-3 abgespielt werden.
+Vergleiche deinen ursprünglichen Basslauf A mit dem Vorschlag B, bearbeite B bei Bedarf und höre beide an. KEEP macht eine gelungene Idee zum neuen Ausgangspunkt; der Verlauf hilft dir, ältere A-Versionen wiederzufinden.
 
 1. Wähle A/B oder Tab im Pattern Lab für B. Bei laufendem A ändert sich die Wiedergabe an der Loop-Grenze.
-2. Wähle KEEP oder Enter, um B zur neuen Quelle A und zum Verlaufsknoten zu machen.
+2. Wähle KEEP oder Enter erst, wenn dir B musikalisch gefällt. B wird zum neuen A, erscheint im Verlauf und ist die Grundlage für den nächsten MUTATE-Vorschlag.
 3. Wähle stattdessen Verwerfen oder Esc, um B zu entfernen. Wenn B gewählt war, springt die Quelle bei KEEP oder Verwerfen zu A.
 4. Nutze Undo/Redo oder einen Verlaufsknoten für A. B nutzt seinen eigenen manuellen Stapel. Exportiere gute A-Stände und notiere Generatorparameter für reproduzierbare Songteile.
 
@@ -304,11 +304,11 @@ B kann vor KEEP bearbeitet und auf der TB-3 abgespielt werden.
 
 #### A oder B auf der TB-3 anhören
 
-Nutze den globalen Transport auf jedem Tab. Pattern Lab spielt MIDI-Noten, Accent über Velocity und Slide als kurze Legato-Überlappung.
+Höre deine Bassline mit dem echten Klang der TB-3, bevor du dich für eine Variante entscheidest. Der gemeinsame Transport (Start/Stop) steht auf jedem Tab bereit. Pattern Lab sendet MIDI-Noten, Accent über die Anschlagstärke und Slide als kurze Notenüberlappung für gleitende Übergänge.
 
 1. Verbinde die TB-3, bestätige die Identität und setze das Tempo in Pattern Lab.
 2. Wähle im globalen Quellenfeld Pattern Lab · Quelle A oder Pattern Lab · Kandidat B. B muss vorhanden sein.
-3. Drücke global Start, oder Leertaste mit Fokus in Pattern Lab. A/B-Wechsel greifen zur nächsten Loop-Grenze.
+3. Drücke global Start oder die Leertaste, wenn Pattern Lab aktiv ist. Wechselst du beim Anhören zwischen A und B, spielt die neue Version ab dem nächsten Beginn der Schleife weiter statt mitten im Takt zu springen.
 4. Drücke global Stop zum Beenden. Bei Hängern nutze Panic. Stoppe vor Receive und Read all readable.
 
 - Im Normalmodus gibt Start die laufende Session frei. Mit --diagnostics ist zusätzlich die Hardwarefreigabe erforderlich. Tabwechsel unterbricht Playback nicht.
@@ -317,11 +317,11 @@ Nutze den globalen Transport auf jedem Tab. Pattern Lab spielt MIDI-Noten, Accen
 
 #### Internen TB-3-Sequencer mit MIDI Clock starten
 
-Der Editor sendet Transport und Clock. Die Pattern-Auswahl erfolgt direkt an der TB-3.
+Lass die TB-3 ihre eigenen gespeicherten Patterns zum Tempo des Editors spielen. MIDI Clock ist der gemeinsame Taktschlag; der Editor sendet Tempo sowie Start/Stop, aber du wählst das Pattern am Instrument.
 
 1. Setze MIDI Clock Source am Gerät auf AUTO und wähle dort den gewünschten Pattern-Slot.
 2. Wähle global TB-3 · interner Sequencer. Beim Wechsel zwischen Pattern Lab und TB-3 stoppt die alte Quelle.
-3. Drücke bewusst erneut Start. Clock läuft mit dem Pattern-Lab-Tempo, 24 PPQN. Der Status meldet den gesendeten Start als unbestätigt.
+3. Drücke bewusst erneut Start. Die Clock gibt der TB-3 das Tempo von Pattern Lab vor (24 MIDI-Taktimpulse pro Viertelnote, 24 PPQN). Der Status meldet den gesendeten Start als unbestätigt: Prüfe am Gerät, ob es tatsächlich spielt.
 4. Drücke Stop, um Transport und Clock zu beenden. Panic sendet zusätzlich All Sound Off.
 
 - Der Editor folgt keiner eingehenden DAW-Clock. Nach Start oder Reconnect gibt es kein automatisches Playback.
@@ -330,12 +330,12 @@ Der Editor sendet Transport und Clock. Die Pattern-Auswahl erfolgt direkt an der
 
 #### A als MIDI-Datei für die DAW exportieren
 
-Der native SMF-Export rendert Quelle A in die TB-03/TB-3-Dateivorgabe für eine MIDI-Spur.
+Nimm eine gelungene Bassline als MIDI-Clip mit in deine DAW, um sie dort zu arrangieren. SMF (Standard MIDI File) enthält Noten und Spielinformationen statt Audio; der Export nutzt die TB-03/TB-3-Dateivorgabe für Quelle A.
 
 1. Prüfe A und BPM. Nutze KEEP zuerst, wenn du B exportieren willst.
 2. Wähle SMF exportieren… über der eingebetteten Ansicht.
 3. Speichere eine .mid-Datei und bestätige ein Überschreiben nur bei Bedarf.
-4. Importiere die Datei in die DAW und route sie für die TB-3 auf MIDI-Kanal 2.
+4. Importiere die .mid-Datei in eine MIDI-Spur deiner DAW und stelle deren Ausgang für die TB-3 auf MIDI-Kanal 2. So kannst du die Noten im Arrangement bearbeiten und den Sound am Instrument abspielen.
 
 - Die Datei enthält einen Loop, Format 0, 96 PPQ, Kanal 1, Velocity 64/127, 50 % Gate, 10 % Slide-Überlappung und CC#102 bei Slide-Zielen. A/B-Livewiedergabe nutzt Kanal 2 ohne diesen Slide-CC.
 
@@ -343,11 +343,11 @@ Der native SMF-Export rendert Quelle A in die TB-03/TB-3-Dateivorgabe für eine 
 
 #### Step-Anleitung für die manuelle Eingabe erstellen
 
-Step-Anleitung… speichert in 0.3.0 eine einzelne Markdown-Datei direkt aus A oder B. Ein Backup ist dafür entbehrlich.
+Wenn du lieber am Instrument programmierst, erstelle mit Step-Anleitung… in Version 0.3.0 eine lesbare Liste der einzugebenden Noten, Pausen und Artikulationen aus A oder B. Du brauchst dafür kein Backup; die Datei allein verändert nichts an der TB-3.
 
 1. Wähle natives A oder B und das Ziel per Bank/Platz. Diese Auswahl ist unabhängig von der Wiedergabe. B muss vorhanden sein.
 2. Klicke Step-Anleitung… und speichere STEP-GUIDE.md oder einen eigenen .md-Dateinamen.
-3. Öffne die Datei und prüfe Quelle, Ziel und Schrittfolge. Ausstehende Bearbeitung zuerst synchronisieren.
+3. Öffne die Datei in einem Texteditor. Prüfe, ob A/B, Bank/Platz und die Reihenfolge der einzugebenden Steps stimmen. Warte zuvor, bis ausstehende Pattern-Lab-Änderungen in der Hauptansicht angekommen sind.
 4. Gib die Steps an der TB-3 im üblichen STEP REC ein und prüfe das Ergebnis dort.
 
 - Unterstützt werden 1–32 Steps, normales/triolisches Raster und relevante MIDI-Tonhöhen 12–96 (C0–C6). Ungültige Ties, Tonhöhen, Raster oder Längen führen zu einer Ablehnung ohne Ausgabe. Der Vorgang sendet kein MIDI.
@@ -356,11 +356,11 @@ Step-Anleitung… speichert in 0.3.0 eine einzelne Markdown-Datei direkt aus A o
 
 #### PRM-Vergleichsdatei mit vollständigem Backup erzeugen
 
-PRM exportieren… bereitet den erwarteten Zustand eines Zielslots in zwei lokalen Dateien vor.
+Vergleiche nach manueller Eingabe, ob das gespeicherte Hardware-Pattern dem Entwurf entspricht. PRM ist das Pattern-Dateiformat der TB-3; PRM exportieren… erzeugt lokal eine erwartete Ziel-Datei und einen Prüfbericht, keine Datei zum direkten Wiederherstellen am Instrument.
 
 1. Erstelle ein vollständiges USB-Backup mit 64 PRM-Dateien. Wähle natives A/B und überprüfe Bank/Platz. Der Standard ist Slot 34, Bank 5 / Platz 2.
 2. Klicke PRM exportieren… und wähle erst den Backup-Ordner, dann einen neuen leeren Ausgabeordner.
-3. Prüfe manifest.json und die eine Ziel-Datei TB3_PTN<n>.PRM. Die SHA-256-Prüfung deckt das vollständige Backup ab. Die Zielvorlage bewahrt GATE_WIDTH, BANK, PATCH, inaktive Steps und latente Rest-Tonhöhen.
+3. Prüfe manifest.json (Prüfprotokoll) und die eine Ziel-Datei TB3_PTN<n>.PRM. Digitale Fingerabdrücke (SHA-256) prüfen das gesamte Backup. Die Vorlage erhält GATE_WIDTH, BANK, PATCH, inaktive Steps und intern gespeicherte Tonhöhen von Pausen.
 4. Nutze nach manueller Eingabe ein neues vollständiges Backup zum Soll-Ist-Vergleich. Der einzelne Export ist keine Restore-Datei.
 
 - Es gelten die Step-Grenzen der manuellen Anleitung. F2 steht quellseitig für Slide/Tie, F3 für Rest und F4 für Accent. Das Original-Backup bleibt unverändert. Kein Restore und keine MIDI-Ausgabe.
@@ -369,23 +369,23 @@ PRM exportieren… bereitet den erwarteten Zustand eines Zielslots in zwei lokal
 
 #### Ein PRM als Pattern A oder B importieren
 
-Der Rückimport prüft eine Datei und zeigt die Schrittfolge, bevor sie in das gewählte Ziel übernommen wird.
+Hole ein in einer PRM-Datei gespeichertes TB-3-Pattern zurück in den Generator, etwa um aus einem Lieblingspattern neue Varianten zu machen. Du siehst die Notenfolge zur Kontrolle, bevor A oder B geändert wird.
 
 1. Wähle natives Ziel A oder B und öffne mit PRM importieren… eine PRM-Datei.
-2. Prüfe die Vorschau und bestätige das angezeigte A/B-Ziel nur bei passender Schrittfolge.
+2. Lies die Vorschau der Noten und Artikulationen wie Accent und Slide. Bestätige das angezeigte A/B-Ziel nur, wenn du genau diese Schrittfolge dort übernehmen möchtest.
 3. Kontrolliere im Raster das übernommene Pattern. Gegenpattern und Wiedergabequelle bleiben erhalten. Abbruch oder eine ungültige Datei ändern nichts.
 
 <a id="task-sysex-transfer"></a>
 
 #### Pattern direkt übertragen und am Gerät speichern
 
-Der bestätigte SysEx-Weg arbeitet am aktuell gewählten TB-3-Patternpuffer. Die Slot-Auswahl im Editor überprüft oder ändert die Geräteauswahl nicht.
+Übertrage ein Pattern direkt an die TB-3, statt die Steps von Hand einzutippen. SysEx sind MIDI-Nachrichten für gerätespezifische Daten. Der bestätigte Weg verändert den aktuell gewählten Arbeitsspeicher (Patternpuffer) der TB-3; der Editor kann die Geräteauswahl weder prüfen noch ändern. Sicheres Speichern erfordert alle folgenden Schritte.
 
 1. Sichere wichtige Patterns. Wähle A/B und Ziel im Editor und exakt denselben Slot am Gerät. Stelle Pattern Lock auf OFF und stoppe den Sequencer.
-2. Wähle Aktuellen Slot lesen… und prüfe Ziel und fünf gelesene Blöcke. Wechsle den Slot danach nicht.
-3. Bestätige DT1-Schreiben bestätigen… samt Warnung. Warte auf vollständigen Live-Read-back der fünf DT1-Blöcke (196 Byte). Bei Abweichung oder Fehler nicht erneut senden.
+2. Wähle Aktuellen Slot lesen… und prüfe das Ziel und die fünf gelesenen Datenblöcke. Der Editor benötigt die aktuellen Daten als sichere Grundlage, bevor er schreibt. Wechsle den Slot danach nicht.
+3. Bestätige DT1-Schreiben bestätigen… samt Warnung. Damit schreibst du die fünf DT1-Datenblöcke (je 196 Byte) in den Patternpuffer. Warte, bis der Editor alle fünf erneut gelesen und verglichen hat (Live-Read-back). Bei Abweichung oder Fehler nicht erneut senden.
 4. Speichere bei STOP mit genau einem Druck auf REALTIME REC. Das Display zeigt rEC. Keine Noten spielen, kein PLAY/STOP und kein zweiter Druck.
-5. Trenne direkt aus rEC USB/MIDI und führe einen regulären Kaltstart aus. Wähle einen anderen Slot, dann das Ziel, und prüfe die Speicherung mit erneutem RQ1 und vollständigem Backup.
+5. Trenne direkt aus rEC USB/MIDI und schalte die TB-3 regulär aus und wieder ein (Kaltstart). Wähle einen anderen Slot, dann das Ziel. Lies das Ziel erneut per RQ1 und erstelle ein vollständiges USB-Backup, um zu prüfen, ob das Pattern dauerhaft gespeichert wurde.
 
 - Persistenz und 63 unveränderte Nebenslots sind für Testslot 34 belegt. Andere Slots wurden nicht einzeln abgenommen. Es gibt keinen automatischen Wiederholungs- oder Restore-Vorgang.
 
@@ -402,63 +402,63 @@ Der bestätigte SysEx-Weg arbeitet am aktuell gewählten TB-3-Patternpuffer. Die
 
 #### Ports, Leseprobleme und Trust-Konflikte beheben
 
-Gehe erst die physische Verbindung durch und prüfe dann die Zustandsanzeige für den konkreten Wert.
+Wenn Reglerwerte fehlen oder die Verbindung nicht klappt, prüfe zuerst Kabel und MIDI-Anschlüsse (Ports). Anschließend zeigt dir Trust, wie verlässlich ein angezeigter Wert ist: direkt gelesen, nur gesendet oder lokal angenommen.
 
 1. Prüfe Strom, Direkt-USB, Treiber und konkurrierende MIDI-Programme. Wähle Refresh ports und das zugehörige Portpaar.
 2. Bleibt identity pending stehen, prüfe die Ports erneut. Bei Not a TB-3 trenne und wähle das richtige Paar. Bei Reconnect-Schleifen teste ohne Auto reconnect.
 3. Stoppe Playback. Warte auf Initiallesung und laufende Vorgänge. Lies Read all readable erneut, wenn die Verbindung stabil ist. Manche reine CC-Werte bleiben „–“.
-4. Vergleiche bei WRITTEN, Pending oder Konflikt den gelesenen Wert mit der lokalen Absicht im Inspector. Sende einen Einzelwert nur bewusst mit Live-Edit und bestätigter Identität erneut.
+4. Bei WRITTEN (gesendet), Pending (ausstehend) oder einem Konflikt prüfe im Inspector, ob der vom Gerät gelesene Wert mit deiner gewünschten Einstellung übereinstimmt. Sende einen Einzelwert nur bewusst mit Live-Edit und bestätigter Geräte-Identität erneut.
 
 <a id="task-runtime-help"></a>
 
 #### Startfehler oder leeres Pattern Lab beheben
 
-Prüfe zuerst das vollständige Paket und die Laufzeit des eingebetteten Editors.
+Wenn das Programm nicht startet oder das Bassline-Raster leer bleibt, prüfe zuerst die mitgelieferten Dateien und die Windows-Komponente, welche Pattern Lab anzeigt. So vermeidest du unnötige Änderungen an deinen Sounds oder Patterns.
 
 1. Bei fehlender DLL entpacke das gesamte Release erneut und prüfe die mitgelieferten Laufzeitdateien neben der EXE.
-2. Bei fehlendem WebView2 installiere die Microsoft Edge WebView2 Runtime. Bei fehlendem Bundle prüfe PatternLab/index.html und dessen assets im Release-Ordner.
+2. Installiere die Microsoft Edge WebView2 Runtime, falls sie fehlt: Diese Windows-Komponente zeigt Pattern Lab im Editor an. Bei fehlenden Pattern-Lab-Dateien prüfe PatternLab/index.html und dessen assets im Release-Ordner.
 3. Bei leerer Ansicht warte auf den Start, prüfe Diagnose und Bundle und nutze in --diagnostics gegebenenfalls den Reload-Knopf. Sichere Daten vor manuellen Reparaturen.
 
 <a id="task-play-help"></a>
 
 #### Stille, hängende Noten oder Start-Sperre prüfen
 
-Überprüfe getrennt, ob der Editor MIDI sendet und ob du Audio von der TB-3 hörst.
+Bei Stille ist nicht unbedingt die Bassline schuld: MIDI überträgt Spielbefehle, keinen hörbaren Klang. Prüfe getrennt die Wiedergabe im Editor, die Einstellungen des Instruments und den Audio-Ausgang.
 
 1. Bei gesperrtem Start bestätige TB-3 und Daten für die gewählte Quelle. In --diagnostics prüfe zusätzlich die Hardwarefreigabe.
 2. Bei Stille prüfe Kanal 2, Audio-Ausgang, Lautstärke und bei internem Sequencer MIDI Clock Source = AUTO. Bei B prüfe seine Existenz und warte die Loop-Grenze ab.
-3. Bei Hängern nutze zuerst Stop, dann Panic. Starte bewusst neu, wenn das Gerät stabil und der richtige Modus gewählt ist.
+3. Wenn ein Ton nicht endet, drücke zuerst Stop, dann Panic, um hängende Töne zu beenden. Starte bewusst neu, wenn das Gerät stabil und der richtige Wiedergabemodus gewählt ist.
 4. Bei DAW-MIDI prüfe Routing und Kanal 2. Anhaltenden Ausfall mit einem lokalen Diagnoselog dokumentieren.
 
 <a id="task-pattern-help"></a>
 
 #### Import- und Generierungsfehler eingrenzen
 
-Vereinfache den Clip oder die Generatorbedingungen und prüfe, ob A als gültige Quelle vorliegt.
+Wenn ein Import scheitert oder der Generator kaum etwas verändert, beginne mit einem einfachen gültigen Ausgangspattern A. Zu viele gesperrte Eigenschaften oder zu wenige freigegebene Steps können verhindern, dass die gewünschte Veränderung erreicht wird.
 
 1. Bei Importfehlern prüfe Dateiformat und MIDI-Noten. Exportiere einen monophonen 16- oder 32-Step-Clip oder bestätige Importoptionen für Polyphonie und Überlänge.
-2. Bei MUTATE ohne Änderung prüfe A, Abstand, Seed und Sperren. Hebe eine Sperre auf oder erweitere den Step-Bereich, wenn die Zielentfernung unerreichbar ist.
+2. Bei MUTATE ohne Änderung prüfe A, Abstand, Seed und Sperren. Wenn etwa Pitch, Rhythm, Accent und Slide gleichzeitig gesperrt sind, hat der Generator keinen Spielraum. Hebe eine Sperre auf oder erweitere den Step-Bereich, wenn die Zieldistanz unerreichbar ist.
 3. Für denselben Seed müssen auch Quelle, Abstand, Rhythmus-Semantik, Schichttausch, Masken und Engine-Version übereinstimmen. Nutze ein bestehendes Pattern oder Beispiel als Ausgangspunkt.
 
 <a id="task-diagnostics"></a>
 
 #### Diagnose zu einem reproduzierbaren Fehler sammeln
 
-Inspector, MIDI Monitor und Capability-Report ergänzen die sichtbaren Statusmeldungen.
+Wenn sich ein Fehler wiederholen lässt, sammle Informationen für die Fehlersuche, statt wahllos Einstellungen zu ändern. Inspector zeigt die Herkunft von Werten, MIDI Monitor die übertragenen Nachrichten und der Capability-Report die verfügbaren Funktionen.
 
 1. Starte die EXE mit --diagnostics und stelle den Fehler mit möglichst wenigen Schritten nach. Hardware-Playback erfordert eine ausdrückliche Freigabe.
 2. Prüfe im Inspector Trust, Herkunft, Pending, Referenz und Konflikte. Lies MIDI Monitor bei Bedarf mit Raw expert mode für Protokolldetails.
-3. Export diagnostics schreibt capability-report.txt und session-log.txt in den Anwendungsdatenordner. Bei wiederholtem Timeout kann der für Diagnose einstellbare Read timeout relevant sein.
+3. Wähle Export diagnostics, um capability-report.txt und session-log.txt im Anwendungsdatenordner zu speichern. Damit kann der Support die verfügbaren Funktionen und den Ablauf nachvollziehen. Bei wiederholter Zeitüberschreitung (Timeout) kann die Diagnose-Einstellung Read timeout relevant sein.
 4. Notiere Version, Windows-Version, Verkabelung, Schritte und Status. Prüfe das Log auf private Daten, bevor du es weitergibst.
 
 <a id="task-transfer-help"></a>
 
 #### Abgelehnte Step-Anleitung, PRM oder SysEx prüfen
 
-Die native Statuszeile meldet, welcher Vorgang abgebrochen wurde. Lass den Arbeitsstand und das Backup unverändert, bis die Ursache klar ist.
+Wenn die Ausgabe einer Step-Liste, der PRM-Vergleich oder die direkte Übertragung abgelehnt wird, zeigt die Statuszeile, welcher Vorgang gestoppt wurde. Ändere weder Arbeitsstand noch Backup, bis klar ist, warum.
 
 1. Prüfe A/B und warte, bis ausstehende Pattern-Lab-Änderungen synchronisiert sind. B muss vorhanden sein.
-2. Prüfe für Step-Anleitung und PRM-Export Länge (1–32), Raster und gültige Ties/Tonhöhen. Ein fehlerhafter PRM-Import lässt beide Patterns unverändert.
+2. Prüfe bei Step-Anleitung und PRM-Export die Länge (1–32 Steps), das normale oder triolische Raster, zulässige Bindungen (Ties) und Tonhöhen. Ein abgelehnter PRM-Import lässt beide Patterns unverändert.
 3. Verwende beim PRM-Export die vollen 64 PRM-Dateien und einen anderen, neuen leeren Ausgabeordner. Wenn du nur die Step-Liste brauchst, verwende Step-Anleitung….
 4. Bei SysEx-Fehler, Read-back-Abweichung oder unsicherer Geräte-Slotauswahl keine Schreibbestätigung und keinen erneuten Transfer auslösen. Dokumentiere den Zustand und nutze die Prüfschritte im direkten Transfer.
 
