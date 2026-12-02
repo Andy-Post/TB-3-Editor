@@ -175,11 +175,11 @@ Verwende eine gültige Standard-MIDI-Datei (`.mid`/`.midi`) mit Noten. Der nativ
 
 ### Der Clip ist mehrstimmig
 
-Generator V5 arbeitet mit monophonen Basslines. Bereinige den Clip in deiner DAW oder wähle im Importdialog ausdrücklich höchste/tiefste Note pro Step. Lies die Warnungen; die Auflösung verändert musikalischen Inhalt.
+Generator V5 arbeitet mit monophonen Basslines. Der native Knopf **SMF importieren…** bricht bei erkannter Mehrstimmigkeit ab. Bereinige den Clip in deiner DAW oder öffne ihn mit **LOAD**, um ausdrücklich die höchste oder tiefste Note pro Step zu wählen. Lies die Warnungen, denn die Auflösung verändert den musikalischen Inhalt.
 
 ### Der Clip ist zu lang
 
-Der aktuelle UI-Importpfad unterstützt 16 oder 32 Steps. Kürze ihn oder wähle ausdrücklich die ersten 32 Steps. Wiederholte 16-/32-Step-Perioden können automatisch gefaltet werden.
+Wiederholte 16-/32-Step-Perioden können automatisch gefaltet werden. Bleiben mehr als 32 Steps, bricht **SMF importieren…** ab. Kürze den Clip in deiner DAW oder wähle über **LOAD** ausdrücklich nur die ersten 32 Steps.
 
 ### Accent oder Slide sieht nach Import/Export anders aus
 

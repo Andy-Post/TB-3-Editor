@@ -218,6 +218,8 @@ Advanced/portable setups can set `TB3EDITOR_DATA_DIR` before launch to use anoth
 
 For a completely hardware-free run, `--offline-data-dir "<absolute isolated folder>"` is also available. It uses this data folder and blocks real MIDI enumeration, port opening and every MIDI send. Relative paths, file paths, drive roots and the productive default data folder are rejected. Without the switch, existing behaviour is unchanged.
 
+Without a connected TB-3, the editor is silent. You can manage, edit and create presets and patterns offline. To hear them from the editor, you need the TB-3. You can also play an exported MIDI pattern in a DAW with a software instrument.
+
 ## 10. Extended Layer
 
 **Use caution:** these functions are reverse engineered, not documented by Roland. Back up your device and know how to restore it before experimenting.
@@ -295,16 +297,15 @@ There is no automatic retry or restore. The P4/P5/P6 evidence is summarized in [
 
 ### MIDI
 
-The intended source is a monophonic bassline with 16 or 32 sixteenth-note steps.
+The editor and the TB-3 are monophonic. Polyphony can occur in the imported MIDI file. A monophonic bassline of 16 or 32 sixteenth-note steps works best as a source.
 
 - Onsets are quantized to 16ths.
 - Durations become notes and ties.
 - Velocity at or above the Accent threshold becomes Accent; the original exact velocity is not retained.
 - Overlap with the next note becomes Slide; microtiming, swing and per-note gate are approximated or lost.
 - Repeated 16/32-step periods can be folded into one period.
-- Polyphonic clips are rejected until you explicitly select highest or lowest note per step.
-- Clips beyond 32 steps require the explicit choice to use the first 32 steps.
-- Native SMF import accepts files up to 128 KiB.
+- **LOAD** in the embedded view offers a choice of highest or lowest note per step when it detects polyphony. With C, E and G on the same step, that leaves G or C. If the clip still exceeds 32 steps after any repetition folding, you can explicitly keep just the first 32.
+- The native **SMF importieren…** button above the embedded view accepts MIDI formats 0 and 1 up to 128 KiB. Import stops if it detects polyphony or if more than 32 steps remain. Prepare the file in your DAW or use **LOAD** for the reduction options.
 
 ### JSON
 

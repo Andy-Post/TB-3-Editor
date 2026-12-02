@@ -289,8 +289,8 @@ The Extended VCF Cutoff/Resonance values are stored patch values and are not the
 - Native `SMF importieren…` accepts Standard MIDI File formats 0 and 1 (`.mid`/`.midi`), maximum 128 KiB, and shows import assumptions/warnings. Export writes a format-0, single-track file.
 - Quantizes to 16ths, derives ties from duration, Accent from a configurable velocity threshold (default ≥100), and Slide from overlap (default ≥2% of a step).
 - Detects repeated 16/32-step periods and folds them to one period.
-- Rejects polyphony by default. The user must explicitly choose highest or lowest note per step to resolve it.
-- Clips longer than 32 steps require the explicit `first 32 steps` choice.
+- Native SMF import stops if it detects polyphony or if more than 32 steps remain after any repetition folding.
+- The embedded `LOAD` control offers explicit options to keep the highest or lowest note per step or import just the first 32 steps.
 - Exact velocity, microtiming, swing and per-note gate are not retained. Same-pitch slides can re-import as ties.
 - Native `SMF exportieren…` writes the current source with the TB-03/TB-3 profile: 96 PPQ, velocities 64/127, 50% gate, 10% overlap, one loop, current BPM, MIDI channel 1 in the file, and CC#102 around slide targets. Route/reassign to channel 2 when playing it back to the TB-3.
 - Export is atomic and does not write to the TB-3. Embedded export does not offer the browser version's profile/loop download buttons or candidate export.

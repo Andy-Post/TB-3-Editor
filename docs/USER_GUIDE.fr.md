@@ -43,11 +43,11 @@ Pour afficher et modifier les réglages de votre TB-3 sur l’ordinateur, l’é
 
 #### Préparer une session sans appareil
 
-Gérez vos sons et composez des lignes de basse sans la TB-3. Un dossier séparé isole vos essais de votre Library habituelle ; aucun MIDI n’est émis.
+Sans TB-3 connectée, l’éditeur autonome ne produit aucun son. Vous pouvez quand même gérer, modifier et créer des presets et des patterns hors ligne. Pour écouter depuis l’éditeur, connectez la TB-3. Vous pouvez aussi exporter un pattern en fichier MIDI et le lire dans votre DAW avec un instrument logiciel.
 
 1. Lancez l’EXE avec --offline-data-dir suivi du chemin complet d’un dossier de données séparé, entre guillemets. Exemple dans l’invite de commandes Windows, dans le dossier du programme : "TB-3 Standalone Editor.exe" --offline-data-dir "C:/TB3-Test". Les racines de lecteurs et le dossier de données habituel sont refusés.
-2. Ouvrez Library pour les patches locaux.
-3. Ouvrez Pattern Lab, chargez un exemple et éditez A ou B. Ce mode bloque les ports et les sorties MIDI.
+2. Ouvrez Library pour gérer les presets locaux. Modifiez un patch localement et créez une nouvelle version avec Save As.
+3. Ouvrez Pattern Lab, chargez un exemple et modifiez A ou B ou générez des variantes. Un dossier séparé isole vos essais de votre Library habituelle. Ce mode bloque les ports et les sorties MIDI.
 
 ### Édition des sons
 
@@ -200,10 +200,10 @@ Partez d’une idée musicale plutôt que d’une grille vide. La source A est v
 
 #### Importer et vérifier une ligne MIDI
 
-Utilisez une ligne de basse de votre DAW (logiciel de musique) comme point de départ du générateur. Un clip avec une seule note à la fois et 16 ou 32 pas en doubles croches convient le mieux. L’importation le traduit dans la grille de pas.
+Utilisez une ligne de basse de votre DAW (logiciel de musique) comme point de départ du générateur. L’éditeur et la TB-3 sont monophoniques et utilisent une seule note à la fois. Ici, la polyphonie concerne uniquement le fichier MIDI importé. Un clip monophonique de 16 ou 32 pas en doubles croches convient le mieux.
 
-1. Réglez Accent ≥ d’abord sur 100 : les notes à partir de cette vélocité MIDI deviennent accentuées. Choisissez SMF importieren… et un fichier .mid/.midi (format 0 ou 1, jusqu’à 128 Kio). LOAD peut aussi ouvrir du MIDI.
-2. Pour un clip polyphonique, choisissez explicitement la note la plus haute ou basse par pas. Au-delà de 32 pas, vous pouvez choisir explicitement les 32 premiers.
+1. Réglez d’abord Accent ≥ sur 100. Les notes à partir de cette vélocité MIDI deviennent accentuées. Pour un clip compatible, choisissez SMF importieren… au-dessus de la vue intégrée et ouvrez un fichier .mid/.midi (format 0 ou 1, jusqu’à 128 Kio). L’import natif s’arrête s’il détecte de la polyphonie ou si le clip dépasse encore 32 pas après le regroupement éventuel des répétitions.
+2. Utilisez LOAD dans la vue intégrée pour ne garder qu’une note par pas ou raccourcir un clip trop long. Si do, mi et sol sonnent ensemble sur le même pas, l’option de la note la plus aiguë garde uniquement sol, et celle de la note la plus grave garde uniquement do. S’il reste plus de 32 pas après le regroupement des répétitions, vous pouvez choisir d’importer uniquement les 32 premiers.
 3. Consultez Importannahmen : comment les notes ont été alignées sur la grille (quantification), comment les notes tenues (ties), accents et slides ont été interprétés, et quelle fondamentale et répétition ont été détectées. Vérifiez que le résultat correspond à votre ligne.
 
 - Le microtiming, le swing, la vélocité exacte et la durée de gate individuelle sont perdus. Les slides à hauteur identique peuvent revenir comme liaisons.
@@ -436,7 +436,7 @@ Le silence ne signifie pas forcément que la ligne est incorrecte : MIDI transme
 
 Si l’import échoue ou si le générateur modifie à peine le motif, partez d’un pattern A simple et valide. Trop de propriétés verrouillées ou trop peu de pas modifiables peuvent empêcher d’atteindre la variation souhaitée.
 
-1. Si l’import échoue, vérifiez le format et la présence de notes MIDI. Exportez un clip monophonique de 16 ou 32 pas ou validez les options pour polyphonie et longueur.
+1. Si l’import échoue, vérifiez le format et la présence de notes MIDI. Pour SMF importieren…, préparez un clip monophonique de 16 ou 32 pas dans votre DAW. Avec LOAD, utilisez les options proposées pour résoudre la polyphonie détectée ou raccourcir le clip.
 2. Si MUTATE ne change rien, vérifiez A, distance, Seed et verrous. Si Pitch, Rhythm, Accent et Slide sont tous verrouillés, par exemple, le générateur n’a aucune marge. Retirez un verrou ou élargissez la plage si la distance cible est inaccessible.
 3. Un Seed identique exige aussi la même source, distance, sémantique rythmique, permutation, les mêmes masques et la même version du moteur. Partez d’un pattern existant ou d’un exemple.
 
@@ -518,6 +518,8 @@ La racine par défaut est %APPDATA%\TB3Editor. Library contient les .tb3patch, T
 
 L’enregistrement automatique intervient toutes les cinq secondes et à la fermeture normale. Un arrêt brutal peut perdre les dernières modifications. Les fichiers de récupération défectueux sont mis en quarantaine en .bad. Les valeurs récupérées restent ASSUMED. Une référence absente ou remplacée conduit à Save As. Le répertoire isolé de --offline-data-dir bloque l’énumération des ports et toute émission MIDI.
 
+Sans TB-3 connectée, l’éditeur reste silencieux. Vous pouvez gérer, modifier et créer des presets et des patterns hors ligne. Pour écouter depuis l’éditeur, il faut la TB-3. Vous pouvez aussi lire un pattern exporté en MIDI dans une DAW avec un instrument logiciel.
+
 ## 10. Couche Extended
 
 Extended est facultatif et repose sur la rétro-ingénierie. Enable Extended Layer n’envoie rien. Extended lesen est une lecture manuelle, après arrêt du transport et confirmation de connexion. Les panneaux violets EXT concernent les valeurs de patch VCF/LFO. Seul LFO Retrigger dispose d’une écriture individuelle confirmée. Les valeurs VCF Cutoff et Resonance mémorisées diffèrent des contrôles Performance en direct. Désactiver la couche laisse les valeurs Extended du patch inactives.
@@ -544,7 +546,12 @@ La validation SYSEX-P6 a couvert l’emplacement 34, les cinq blocs avant et apr
 
 ## 12. Import MIDI et JSON
 
-Le MIDI mono est quantifié à la double croche. Les durées deviennent des notes et liaisons. Une vélocité au moins égale au seuil (par défaut 100) devient Accent. Un chevauchement au-dessus du seuil (par défaut 2 % d’un pas) devient Slide. Les périodes répétées de 16/32 pas peuvent être réduites à une période. Microtiming, swing, vélocités exactes et gate par note ne sont pas conservés. Le choix de résolution d’une polyphonie ou de troncature à 32 pas doit être explicite. Le SMF natif lit les formats 0/1 jusqu’à 128 Kio.
+L’éditeur et la TB-3 sont monophoniques. La polyphonie peut provenir du fichier MIDI importé. Une ligne monophonique de 16 ou 32 pas en doubles croches convient le mieux.
+
+Le MIDI est quantifié à la double croche. Les durées deviennent des notes et liaisons. Une vélocité au moins égale au seuil (par défaut 100) devient Accent. Un chevauchement au-dessus du seuil (par défaut 2 % d’un pas) devient Slide. Les périodes répétées de 16/32 pas peuvent être réduites à une période. Microtiming, swing, vélocités exactes et gate par note ne sont pas conservés.
+
+- **LOAD** dans la vue intégrée propose de garder la note la plus aiguë ou la plus grave par pas quand il détecte de la polyphonie. Sur un même pas avec do, mi et sol, il reste donc sol ou do. Si le clip dépasse encore 32 pas après le regroupement éventuel des répétitions, vous pouvez choisir de garder uniquement les 32 premiers.
+- Le bouton natif **SMF importieren…**, au-dessus de la vue intégrée, accepte les formats MIDI 0 et 1 jusqu’à 128 Kio. L’import s’arrête s’il détecte de la polyphonie ou s’il reste plus de 32 pas. Préparez le fichier dans votre DAW ou utilisez **LOAD** pour accéder aux options de réduction.
 
 LOAD accepte aussi .apl.json et .apl-project.json. Le projet JSON peut fournir un historique de session. Le fichier natif version 2 préserve les valeurs A/B actuelles, l’emplacement et la source choisis, BPM et les paramètres sélectionnés du générateur. La version 1 reste lisible. Historique de génération, masques et annulations manuelles ne sont pas persistants.
 

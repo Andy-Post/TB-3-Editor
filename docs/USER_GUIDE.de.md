@@ -43,11 +43,11 @@ Damit du die Einstellungen deiner TB-3 am Rechner sehen und verändern kannst, m
 
 #### Ohne Gerät vorbereiten
 
-Du kannst unterwegs ohne TB-3 Sounds verwalten und Basslines komponieren. Ein separater Datenordner hält deine Experimente von deiner normalen Library fern; es werden keine MIDI-Signale ausgegeben.
+Ohne angeschlossene TB-3 erzeugt der Standalone-Editor keinen Ton. Du kannst Presets und Patterns trotzdem offline verwalten, bearbeiten und erstellen. Zum Anhören im Editor brauchst du die TB-3. Alternativ kannst du ein Pattern als MIDI-Datei exportieren und in deiner DAW mit einem Software-Instrument abspielen.
 
 1. Starte die EXE mit dem Zusatz --offline-data-dir und einem vollständigen Pfad zu einem separaten Datenordner in Anführungszeichen. Beispiel in einer Windows-Eingabeaufforderung im Programmordner: "TB-3 Standalone Editor.exe" --offline-data-dir "C:/TB3-Test". Laufwerkswurzeln und der normale Datenordner werden abgelehnt.
-2. Öffne Library für lokale Patches.
-3. Öffne Pattern Lab, lade ein Beispiel und bearbeite A oder B. In diesem Modus blockiert der Editor MIDI-Ports und MIDI-Ausgabe.
+2. Öffne Library, um lokale Presets zu verwalten. Bearbeite einen Patch lokal und lege mit Save As eine neue Version an.
+3. Öffne Pattern Lab, lade ein Beispiel und bearbeite A oder B oder erzeuge Varianten. Der separate Datenordner hält die Versuche von deiner normalen Library fern. In diesem Modus blockiert der Editor MIDI-Ports und MIDI-Ausgabe.
 
 ### Sound bearbeiten
 
@@ -200,10 +200,10 @@ Starte mit einem musikalischen Motiv statt mit einem leeren Raster. Quelle A ist
 
 #### Eine MIDI-Bassline importieren und prüfen
 
-Verwende eine Bassline aus deiner DAW (Musiksoftware) als Ausgangspunkt im Generator. Am besten eignet sich ein Clip mit einer Note zur gleichen Zeit und 16 oder 32 Sechzehntel-Steps. Der Import übersetzt ihn in das Step-Raster.
+Verwende eine Bassline aus deiner DAW (Musiksoftware) als Ausgangspunkt im Generator. Der Editor und die TB-3 arbeiten monophon, also mit einer Note zur gleichen Zeit. Mehrstimmigkeit betrifft hier nur die importierte MIDI-Datei. Ein monophoner Clip mit 16 oder 32 Sechzehntel-Steps eignet sich am besten.
 
-1. Stelle Accent ≥ zunächst auf 100: MIDI-Noten ab dieser Anschlagstärke werden als Accent übernommen. Wähle SMF importieren… und eine .mid/.midi-Datei (Format 0 oder 1, bis 128 KiB). LOAD kann ebenfalls MIDI öffnen.
-2. Bei Polyphonie wähle bewusst höchste oder tiefste Note pro Step. Bei mehr als 32 Steps kannst du ausdrücklich die ersten 32 übernehmen.
+1. Stelle Accent ≥ zunächst auf 100. Noten ab dieser Anschlagstärke werden als Accent übernommen. Für einen passenden Clip wähle SMF importieren… oberhalb der eingebetteten Ansicht und öffne eine .mid/.midi-Datei (Format 0 oder 1, bis 128 KiB). Der native Import bricht bei erkannter Mehrstimmigkeit oder bei mehr als 32 Steps nach einer möglichen Wiederholungsfaltung ab.
+2. Nutze LOAD in der eingebetteten Ansicht, wenn du mehrere Noten pro Step auf eine reduzieren oder einen zu langen Clip kürzen möchtest. Erklingen C, E und G im selben Step, behält die Auswahl der höchsten Note nur G, die Auswahl der tiefsten Note nur C. Bleiben nach der Wiederholungsfaltung mehr als 32 Steps, kannst du ausdrücklich nur die ersten 32 importieren.
 3. Lies die Importannahmen: Wie wurden Noten auf das Raster gelegt (Quantisierung), gehaltene Noten (Ties), Accent und Slide erkannt, welcher Grundton und welche Wiederholung wurden angenommen? Prüfe, ob das Ergebnis zu deiner Bassline passt.
 
 - Microtiming, Swing, exakte Velocity und individuelle Gate-Dauer bleiben nicht erhalten. Gleich hohe Slides können beim Rückimport als Ties erscheinen.
@@ -436,7 +436,7 @@ Bei Stille ist nicht unbedingt die Bassline schuld: MIDI überträgt Spielbefehl
 
 Wenn ein Import scheitert oder der Generator kaum etwas verändert, beginne mit einem einfachen gültigen Ausgangspattern A. Zu viele gesperrte Eigenschaften oder zu wenige freigegebene Steps können verhindern, dass die gewünschte Veränderung erreicht wird.
 
-1. Bei Importfehlern prüfe Dateiformat und MIDI-Noten. Exportiere einen monophonen 16- oder 32-Step-Clip oder bestätige Importoptionen für Polyphonie und Überlänge.
+1. Bei Importfehlern prüfe Dateiformat und MIDI-Noten. Für SMF importieren… bereite in der DAW einen monophonen 16- oder 32-Step-Clip vor. Bei LOAD kannst du erkannte Mehrstimmigkeit oder Überlänge mit den angebotenen Optionen auflösen.
 2. Bei MUTATE ohne Änderung prüfe A, Abstand, Seed und Sperren. Wenn etwa Pitch, Rhythm, Accent und Slide gleichzeitig gesperrt sind, hat der Generator keinen Spielraum. Hebe eine Sperre auf oder erweitere den Step-Bereich, wenn die Zieldistanz unerreichbar ist.
 3. Für denselben Seed müssen auch Quelle, Abstand, Rhythmus-Semantik, Schichttausch, Masken und Engine-Version übereinstimmen. Nutze ein bestehendes Pattern oder Beispiel als Ausgangspunkt.
 
@@ -680,6 +680,8 @@ Fortgeschrittene/portable Setups können vor dem Start `TB3EDITOR_DATA_DIR` auf 
 
 Für einen vollständig hardwarefreien Lauf steht zusätzlich `--offline-data-dir "<absoluter isolierter Ordner>"` zur Verfügung. Dieser Schalter verwendet den angegebenen Datenordner und sperrt reale MIDI-Enumeration, Port-Opens und sämtliche MIDI-Sends. Relative Pfade, Dateipfade, Laufwerkswurzeln und der produktive Standard-Datenordner werden abgelehnt. Ohne den Schalter bleibt das bisherige Verhalten unverändert.
 
+Ohne angeschlossene TB-3 bleibt der Editor stumm. Presets und Patterns lassen sich offline verwalten, bearbeiten und erstellen. Zum Anhören im Editor ist die TB-3 erforderlich. Ein exportiertes MIDI-Pattern kannst du alternativ in einer DAW mit einem Software-Instrument abspielen.
+
 ## 10. Extended Layer
 
 **Vorsicht:** Diese Funktionen stammen aus Reverse Engineering und sind nicht von Roland dokumentiert. Sichere dein Gerät vor Experimenten und stelle sicher, dass du die Sicherung zurückspielen kannst.
@@ -757,16 +759,15 @@ Es gibt keinen automatischen Retry oder Restore. Die P4/P5/P6-Belege sind in [QU
 
 ### MIDI
 
-Vorgesehen ist eine monophone Bassline mit 16 oder 32 Sechzehntel-Steps.
+Der Editor und die TB-3 arbeiten monophon. Mehrstimmigkeit kann in der importierten MIDI-Datei vorkommen. Als Vorlage eignet sich eine monophone Bassline mit 16 oder 32 Sechzehntel-Steps.
 
 - Onsets werden auf 16tel quantisiert.
 - Aus Dauern entstehen Noten und Ties.
 - Velocity ab der Accent-Schwelle wird zu Accent; die exakte ursprüngliche Velocity bleibt nicht erhalten.
 - Überlappung mit der Folgenote wird zu Slide; Microtiming, Swing und Gate pro Note werden angenähert oder gehen verloren.
 - Wiederholte 16-/32-Step-Perioden können auf eine Periode gefaltet werden.
-- Mehrstimmige Clips werden abgelehnt, bis du ausdrücklich höchste oder tiefste Note pro Step wählst.
-- Bei mehr als 32 Steps musst du ausdrücklich die ersten 32 Steps wählen.
-- Der native SMF-Import akzeptiert Dateien bis 128 KiB.
+- **LOAD** in der eingebetteten Ansicht bietet bei erkannter Mehrstimmigkeit die höchste oder tiefste Note pro Step an. Bei C, E und G auf demselben Step bleibt also G oder C übrig. Bei mehr als 32 Steps nach einer möglichen Wiederholungsfaltung kannst du ausdrücklich nur die ersten 32 übernehmen.
+- Der native Knopf **SMF importieren…** oberhalb der eingebetteten Ansicht akzeptiert MIDI-Formate 0 und 1 bis 128 KiB. Bei erkannter Mehrstimmigkeit oder verbleibenden mehr als 32 Steps bricht der Import ab. Bereite die Datei in der DAW vor oder verwende **LOAD** für die angebotene Reduktion.
 
 ### JSON
 

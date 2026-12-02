@@ -54,6 +54,8 @@ La racine par défaut est %APPDATA%\TB3Editor. Library contient les .tb3patch, T
 
 L’enregistrement automatique intervient toutes les cinq secondes et à la fermeture normale. Un arrêt brutal peut perdre les dernières modifications. Les fichiers de récupération défectueux sont mis en quarantaine en .bad. Les valeurs récupérées restent ASSUMED. Une référence absente ou remplacée conduit à Save As. Le répertoire isolé de --offline-data-dir bloque l’énumération des ports et toute émission MIDI.
 
+Sans TB-3 connectée, l’éditeur reste silencieux. Vous pouvez gérer, modifier et créer des presets et des patterns hors ligne. Pour écouter depuis l’éditeur, il faut la TB-3. Vous pouvez aussi lire un pattern exporté en MIDI dans une DAW avec un instrument logiciel.
+
 ## 10. Couche Extended
 
 Extended est facultatif et repose sur la rétro-ingénierie. Enable Extended Layer n’envoie rien. Extended lesen est une lecture manuelle, après arrêt du transport et confirmation de connexion. Les panneaux violets EXT concernent les valeurs de patch VCF/LFO. Seul LFO Retrigger dispose d’une écriture individuelle confirmée. Les valeurs VCF Cutoff et Resonance mémorisées diffèrent des contrôles Performance en direct. Désactiver la couche laisse les valeurs Extended du patch inactives.
@@ -80,7 +82,12 @@ La validation SYSEX-P6 a couvert l’emplacement 34, les cinq blocs avant et apr
 
 ## 12. Import MIDI et JSON
 
-Le MIDI mono est quantifié à la double croche. Les durées deviennent des notes et liaisons. Une vélocité au moins égale au seuil (par défaut 100) devient Accent. Un chevauchement au-dessus du seuil (par défaut 2 % d’un pas) devient Slide. Les périodes répétées de 16/32 pas peuvent être réduites à une période. Microtiming, swing, vélocités exactes et gate par note ne sont pas conservés. Le choix de résolution d’une polyphonie ou de troncature à 32 pas doit être explicite. Le SMF natif lit les formats 0/1 jusqu’à 128 Kio.
+L’éditeur et la TB-3 sont monophoniques. La polyphonie peut provenir du fichier MIDI importé. Une ligne monophonique de 16 ou 32 pas en doubles croches convient le mieux.
+
+Le MIDI est quantifié à la double croche. Les durées deviennent des notes et liaisons. Une vélocité au moins égale au seuil (par défaut 100) devient Accent. Un chevauchement au-dessus du seuil (par défaut 2 % d’un pas) devient Slide. Les périodes répétées de 16/32 pas peuvent être réduites à une période. Microtiming, swing, vélocités exactes et gate par note ne sont pas conservés.
+
+- **LOAD** dans la vue intégrée propose de garder la note la plus aiguë ou la plus grave par pas quand il détecte de la polyphonie. Sur un même pas avec do, mi et sol, il reste donc sol ou do. Si le clip dépasse encore 32 pas après le regroupement éventuel des répétitions, vous pouvez choisir de garder uniquement les 32 premiers.
+- Le bouton natif **SMF importieren…**, au-dessus de la vue intégrée, accepte les formats MIDI 0 et 1 jusqu’à 128 Kio. L’import s’arrête s’il détecte de la polyphonie ou s’il reste plus de 32 pas. Préparez le fichier dans votre DAW ou utilisez **LOAD** pour accéder aux options de réduction.
 
 LOAD accepte aussi .apl.json et .apl-project.json. Le projet JSON peut fournir un historique de session. Le fichier natif version 2 préserve les valeurs A/B actuelles, l’emplacement et la source choisis, BPM et les paramètres sélectionnés du générateur. La version 1 reste lisible. Historique de génération, masques et annulations manuelles ne sont pas persistants.
 

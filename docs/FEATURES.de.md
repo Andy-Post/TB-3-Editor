@@ -289,8 +289,8 @@ Extended VCF Cutoff/Resonance sind gespeicherte Patchwerte und nicht dieselben B
 - Natives `SMF importieren…` akzeptiert Standard MIDI File Formate 0 und 1 (`.mid`/`.midi`), maximal 128 KiB, und zeigt Importannahmen/Warnungen. Der Export schreibt eine Format-0-Datei mit einer Spur.
 - Quantisiert auf 16tel, leitet Ties aus der Dauer, Accent aus einer einstellbaren Velocity-Schwelle (Standard ≥100) und Slide aus Überlappung (Standard ≥2 % eines Steps) ab.
 - Erkennt wiederholte 16-/32-Step-Perioden und faltet sie auf eine Periode.
-- Mehrstimmigkeit wird standardmäßig abgelehnt. Der Benutzer muss ausdrücklich höchste oder tiefste Note pro Step wählen.
-- Clips über 32 Steps verlangen die ausdrückliche Wahl `erste 32 Steps`.
+- Der native SMF-Import bricht bei erkannter Mehrstimmigkeit oder bei mehr als 32 Steps nach möglicher Wiederholungsfaltung ab.
+- Über das eingebettete `LOAD` kannst du in diesen Fällen ausdrücklich die höchste oder tiefste Note pro Step wählen beziehungsweise nur die ersten 32 Steps importieren.
 - Exakte Velocity, Microtiming, Swing und Gate pro Note bleiben nicht erhalten. Slides auf gleicher Tonhöhe können beim Re-Import zu Ties werden.
 - Natives `SMF exportieren…` schreibt die aktuelle Quelle mit dem TB-03/TB-3-Profil: 96 PPQ, Velocity 64/127, 50 % Gate, 10 % Überlappung, ein Loop, aktuelles BPM, MIDI-Kanal 1 in der Datei und CC#102 um Slide-Ziele. Für die Wiedergabe auf der TB-3 auf Kanal 2 routen/umweisen.
 - Der Export erfolgt atomar und schreibt nicht auf die TB-3. Der eingebettete Export bietet weder Profil-/Loop-Downloadknöpfe der Browserversion noch Kandidatenexport.

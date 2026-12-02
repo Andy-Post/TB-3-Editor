@@ -175,11 +175,11 @@ Use a valid Standard MIDI File (`.mid`/`.midi`) containing notes. Native import 
 
 ### The clip is polyphonic
 
-Generator V5 works on monophonic basslines. Clean the clip in your DAW or explicitly choose highest/lowest note per step in the import dialog. Read the resulting warnings; resolution changes musical content.
+Generator V5 works on monophonic basslines. Native **SMF importieren…** stops when it detects polyphony. Clean up the clip in your DAW or open it with **LOAD** to explicitly choose the highest or lowest note per step. Read the warnings, because this changes the musical content.
 
 ### The clip is too long
 
-The importer supports 16 or 32 steps on the current UI path. Shorten it or explicitly choose the first 32 steps. Repeated 16/32-step periods may be folded automatically.
+Repeated 16/32-step periods may be folded automatically. If more than 32 steps remain, **SMF importieren…** stops. Shorten the clip in your DAW or use **LOAD** to explicitly keep just the first 32 steps.
 
 ### Accent or Slide looks different after import/export
 

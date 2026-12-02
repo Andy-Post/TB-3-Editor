@@ -218,6 +218,8 @@ Fortgeschrittene/portable Setups können vor dem Start `TB3EDITOR_DATA_DIR` auf 
 
 Für einen vollständig hardwarefreien Lauf steht zusätzlich `--offline-data-dir "<absoluter isolierter Ordner>"` zur Verfügung. Dieser Schalter verwendet den angegebenen Datenordner und sperrt reale MIDI-Enumeration, Port-Opens und sämtliche MIDI-Sends. Relative Pfade, Dateipfade, Laufwerkswurzeln und der produktive Standard-Datenordner werden abgelehnt. Ohne den Schalter bleibt das bisherige Verhalten unverändert.
 
+Ohne angeschlossene TB-3 bleibt der Editor stumm. Presets und Patterns lassen sich offline verwalten, bearbeiten und erstellen. Zum Anhören im Editor ist die TB-3 erforderlich. Ein exportiertes MIDI-Pattern kannst du alternativ in einer DAW mit einem Software-Instrument abspielen.
+
 ## 10. Extended Layer
 
 **Vorsicht:** Diese Funktionen stammen aus Reverse Engineering und sind nicht von Roland dokumentiert. Sichere dein Gerät vor Experimenten und stelle sicher, dass du die Sicherung zurückspielen kannst.
@@ -295,16 +297,15 @@ Es gibt keinen automatischen Retry oder Restore. Die P4/P5/P6-Belege sind in [QU
 
 ### MIDI
 
-Vorgesehen ist eine monophone Bassline mit 16 oder 32 Sechzehntel-Steps.
+Der Editor und die TB-3 arbeiten monophon. Mehrstimmigkeit kann in der importierten MIDI-Datei vorkommen. Als Vorlage eignet sich eine monophone Bassline mit 16 oder 32 Sechzehntel-Steps.
 
 - Onsets werden auf 16tel quantisiert.
 - Aus Dauern entstehen Noten und Ties.
 - Velocity ab der Accent-Schwelle wird zu Accent; die exakte ursprüngliche Velocity bleibt nicht erhalten.
 - Überlappung mit der Folgenote wird zu Slide; Microtiming, Swing und Gate pro Note werden angenähert oder gehen verloren.
 - Wiederholte 16-/32-Step-Perioden können auf eine Periode gefaltet werden.
-- Mehrstimmige Clips werden abgelehnt, bis du ausdrücklich höchste oder tiefste Note pro Step wählst.
-- Bei mehr als 32 Steps musst du ausdrücklich die ersten 32 Steps wählen.
-- Der native SMF-Import akzeptiert Dateien bis 128 KiB.
+- **LOAD** in der eingebetteten Ansicht bietet bei erkannter Mehrstimmigkeit die höchste oder tiefste Note pro Step an. Bei C, E und G auf demselben Step bleibt also G oder C übrig. Bei mehr als 32 Steps nach einer möglichen Wiederholungsfaltung kannst du ausdrücklich nur die ersten 32 übernehmen.
+- Der native Knopf **SMF importieren…** oberhalb der eingebetteten Ansicht akzeptiert MIDI-Formate 0 und 1 bis 128 KiB. Bei erkannter Mehrstimmigkeit oder verbleibenden mehr als 32 Steps bricht der Import ab. Bereite die Datei in der DAW vor oder verwende **LOAD** für die angebotene Reduktion.
 
 ### JSON
 

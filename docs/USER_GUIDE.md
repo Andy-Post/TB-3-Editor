@@ -43,11 +43,11 @@ To view and change your TB-3’s settings on the computer, the editor must recog
 
 #### Prepare a session without the device
 
-Manage sounds and compose basslines away from your TB-3. A separate data folder keeps experiments out of your regular Library; no MIDI is sent.
+The standalone editor produces no sound without a connected TB-3. You can still manage, edit and create presets and patterns offline. To hear them from the editor, connect the TB-3. You can also export a pattern as a MIDI file and play it in your DAW with a software instrument.
 
 1. Launch the EXE with --offline-data-dir followed by the full path of a separate data folder in quotes. Example in a Windows command prompt in the program folder: "TB-3 Standalone Editor.exe" --offline-data-dir "C:/TB3-Test". Drive roots and the regular data folder are rejected.
-2. Open Library for local patches.
-3. Open Pattern Lab, load an example and edit A or B. This mode blocks MIDI ports and output.
+2. Open Library to manage local presets. Edit a patch locally and use Save As to create a new version.
+3. Open Pattern Lab, load an example and edit A or B or generate variations. A separate data folder keeps experiments out of your regular Library. This mode blocks MIDI ports and output.
 
 ### Sound editing
 
@@ -200,10 +200,10 @@ Start with a musical idea instead of an empty grid. Source A is your starting ba
 
 #### Import and check a MIDI bassline
 
-Use a bassline from your DAW (music software) as a starting point for the generator. A clip with one note at a time and 16 or 32 sixteenth-note steps works best. Import translates it into the step grid.
+Use a bassline from your DAW (music software) as a starting point for the generator. The editor and the TB-3 are monophonic and use one note at a time. Polyphony here refers only to the imported MIDI file. A monophonic clip of 16 or 32 sixteenth-note steps works best.
 
-1. Set Accent ≥ to 100 initially: notes at or above this MIDI velocity become accented. Choose SMF importieren… and a .mid/.midi file (format 0 or 1, up to 128 KiB). LOAD can open MIDI too.
-2. For polyphony, explicitly choose highest or lowest note per step. For clips over 32 steps, explicitly choose the first 32 if appropriate.
+1. Set Accent ≥ to 100 initially. Notes at or above this MIDI velocity become accented. For a compatible clip, choose SMF importieren… above the embedded view and open a .mid/.midi file (format 0 or 1, up to 128 KiB). Native import stops if it detects polyphony or if the clip still exceeds 32 steps after any repetition folding.
+2. Use LOAD in the embedded view to reduce multiple notes per step to one or shorten a clip that is too long. If C, E and G sound together on the same step, the highest-note option keeps only G and the lowest-note option keeps only C. If more than 32 steps remain after repetition folding, you can explicitly import just the first 32.
 3. Review Importannahmen: how notes were aligned to the grid (quantization), how held notes (ties), accents and slides were interpreted, and what root note and repetition were detected. Check whether the result fits your bassline.
 
 - Microtiming, swing, exact velocity and per-note gate are lost. Same-pitch slides can re-import as ties.
@@ -436,7 +436,7 @@ A silent setup does not necessarily mean the bassline is wrong: MIDI carries pla
 
 If import fails or the generator barely changes anything, start with a simple valid pattern A. Too many locked properties or too few editable steps may prevent the requested change.
 
-1. Check the format and MIDI note content on import failure. Export a monophonic 16- or 32-step clip or confirm options for polyphony and excess length.
+1. If import fails, check the file format and MIDI notes. For SMF importieren…, prepare a monophonic 16- or 32-step clip in your DAW. With LOAD, use the offered options to resolve detected polyphony or trim excess steps.
 2. If MUTATE makes no change, check A, distance, Seed and locks. If Pitch, Rhythm, Accent and Slide are all locked, for example, the generator has no room to make changes. Relax a lock or widen the step range if the target distance is unreachable.
 3. Reusing a seed also requires the same source, distance, rhythm semantics, swap mode, masks and engine version. Start with an existing pattern or example.
 
@@ -680,6 +680,8 @@ Advanced/portable setups can set `TB3EDITOR_DATA_DIR` before launch to use anoth
 
 For a completely hardware-free run, `--offline-data-dir "<absolute isolated folder>"` is also available. It uses this data folder and blocks real MIDI enumeration, port opening and every MIDI send. Relative paths, file paths, drive roots and the productive default data folder are rejected. Without the switch, existing behaviour is unchanged.
 
+Without a connected TB-3, the editor is silent. You can manage, edit and create presets and patterns offline. To hear them from the editor, you need the TB-3. You can also play an exported MIDI pattern in a DAW with a software instrument.
+
 ## 10. Extended Layer
 
 **Use caution:** these functions are reverse engineered, not documented by Roland. Back up your device and know how to restore it before experimenting.
@@ -757,16 +759,15 @@ There is no automatic retry or restore. The P4/P5/P6 evidence is summarized in [
 
 ### MIDI
 
-The intended source is a monophonic bassline with 16 or 32 sixteenth-note steps.
+The editor and the TB-3 are monophonic. Polyphony can occur in the imported MIDI file. A monophonic bassline of 16 or 32 sixteenth-note steps works best as a source.
 
 - Onsets are quantized to 16ths.
 - Durations become notes and ties.
 - Velocity at or above the Accent threshold becomes Accent; the original exact velocity is not retained.
 - Overlap with the next note becomes Slide; microtiming, swing and per-note gate are approximated or lost.
 - Repeated 16/32-step periods can be folded into one period.
-- Polyphonic clips are rejected until you explicitly select highest or lowest note per step.
-- Clips beyond 32 steps require the explicit choice to use the first 32 steps.
-- Native SMF import accepts files up to 128 KiB.
+- **LOAD** in the embedded view offers a choice of highest or lowest note per step when it detects polyphony. With C, E and G on the same step, that leaves G or C. If the clip still exceeds 32 steps after any repetition folding, you can explicitly keep just the first 32.
+- The native **SMF importieren…** button above the embedded view accepts MIDI formats 0 and 1 up to 128 KiB. Import stops if it detects polyphony or if more than 32 steps remain. Prepare the file in your DAW or use **LOAD** for the reduction options.
 
 ### JSON
 
