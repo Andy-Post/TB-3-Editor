@@ -1319,6 +1319,8 @@ std::vector<Test> tests() {
             require(!rig.state.get("effect").workingValue, "DT1 contaminated live CC17 state");
             auto after = rig.engine.receiveAsPatch("Readback");
             after.metadata = before.metadata;
+            checkEqual(after.deviceData.effectAssignment, std::optional<std::uint8_t>(0x45), "observed target missing from the received patch");
+            after.deviceData.effectAssignment.reset();
             checkEqual(library::PatchCodec::encode(after), library::PatchCodec::encode(before), "assignment changed the patch data");
 
             rig.transport.inject(Bytes{0xb1, 17, 73});
@@ -1396,6 +1398,102 @@ std::vector<Test> tests() {
             rig.transport.inject(blockReply(3, 6));
             checkEqual(rig.engine.effectAssignment().status, EffectAssignmentStatus::Mismatch, "wrong readback accepted");
             require(!rig.engine.canWriteEffectAssignment(), "write allowed after a mismatch");
+        }},
+        {"UX-009 preset carries the EFFECT target, stays backward compatible and decodes strictly", [] {
+            auto patch = fourBlockPatch(Rig().engine.registry());
+            const auto plain = library::PatchCodec::encode(patch);
+            require(plain.find("effectAssignment") == std::string::npos, "absent assignment was written");
+            require(!library::PatchCodec::decode(plain).deviceData.effectAssignment, "old preset gained an assignment");
+            patch.deviceData.effectAssignment = 0x36;
+            const auto text = library::PatchCodec::encode(patch);
+            const auto decoded = library::PatchCodec::decode(text);
+            checkEqual(decoded.deviceData.effectAssignment, std::optional<std::uint8_t>(0x36), "assignment lost in round trip");
+            library::PatchMetadata metadata = decoded.metadata;
+            metadata.name = "Renamed";
+            const auto renamed = library::PatchCodec::encodeWithMetadata(decoded, metadata);
+            checkEqual(library::PatchCodec::decode(renamed).deviceData.effectAssignment, std::optional<std::uint8_t>(0x36),
+                       "metadata edit dropped the assignment");
+            auto bad = text;
+            bad.replace(bad.find("\"effectAssignment\":54"), 22, "\"effectAssignment\":256");
+            throws([&] { (void) library::PatchCodec::decode(bad); }, "out-of-range assignment accepted");
+        }},
+        {"UX-009 preset restore writes the EFFECT target only through the verified path", [] {
+            using Bytes = midi::IMidiTransport::Bytes;
+            constexpr protocol::Address slice {{0x10, 0x00, 0x14, 0x06}};
+            constexpr protocol::Address block {{0x10, 0x00, 0x14, 0x00}};
+            struct Outcome { int sliceWrites {}; int assignmentReads {}; std::uint8_t device {}; Bytes lastWrite; };
+            const auto run = [&](std::optional<std::uint8_t> presetTarget, std::uint8_t deviceTarget, bool readFirst) {
+                Rig rig;
+                rig.connectAndRead();
+                const auto nibbles = [](std::uint8_t id) { return Bytes {static_cast<std::uint8_t>(id >> 4), static_cast<std::uint8_t>(id & 15)}; };
+                if (readFirst) {
+                    require(rig.engine.requestEffectAssignment(), "read not sent");
+                    rig.transport.inject(protocol::encodeDt1(0x10, slice, nibbles(deviceTarget)));
+                }
+                auto patch = fourBlockPatch(rig.engine.registry());
+                patch.deviceData.effectAssignment = presetTarget;
+                rig.transport.clearSent();
+                Outcome out;
+                out.device = deviceTarget;
+                const auto progress = rig.engine.sendToDevice(patch);
+                require(progress.complete, "send incomplete");
+                for (int i = 0; i < 40; ++i) {
+                    (void)i;
+                    rig.engine.tick();
+                    const auto pending = rig.engine.pendingRequest();
+                    if (!pending) continue;
+                    if (pending->address == slice) {
+                        rig.transport.inject(protocol::encodeDt1(0x10, slice, nibbles(out.device)));
+                    } else if (pending->address == block) {
+                        Bytes data(0x12, 0);
+                        data[6] = nibbles(out.device)[0];
+                        data[7] = nibbles(out.device)[1];
+                        rig.transport.inject(protocol::encodeDt1(0x10, block, data));
+                    } else {
+                        rig.transport.inject(protocol::encodeDt1(0x10, pending->address, Bytes(pending->size, 0)));
+                    }
+                    // The fake device applies a DT1 written to the assignment slice.
+                    for (const auto& frame : rig.transport.sent()) {
+                        const auto write = protocol::encodeDt1(protocol::defaultDeviceId, slice, nibbles(presetTarget.value_or(0)));
+                        if (frame == write && out.lastWrite != write) { out.lastWrite = write; out.device = *presetTarget; }
+                    }
+                }
+                for (const auto& frame : rig.transport.sent()) {
+                    if (frame.size() > 11 && frame[6] == 0x12 && frame[7] == 0x10 && frame[8] == 0x00 && frame[9] == 0x14) ++out.sliceWrites;
+                    if (frame.size() > 11 && frame[6] == 0x11 && frame[7] == 0x10 && frame[8] == 0x00 && frame[9] == 0x14) ++out.assignmentReads;
+                }
+                return out;
+            };
+            auto o = run(0x36, 0x45, false);
+            checkEqual(o.sliceWrites, 1, "restore did not write exactly the assignment once");
+            checkEqual(o.device, std::uint8_t{0x36}, "restore did not reach the verified target");
+            require(o.assignmentReads >= 3, "restore skipped the read, preflight or block verification");
+            o = run(0x36, 0x45, true);
+            checkEqual(o.sliceWrites, 1, "restore with a prior read did not write once");
+            o = run(std::nullopt, 0x45, true);
+            checkEqual(o.sliceWrites, 0, "an older preset without assignment wrote the device");
+            checkEqual(o.assignmentReads, 0, "an older preset without assignment read the assignment");
+            o = run(0x45, 0x45, true);
+            checkEqual(o.sliceWrites, 0, "an unchanged target was written");
+            o = run(0xd0, 0x45, true);
+            checkEqual(o.sliceWrites, 0, "an unverified preset ID was written");
+            o = run(0x36, 0xff, true);
+            checkEqual(o.sliceWrites, 0, "an unknown original target was overwritten");
+
+            Rig rig;
+            rig.connectAndRead();
+            auto patch = fourBlockPatch(rig.engine.registry());
+            patch.deviceData.effectAssignment = 0x36;
+            rig.engine.loadPreset(patch);
+            checkEqual(rig.engine.workingEffectAssignment(), std::optional<std::uint8_t>(0x36), "load lost the target");
+            checkEqual(rig.engine.captureCurrentPatch("w", "w").deviceData.effectAssignment, std::optional<std::uint8_t>(0x36),
+                       "working snapshot lost the target");
+            rig.engine.loadPreset(fourBlockPatch(rig.engine.registry()));
+            require(!rig.engine.captureCurrentPatch("w", "w").deviceData.effectAssignment, "older preset kept a stale target");
+            require(rig.engine.requestEffectAssignment(), "read not sent");
+            rig.transport.inject(protocol::encodeDt1(0x10, slice, Bytes {4, 5}));
+            checkEqual(rig.engine.receiveAsPatch("r").deviceData.effectAssignment, std::optional<std::uint8_t>(0x45),
+                       "received patch lost the observed target");
         }},
         {"UX-009 rejects late assignment replies and allows a new read after reconnect", [] {
             using engine::EffectAssignmentStatus;

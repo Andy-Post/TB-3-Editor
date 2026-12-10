@@ -200,6 +200,10 @@ void receiveRunsReadAllOnceThenSavesOnePatch() {
     require(!flow.start(engine, true) && !flow.active(), "Receive started while the connect read was running");
     answer(100);
     require(engine.connectionState() == studio::core::ConnectionState::Connected, "connect read did not finish");
+    // Without a confirmed TB-3 identity the EFFECT target is not read (checked at the end of this test).
+    transport.inject(std::vector<std::uint8_t>{0xf0, 0x7e, 0x10, 0x06, 0x02, 0x41, 0x7b, 0x02, 0x00, 0x00, 0x00, 0x03, 0x01, 0x00, 0xf7});
+    engine.tick();
+    require(engine.writesAllowed(), "identity was not confirmed");
 
     // Successful receive: exactly one Read-all run, patch saved only after it finished.
     const auto sentBefore = transport.sent().size();
@@ -215,7 +219,16 @@ void receiveRunsReadAllOnceThenSavesOnePatch() {
     require(static_cast<int>(sent.size()) == tb3::ui::officialBlockCount(registry) && sent == expectedRq1,
             "Receive did not send exactly the official Read-all RQ1s (or sent a write)");
 
+    // The complete block read is followed by exactly one read-only EFFECT target RQ1.
+    require(!flow.poll(engine, state, library, true, "Untitled", "received-1") && flow.active() && patchCount() == 0,
+            "Receive did not wait for the EFFECT target read");
+    require(transport.sent().size() == sentBefore + sent.size() + 1
+                && transport.sent().back() == tb3::protocol::encodeRq1(tb3::protocol::defaultDeviceId, {{0x10, 0x00, 0x14, 0x06}}, 2),
+            "Receive did not send exactly one EFFECT target RQ1 after the block reads");
+    answer(1);
     const auto outcome = flow.poll(engine, state, library, true, "Untitled", "received-1");
+    require(outcome && outcome->patch && outcome->patch->deviceData.effectAssignment == std::optional<std::uint8_t>(0),
+            "Receive did not store the read EFFECT target");
     require(outcome && outcome->result == tb3::ui::ReceiveResult::Saved && !flow.active(), "complete receive not saved");
     require(outcome->summary.blocksRead == 4 && outcome->summary.unknownRq1Readable == 0,
             "Receive summary does not reflect the complete read");
@@ -230,7 +243,7 @@ void receiveRunsReadAllOnceThenSavesOnePatch() {
                 && tb3::ui::receiveStatusText(*outcome).find("nicht") == std::string::npos
                 && tb3::ui::receiveDetailText(*outcome).find(outcome->patch->metadata.id) != std::string::npos,
             "Receive success feedback is missing");
-    require(transport.sent().size() == sentBefore + sent.size(), "Receive sent MIDI after completion");
+    require(transport.sent().size() == sentBefore + sent.size() + 1, "Receive sent MIDI after completion");
 
     // Incomplete read: the last block times out, nothing is stored, no success message.
     require(flow.start(engine, true), "second Receive did not start");

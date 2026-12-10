@@ -144,6 +144,8 @@ public:
     [[nodiscard]] bool canWriteEffectAssignment() const;
     bool requestEffectAssignmentWrite(std::uint8_t target);
     void cancelUnsentEffectAssignmentWrite();
+    // Preset: the target the working state intends for the EFFECT knob (nullopt = none).
+    [[nodiscard]] std::optional<std::uint8_t> workingEffectAssignment() const { return workingEffectAssignment_; }
     [[nodiscard]] EffectAssignment effectAssignment() const { return effectAssignment_; }
     bool userSet(const core::ParameterId& id, int value,
                  core::ValueSource source = core::ValueSource::Application);
@@ -293,6 +295,9 @@ private:
     bool tremoloReadTimedOut_ { false };
     EffectAssignment effectAssignment_;
     std::optional<std::uint8_t> effectAssignmentTarget_;
+    std::optional<std::uint8_t> workingEffectAssignment_;
+    std::optional<std::uint8_t> restoreEffectAssignment_;
+    void advanceEffectAssignmentRestore();
     std::map<protocol::BlockId, std::vector<std::uint8_t>> observedBlocks_;
     std::deque<pattern::PatternBlock> patternReadQueue_;
     std::array<std::optional<std::vector<std::uint8_t>>, pattern::patternBlockCount> patternReadPayloads_;

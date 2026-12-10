@@ -462,6 +462,8 @@ std::string PatchCodec::encode(const Patch& patch) {
         out << '"' << protocol::toString(id) << "\":\"" << protocol::hex(data) << '"';
     }
     out << '}';
+    if (patch.deviceData.effectAssignment)
+        out << ",\n  \"effectAssignment\":" << static_cast<int>(*patch.deviceData.effectAssignment);
     if (patch.extended) {
         out << ",\n  \"extended\":{\"protocolVersion\":" << patch.extended->protocolVersion
             << ",\"values\":";
@@ -498,6 +500,11 @@ Patch PatchCodec::decode(std::string_view text) {
         else throw std::invalid_argument("Unknown patch block");
         patch.deviceData.rawBlocks[id] = parseHex(data.string());
         patch.deviceData.includedBlocks.insert(id);
+    }
+    if (const auto* assignment = optionalField(root, "effectAssignment")) {
+        const int id = assignment->integer();
+        if (id < 0 || id > 255) throw std::invalid_argument("EFFECT assignment out of range");
+        patch.deviceData.effectAssignment = static_cast<std::uint8_t>(id);
     }
     if (const auto* extendedJson = optionalField(root, "extended")) {
         const auto& extendedObject = extendedJson->object();
