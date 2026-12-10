@@ -1280,6 +1280,93 @@ std::vector<Test> tests() {
             throws([&] { rig.engine.userSet("efx1-parameter-12", 41); }, "mode-specific range not enforced");
             require(rig.engine.userSet("efx1-parameter-12", 40), "valid mode-specific value rejected");
         }},
+        {"UX-009 reads the active EFFECT target without touching CC17 or patch data", [] {
+            using engine::EffectAssignmentStatus;
+            using Bytes = midi::IMidiTransport::Bytes;
+            constexpr protocol::Address assignment {{0x10, 0x00, 0x14, 0x06}};
+            const Bytes request {0xf0, 0x41, 0x10, 0x00, 0x00, 0x7b, 0x11, 0x10, 0x00, 0x14, 0x06,
+                                 0x00, 0x00, 0x00, 0x02, 0x54, 0xf7};
+            const Bytes observed {0xf0, 0x41, 0x10, 0x00, 0x00, 0x7b, 0x12, 0x10, 0x00, 0x14, 0x06,
+                                  0x04, 0x05, 0x4d, 0xf7};
+            Rig rig;
+            require(!rig.engine.requestEffectAssignment(), "offline assignment read was sent");
+            require(rig.engine.connect("fake-in", "fake-out"), "connect failed");
+            rig.drainReads();
+            require(!rig.engine.requestEffectAssignment(), "unconfirmed identity allowed assignment read");
+            rig.confirmIdentity();
+            rig.transport.clearSent();
+            rig.transport.inject(observed);
+            checkEqual(rig.engine.effectAssignment().status, EffectAssignmentStatus::NotRead, "unsolicited assignment became current");
+            const auto before = rig.engine.receiveAsPatch("Readback");
+            require(!rig.engine.registry().isWhitelisted(assignment, 2, true), "assignment entered the generic map");
+            require(rig.engine.requestEffectAssignment(), "assignment read not sent");
+            require(!rig.engine.requestEffectAssignment(), "second assignment read bypassed the pending request");
+            checkEqual(rig.transport.sent(), std::vector<Bytes>{request}, "assignment read sent something other than the exact RQ1");
+
+            auto badChecksum = observed;
+            badChecksum[badChecksum.size() - 2] ^= 1;
+            rig.transport.inject(badChecksum);
+            rig.transport.inject(protocol::encodeDt1(0x10, assignment, Bytes{0x14, 5}));
+            rig.transport.inject(protocol::encodeDt1(0x10, assignment, Bytes{4}));
+            rig.transport.inject(protocol::encodeDt1(0x11, assignment, Bytes{4, 5}));
+            rig.transport.inject(protocol::encodeDt1(0x10, {{0x10, 0x00, 0x14, 0x00}}, Bytes(18, 0)));
+            checkEqual(rig.engine.effectAssignment().status, EffectAssignmentStatus::Reading, "invalid reply satisfied read");
+            rig.transport.inject(observed);
+            checkEqual(rig.engine.effectAssignment().status, EffectAssignmentStatus::Observed, "recorded response not observed");
+            checkEqual(rig.engine.effectAssignment().parameterId, std::uint8_t{0x45}, "wrong assignment ID nibble order");
+            checkEqual(std::string(protocol::effectAssignmentTargetName(0x45)), std::string("Distortion Drive"), "wrong source name");
+            require(!protocol::effectAssignmentTargetName(0xd0), "conflicting sources resolved to an unverified name");
+            require(!rig.state.get("effect").workingValue, "DT1 contaminated live CC17 state");
+            auto after = rig.engine.receiveAsPatch("Readback");
+            after.metadata = before.metadata;
+            checkEqual(library::PatchCodec::encode(after), library::PatchCodec::encode(before), "assignment changed the patch data");
+
+            rig.transport.inject(Bytes{0xb1, 17, 73});
+            require(rig.state.get("effect").workingValue == 73 && rig.engine.effectAssignment().parameterId == 0x45,
+                    "CC17 changed the assignment or stopped updating the live value");
+            require(rig.engine.userSet("effect", 75), "CC17 output blocked");
+            checkEqual(rig.transport.sent().back(), Bytes{0xb1, 17, 75}, "CC17 output changed");
+
+            require(rig.engine.requestEffectAssignment(), "second sound read not sent");
+            rig.transport.inject(Bytes{0xc1, 2});
+            rig.transport.inject(observed);
+            checkEqual(rig.engine.effectAssignment().status, EffectAssignmentStatus::NotRead, "pre-change reply used for a different sound");
+            require(rig.engine.requestEffectAssignment(), "new sound read not sent");
+            rig.transport.inject(protocol::encodeDt1(0x10, assignment, Bytes{15, 15}));
+            require(rig.engine.effectAssignment().status == EffectAssignmentStatus::Observed
+                    && rig.engine.effectAssignment().parameterId == 0xff && !protocol::effectAssignmentTargetName(0xff),
+                    "unmapped 8-bit ID was lost or acquired an invented name");
+            require(!rig.engine.beginPatternPlayback(), "test playback did not start");
+            require(!rig.engine.requestEffectAssignment(), "assignment read bypassed playback guard");
+            rig.engine.endPatternPlayback();
+            rig.engine.startInitialRead();
+            rig.drainReads();
+            checkEqual(rig.engine.effectAssignment().status, EffectAssignmentStatus::NotRead, "Receive kept a stale assignment");
+            checkEqual(rig.transport.writeCount(), std::size_t(1), "a write other than the explicit CC17 was sent");
+        }},
+        {"UX-009 rejects late assignment replies and allows a new read after reconnect", [] {
+            using engine::EffectAssignmentStatus;
+            Rig rig;
+            rig.connectAndRead();
+            auto policy = rig.engine.timingPolicy();
+            policy.requestTimeout = std::chrono::milliseconds(15);
+            rig.engine.setTimingPolicy(policy);
+            require(rig.engine.requestEffectAssignment(), "assignment read missing");
+            std::this_thread::sleep_until(rig.engine.pendingRequest()->deadline);
+            const auto reply = protocol::encodeDt1(0x10, {{0x10, 0x00, 0x14, 0x06}}, std::array<std::uint8_t, 2>{4, 5});
+            rig.transport.inject(reply);
+            checkEqual(rig.engine.effectAssignment().status, EffectAssignmentStatus::TimedOut, "late reply before tick was accepted");
+            rig.engine.startInitialRead();
+            rig.drainReads();
+            require(!rig.engine.requestEffectAssignment(), "a new cycle removed the timeout guard");
+            rig.connectAndRead();
+            checkEqual(rig.engine.effectAssignment().status, EffectAssignmentStatus::NotRead, "reconnect kept old status");
+            require(rig.engine.requestEffectAssignment(), "reconnect did not restore assignment read");
+            rig.engine.tick(rig.engine.pendingRequest()->deadline);
+            rig.transport.inject(reply);
+            checkEqual(rig.engine.effectAssignment().status, EffectAssignmentStatus::TimedOut, "late reply after tick changed status");
+            require(!rig.engine.pendingRequest(), "timeout retried an indistinguishable request");
+        }},
         {"BUG-001 EFX1 Tremolo Level follows the verified reference endpoint", [] {
             using Bytes = midi::IMidiTransport::Bytes;
             Rig rig;

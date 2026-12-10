@@ -5,7 +5,7 @@
 
 namespace tb3::protocol {
 
-enum class MidiMessageKind { Clock, Realtime, ControlChange, NoteOn, NoteOff, SysEx, Other };
+enum class MidiMessageKind { Clock, Realtime, ControlChange, ProgramChange, NoteOn, NoteOff, SysEx, Other };
 
 struct RoutedMidiMessage {
     MidiMessageKind kind { MidiMessageKind::Other };

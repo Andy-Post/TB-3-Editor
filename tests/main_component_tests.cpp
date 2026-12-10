@@ -375,6 +375,57 @@ void ac03Ac04InspectorTimeSourceAndReplacement(MainComponent& c) {
     std::cout << "PASS AC03/AC04 inspector shows time, source and the replacement history\n";
 }
 
+void ux009EffectAssignmentOnPerformance() {
+    using Bytes = std::vector<std::uint8_t>;
+    std::vector<Bytes> sent;
+    MainComponent c;
+    c.setSize(940, 680);
+    MainComponentProbe::showPerformance(c);
+    auto& grid = *MainComponentProbe::viewport(c).getViewedComponent();
+    auto* label = dynamic_cast<juce::Label*>(grid.findChildWithID("effect-assignment-status"));
+    auto* read = dynamic_cast<juce::TextButton*>(grid.findChildWithID("effect-assignment-read"));
+    require(label && read && !label->getBounds().isEmpty() && !read->getBounds().isEmpty(),
+            "UX-009 status or button is missing from Performance");
+    requireNoOverlap(grid, "UX-009 Performance");
+    require(label->getText().contains("noch nicht gelesen") && !read->isEnabled(),
+            "UX-009 offline control shows a known target or permits reading");
+
+    auto& transport = MainComponentProbe::transport(c);
+    require(transport.openWithSendFunctionForTesting([&](const Bytes& message) { sent.push_back(message); }),
+            "UX-009 fake transport did not open");
+    auto& engine = MainComponentProbe::engine(c);
+    transport.injectForTesting(Bytes{0xf0, 0x7e, 0x10, 0x06, 0x02, 0x41, 0x7b, 0x02, 0x00, 0x00,
+                                    0x00, 0x03, 0x01, 0x00, 0xf7});
+    engine.startInitialRead();
+    while (const auto pending = engine.pendingRequest())
+        transport.injectForTesting(tb3::protocol::encodeDt1(0x10, pending->address, Bytes(pending->size, 0)));
+    require(transport.flush(), "UX-009 initial reads did not drain");
+    sent.clear();
+    MainComponentProbe::tick(c);
+    require(read->isEnabled() && !MainComponentProbe::liveEdit(c), "UX-009 reading requires Live-Edit");
+    read->onClick();
+    require(!read->isEnabled() && label->getText().contains("Lese EFFECT-Ziel"), "UX-009 missing pending status");
+    require(transport.flush() && sent == std::vector<Bytes>{{0xf0, 0x41, 0x10, 0x00, 0x00, 0x7b, 0x11, 0x10,
+                                                              0x00, 0x14, 0x06, 0x00, 0x00, 0x00, 0x02, 0x54, 0xf7}},
+            "UX-009 button did not send exactly one read");
+    constexpr tb3::protocol::Address address {{0x10, 0x00, 0x14, 0x06}};
+    transport.injectForTesting(tb3::protocol::encodeDt1(0x10, address, Bytes{4, 5}));
+    MainComponentProbe::tick(c);
+    require(label->getText().contains("Distortion Drive") && label->getText().contains("0x45")
+                && label->getText().contains("Dope Robot"), "UX-009 source name or ID missing");
+    transport.injectForTesting(Bytes{0xc1, 2});
+    MainComponentProbe::tick(c);
+    require(!label->getText().contains("0x45"), "UX-009 kept the previous sound target after Program Change");
+    read->onClick();
+    transport.injectForTesting(tb3::protocol::encodeDt1(0x10, address, Bytes{15, 15}));
+    MainComponentProbe::tick(c);
+    require(label->getText().contains("unbekannt (ID 0xFF)"), "UX-009 unknown ID is not identified as unknown");
+    engine.disconnect();
+    MainComponentProbe::tick(c);
+    require(!read->isEnabled() && !label->getText().contains("0xFF"), "UX-009 kept a disconnected device target");
+    std::cout << "PASS UX-009 read-only EFFECT assignment in Performance\n";
+}
+
 void bug001TremoloLevelExplainsReadbackMismatch(MainComponent& c) {
     using namespace studio::core;
     auto& state = MainComponentProbe::state(c);
@@ -1871,6 +1922,7 @@ int main() {
             u1EffectsStayGroupedAndHideOnlyUnusedSlots(fresh);
             bug001TremoloLevelExplainsReadbackMismatch(fresh);
         }
+        ux009EffectAssignmentOnPerformance();
         g23ReadValuesShowTurquoiseTrustLine(dir);
         h2FileChangesOnlyEfx1AndNoController(dir);
         o6MiniLayoutSavesAndOffersReceive(dir);

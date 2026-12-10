@@ -8,6 +8,32 @@
 #include <tuple>
 
 namespace tb3::protocol {
+
+const char* effectAssignmentTargetName(std::uint8_t id) {
+    // Dope Robot v1.4.1 and the 2.21 panel agree on these IDs. Omit gaps and conflicting entries.
+    switch (id) {
+        case 0x00: return "LFO Rate";
+        case 0x36: return "VCF Cutoff";
+        case 0x37: return "VCF Resonance";
+        case 0x45: return "Distortion Drive";
+        case 0x46: return "Distortion Bottom";
+        case 0x47: return "Distortion Tone";
+        case 0x48: return "Distortion Effect Level";
+        case 0x6a: return "EFX 1 Tremolo Depth";
+        case 0x6c: return "EFX 1 Tremolo Level";
+        case 0x71: return "EFX 1 Chorus Depth";
+        case 0x79: return "EFX 1 Flanger Depth";
+        case 0x84: return "EFX 1 Phaser Depth";
+        case 0x91: return "EFX 1 Delay Effect Level";
+        case 0xc9: return "EFX 2 Tremolo Depth";
+        case 0xcb: return "EFX 2 Tremolo Level";
+        case 0xd8: return "EFX 2 Flanger Depth";
+        case 0xf0: return "EFX 2 Delay Effect Level";
+        case 0xf9: return "EFX 2 Reverb Effect Level";
+        default: return nullptr;
+    }
+}
+
 namespace {
 
 constexpr const char* sourceP2 = "TB-3_MI_1.pdf v1.10 p2, Parameter Address Map";
