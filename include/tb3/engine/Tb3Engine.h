@@ -232,6 +232,7 @@ private:
     void logClockSummary();
     bool sendRead(protocol::BlockId block, RequestKind kind, int attempt = 0);
     bool sendTremoloLevelRead(int attempt = 0);
+    void expireTremoloLevelRead(const PendingRequest& request);
     [[nodiscard]] bool deviceTremoloActive() const;
     bool sendPatternRead(pattern::PatternBlock block, RequestKind kind, int attempt = 0);
     bool beginPatternVerification(const pattern::PrmDocument& expected, int slot);
@@ -269,6 +270,7 @@ private:
     std::optional<std::chrono::steady_clock::time_point> tremoloReadDue_;
     bool tremoloReadConfirmed_ { false };
     bool tremoloReadForBlock_ { false };
+    bool tremoloReadTimedOut_ { false };
     std::map<protocol::BlockId, std::vector<std::uint8_t>> observedBlocks_;
     std::deque<pattern::PatternBlock> patternReadQueue_;
     std::array<std::optional<std::vector<std::uint8_t>>, pattern::patternBlockCount> patternReadPayloads_;

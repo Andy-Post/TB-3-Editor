@@ -502,6 +502,7 @@ bool Tb3Engine::connect(const std::string& inputId, const std::string& outputId)
     tremoloReadDue_.reset();
     tremoloReadConfirmed_ = false;
     tremoloReadForBlock_ = false;
+    tremoloReadTimedOut_ = false;
     clearPatternSession();
     recentDt1Writes_.clear();
     // R2 F10/R16: keep the interrupted working state as the comparison basis
@@ -576,7 +577,10 @@ void Tb3Engine::startInitialRead() {
                   "Read cycle blocked: direct pattern transfer running", std::nullopt});
         return;
     }
-    pending_.reset();
+    // Let an outstanding reference RQ1 drain before issuing another read.
+    // Demoting the type below prevents its answer from supplying the new cycle.
+    if (!pending_ || pending_->kind != RequestKind::ReadTremoloLevel)
+        pending_.reset();
     readQueue_.clear();
     verifyDue_.clear();
     tremoloReadDue_.reset();
@@ -591,7 +595,7 @@ void Tb3Engine::startInitialRead() {
             readQueue_.push_back({block.id, RequestKind::ReadBlock});
     }
     connectionState_ = core::ConnectionState::Reading;
-    if (!readQueue_.empty()) {
+    if (!pending_ && !readQueue_.empty()) {
         const auto [block, kind] = readQueue_.front();
         readQueue_.pop_front();
         sendRead(block, kind);
@@ -1029,7 +1033,10 @@ void Tb3Engine::advanceRequests(std::chrono::steady_clock::time_point now) {
         pending_.reset();
         log_.add({core::Clock::now(), diagnostics::Direction::System, {},
                   "Timeout request=" + std::to_string(expired.id) + " address=" + expired.address.hex(), expired.id});
-        if (!expired.supersededByWrite && failRequest(expired, "timeout")) return;
+        if (expired.kind == RequestKind::ReadTremoloLevel)
+            expireTremoloLevelRead(expired);
+        else if (!expired.supersededByWrite && failRequest(expired, "timeout"))
+            return;
     }
 
     if (!pending_ && !readQueue_.empty()) {
@@ -1194,7 +1201,7 @@ void Tb3Engine::onMessage(std::span<const std::uint8_t> bytes) {
         if (identity->isTb3) {
             identityStatus_ = IdentityStatus::ConfirmedTb3;
             noteInput(bytes, "Identity reply: Roland TB-3 confirmed; writes enabled");
-            if (deviceTremoloActive() && !tremoloReadConfirmed_ && !tremoloReadDue_)
+            if (deviceTremoloActive() && !tremoloReadConfirmed_ && !tremoloReadDue_ && !tremoloReadTimedOut_)
                 tremoloReadDue_ = std::chrono::steady_clock::now();
         } else {
             identityStatus_ = IdentityStatus::Rejected;
@@ -1228,6 +1235,13 @@ void Tb3Engine::onMessage(std::span<const std::uint8_t> bytes) {
         && pending_->address == decoded.message->address && pending_->size == decoded.message->data.size()) {
         const auto request = *pending_;
         pending_.reset();
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= request.deadline) {
+            noteInput(bytes, "Late Tremolo Level DT1 ignored", request.id);
+            expireTremoloLevelRead(request);
+            advanceRequests(now);
+            return;
+        }
         noteInput(bytes, "Tremolo Level reference DT1", request.id);
         const auto& data = decoded.message->data;
         if (!request.supersededByWrite && writesAllowed() && deviceTremoloActive()) {
@@ -1353,7 +1367,7 @@ bool Tb3Engine::deviceTremoloActive() const {
 }
 
 bool Tb3Engine::sendTremoloLevelRead(int attempt) {
-    if (pending_ || !writesAllowed() || !deviceTremoloActive()) return false;
+    if (pending_ || tremoloReadTimedOut_ || !writesAllowed() || !deviceTremoloActive()) return false;
     const auto frame = protocol::encodeRq1(protocol::defaultDeviceId, tremoloReferenceBlock, tremoloReferenceSize);
     const auto now = std::chrono::steady_clock::now();
     PendingRequest request {nextRequestId_++, RequestKind::ReadTremoloLevel, std::nullopt,
@@ -1366,6 +1380,14 @@ bool Tb3Engine::sendTremoloLevelRead(int attempt) {
     connectionState_ = core::ConnectionState::Reading;
     noteOutput(frame, "RQ1 Tremolo Level reference attempt=" + std::to_string(attempt), request.id);
     return true;
+}
+
+void Tb3Engine::expireTremoloLevelRead(const PendingRequest& request) {
+    // DT1 has no request ID. Another request on this connection would let an
+    // outstanding old answer satisfy the new verification.
+    tremoloReadTimedOut_ = true;
+    tremoloReadDue_.reset();
+    failRequest(request, "timeout; reconnect required");
 }
 
 bool Tb3Engine::sendPatternRead(pattern::PatternBlock block, RequestKind kind, int attempt) {
@@ -1407,6 +1429,8 @@ bool Tb3Engine::sendParameter(const protocol::ParameterDefinition& parameter, in
     const bool usesCc = parameter.liveEndpoint.has_value();
     const bool tremoloEdit = source != core::ValueSource::Preset && parameter.id == tremoloLevelId
         && state_.get(efx1TypeId).workingValue == tremoloType;
+    if (tremoloEdit && tremoloReadTimedOut_)
+        throw std::invalid_argument("Tremolo Level: Zeitlimit beim Lesen erreicht. Bitte neu verbinden.");
     if (tremoloEdit && (!deviceTremoloActive() || !tremoloReadConfirmed_))
         throw std::invalid_argument("Tremolo Level: zuerst den Geraetewert mit Receive bestaetigen");
     const auto provenance = source == core::ValueSource::Host
@@ -1590,7 +1614,7 @@ void Tb3Engine::applyDt1(const protocol::Dt1Message& message, const PendingReque
         if (tremolo && parameter->id == tremoloLevelId) continue;
         observeStored(parameter->id, value, requestId, comparing);
     }
-    if (type != decoded.end() && tremolo && writesAllowed() && !tremoloReadDue_)
+    if (type != decoded.end() && tremolo && writesAllowed() && !tremoloReadDue_ && !tremoloReadTimedOut_)
         tremoloReadDue_ = std::chrono::steady_clock::now();
     if (blockId) {
         observedBlocks_[*blockId] = message.data;
@@ -1625,8 +1649,9 @@ void Tb3Engine::applyDt1(const protocol::Dt1Message& message, const PendingReque
             }
         } else if (answered->kind == RequestKind::ReadBlock) {
             if (*blockId == protocol::BlockId::Efx1 && tremolo) {
-                tremoloReadForBlock_ = true;
                 readCycleValidBlocks_.erase(*blockId);
+                tremoloReadForBlock_ = !tremoloReadTimedOut_;
+                if (tremoloReadTimedOut_) readCycleFailedBlocks_.insert(*blockId);
             } else {
                 if (*blockId == protocol::BlockId::Efx1) tremoloReadForBlock_ = false;
                 readCycleValidBlocks_.insert(*blockId);

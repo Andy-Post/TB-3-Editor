@@ -112,6 +112,10 @@ Ein weiterer Lauf verwendete `Tb3Engine` und echte MIDI-Antworten derselben TB-3
 - `reference-level-20261210-182319988.jsonl`, SHA-256 `e561dcf973e1083f2bf12877ad41408f09924ccb234ccd5a9021585c7bf069a7`
 - `engine-smoke-20261210-183149428.jsonl`, SHA-256 `edff66f22ce2fd21e6fffd4c0da3bcd08bbc859affbf13f6272caad750264cdb`
 
+Die unabhängige Anwenderabnahme bestätigte TRE und PAN, hörbare Level-Änderung, Werterhalt und Receive. Der Hörbefund stammt aus dieser Abnahme. Beim automatisierten Hardwarelauf war der USB-Audiostream in Windows nicht verfügbar.
+
+Der nachgezogene Timeout-Test simuliert eine verspätete Referenzantwort für Level 64, nachdem der Editor bereits 65 geschrieben hat. Vor der Korrektur überschrieb die Antwort den jüngeren Wert. Mit der Korrektur bleibt 65 unbestätigt, Receive meldet die unvollständige EFX-1-Rücklesung, und erst nach Neuverbinden wird der Level wieder ausgelesen. Der Test deckt auch eine Antwort ab, die nach der Frist und vor dem nächsten Timer-Tick eintrifft. Beide Fälle laufen mit Fake-MIDI.
+
 #### Diagnose des offiziellen Pfads · TRE/PAN und hörbare Wirkung
 
 Der Windows-Ablauf in [tools/bug001_probe.py](../tools/bug001_probe.py) nutzt WinMM aus der Python-Standardbibliothek. Er ergänzt das bestehende JUCE-Hardware-Harness, dessen T3 und DT1 getrennte Befehle ohne gemeinsamen Dope-Robot-Vergleich und Restore sind. Der Ablauf läuft unabhängig vom gebauten Editor. Die TB-3 muss für die kurze Sitzung im gestoppten Zustand mit einem temporären Tremolo-Testklang und Switch = On erreichbar sein. Bei belegtem MIDI-Port muss die Anwendung, die ihn hält, die Verbindung freigeben.

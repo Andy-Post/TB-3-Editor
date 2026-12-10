@@ -1411,6 +1411,63 @@ std::vector<Test> tests() {
             checkEqual(rig.transport.sent().back(), Bytes{0xf0, 0x41, 0x10, 0x00, 0x00, 0x7b, 0x12,
                 0x00, 0x20, 0x20, 0x12, 0x04, 0x00, 0x2a, 0xf7}, "non-Tremolo write used the reference address");
         }},
+        {"BUG-001 a timed-out reference cannot confirm a later edit", [] {
+            Rig rig;
+            rig.connectAndRead();
+            const protocol::Address official {{0x00, 0x20, 0x20, 0x00}};
+            const protocol::Address reference {{0x10, 0x00, 0x10, 0x00}};
+            std::vector<std::uint8_t> officialData(0x1a, 0);
+            officialData.front() = 4;
+            const auto officialReply = protocol::encodeDt1(protocol::defaultDeviceId, official, officialData);
+            const auto referenceReply = [&](int level) {
+                std::vector<std::uint8_t> data(0x5f, 0);
+                data.front() = 4;
+                data[0x20] = static_cast<std::uint8_t>(level);
+                return protocol::encodeDt1(protocol::defaultDeviceId, reference, data);
+            };
+            const auto levelId = "efx1-parameter-9";
+            rig.transport.inject(officialReply);
+            rig.transport.inject(referenceReply(100));
+            require(rig.engine.userSet(levelId, 64), "first Level write failed");
+            rig.engine.tick(std::chrono::steady_clock::now() + std::chrono::seconds(1));
+            const auto timedOut = rig.engine.pendingRequest();
+            require(timedOut && timedOut->kind == engine::RequestKind::ReadTremoloLevel, "Level read missing");
+            require(rig.engine.userSet(levelId, 65), "newer Level write failed");
+
+            rig.engine.tick(timedOut->deadline);
+            rig.transport.inject(referenceReply(64));
+            const auto state = rig.state.get(levelId);
+            require(state.workingValue == 65 && state.confidence == core::Confidence::Written && !state.conflict,
+                    "late reply from the expired request replaced the newer Level");
+            require(!rig.engine.pendingRequest(), "timed-out reference automatically started another read");
+            throws([&] { (void)rig.engine.userSet(levelId, 66); }, "Level write bypassed the timeout guard");
+
+            rig.engine.readBlock(protocol::BlockId::Efx1);
+            rig.transport.inject(officialReply);
+            require(!rig.engine.pendingRequest() && !rig.engine.readCycleValidBlocks().contains(protocol::BlockId::Efx1),
+                    "Receive credited Level in the ambiguous session");
+            require(rig.state.get(levelId).workingValue == 65, "official zero replaced an unconfirmed Level");
+
+            rig.engine.disconnect();
+            rig.transport.clearSent();
+            rig.connectAndRead();
+            rig.transport.inject(officialReply);
+            rig.transport.inject(referenceReply(65));
+            require(rig.state.get(levelId).confidence == core::Confidence::Observed, "reference read not restored on reconnect");
+            checkEqual(rig.transport.writeCount(), std::size_t(0), "reconnect replayed the unconfirmed Level");
+
+            auto policy = rig.engine.timingPolicy();
+            policy.requestTimeout = std::chrono::milliseconds(1);
+            rig.engine.setTimingPolicy(policy);
+            require(rig.engine.userSet(levelId, 66), "Level write after reconnect failed");
+            rig.engine.tick(std::chrono::steady_clock::now() + std::chrono::seconds(1));
+            const auto deadline = rig.engine.pendingRequest();
+            require(deadline && deadline->kind == engine::RequestKind::ReadTremoloLevel, "Level read after reconnect missing");
+            std::this_thread::sleep_until(deadline->deadline);
+            rig.transport.inject(referenceReply(66)); // Arrival after the deadline, before the next timer tick.
+            require(rig.state.get(levelId).confidence == core::Confidence::Written && !rig.engine.pendingRequest(),
+                    "late reply arriving before tick received verification credit");
+        }},
         {"E1/F12 a dynamic EFX slot under an unknown or unusable type changes nothing, even offline", [] {
             Rig rig;
             // Offline, type unknown: rejected before any state change, no pending intent.
