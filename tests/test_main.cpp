@@ -1344,6 +1344,59 @@ std::vector<Test> tests() {
             checkEqual(rig.engine.effectAssignment().status, EffectAssignmentStatus::NotRead, "Receive kept a stale assignment");
             checkEqual(rig.transport.writeCount(), std::size_t(1), "a write other than the explicit CC17 was sent");
         }},
+        {"UX-009 writes the EFFECT target only after a matching preflight and block verification", [] {
+            using engine::EffectAssignmentStatus;
+            using Bytes = midi::IMidiTransport::Bytes;
+            constexpr protocol::Address slice {{0x10, 0x00, 0x14, 0x06}};
+            constexpr protocol::Address block {{0x10, 0x00, 0x14, 0x00}};
+            const auto blockReply = [&](std::uint8_t hi, std::uint8_t lo) {
+                Bytes data {0x01, 0x00, 0x00, 0x17, 0x04, 0x0a, hi, lo, 0x03, 0x08, 0x03, 0x0a, 0x04, 0x01, 0x03, 0x00, 0x00, 0x64};
+                return protocol::encodeDt1(0x10, block, data);
+            };
+            Rig rig;
+            rig.connectAndRead();
+            require(!rig.engine.requestEffectAssignmentWrite(0x36), "write allowed before the target was read");
+            require(rig.engine.requestEffectAssignment(), "assignment read not sent");
+            rig.transport.inject(protocol::encodeDt1(0x10, slice, Bytes{4, 5}));
+            require(rig.engine.canWriteEffectAssignment(), "observed known target did not allow a write");
+            require(!rig.engine.requestEffectAssignmentWrite(0x45), "write to the current target was sent");
+            require(!rig.engine.requestEffectAssignmentWrite(0xd0), "write to an unverified ID was sent");
+            rig.transport.clearSent();
+
+            // Preflight disagrees with the observation: nothing may be written.
+            require(rig.engine.requestEffectAssignmentWrite(0x36), "preflight read not sent");
+            checkEqual(rig.engine.effectAssignment().status, EffectAssignmentStatus::Checking, "no checking state");
+            rig.transport.inject(protocol::encodeDt1(0x10, slice, Bytes{4, 6}));
+            checkEqual(rig.engine.effectAssignment().status, EffectAssignmentStatus::Mismatch, "stale display not detected");
+            checkEqual(rig.transport.writeCount(), std::size_t(0), "mismatching preflight still wrote");
+
+            require(rig.engine.requestEffectAssignment(), "re-read not sent");
+            rig.transport.inject(protocol::encodeDt1(0x10, slice, Bytes{4, 5}));
+            rig.transport.clearSent();
+            require(rig.engine.requestEffectAssignmentWrite(0x36), "preflight read not sent");
+            require(!rig.engine.userSet("effect", 10), "CC17 allowed during the write sequence");
+            rig.transport.inject(protocol::encodeDt1(0x10, slice, Bytes{4, 5}));
+            const auto sent = rig.transport.sent();
+            require(sent.size() == 3, "expected RQ1, DT1, RQ1");
+            checkEqual(sent[1], protocol::encodeDt1(protocol::defaultDeviceId, slice, Bytes{3, 6}), "wrong assignment DT1");
+            checkEqual(sent[2], protocol::encodeRq1(protocol::defaultDeviceId, block, 0x12), "verification is not a full-block read");
+            checkEqual(rig.engine.effectAssignment().status, EffectAssignmentStatus::Verifying, "no verifying state");
+            // A two-byte echo cannot satisfy the full-block verification.
+            rig.transport.inject(protocol::encodeDt1(0x10, slice, Bytes{3, 6}));
+            checkEqual(rig.engine.effectAssignment().status, EffectAssignmentStatus::Verifying, "echo satisfied verification");
+            rig.transport.inject(blockReply(3, 6));
+            checkEqual(rig.engine.effectAssignment().status, EffectAssignmentStatus::Observed, "matching block not observed");
+            checkEqual(rig.engine.effectAssignment().parameterId, std::uint8_t{0x36}, "wrong verified ID");
+            checkEqual(rig.transport.writeCount(), std::size_t(1), "more than the one assignment DT1 was sent");
+
+            // Wrong verification result is reported, not accepted.
+            rig.transport.clearSent();
+            require(rig.engine.requestEffectAssignmentWrite(0x37), "second write not started");
+            rig.transport.inject(protocol::encodeDt1(0x10, slice, Bytes{3, 6}));
+            rig.transport.inject(blockReply(3, 6));
+            checkEqual(rig.engine.effectAssignment().status, EffectAssignmentStatus::Mismatch, "wrong readback accepted");
+            require(!rig.engine.canWriteEffectAssignment(), "write allowed after a mismatch");
+        }},
         {"UX-009 rejects late assignment replies and allows a new read after reconnect", [] {
             using engine::EffectAssignmentStatus;
             Rig rig;
