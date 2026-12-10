@@ -387,6 +387,10 @@ void ux009EffectAssignmentOnPerformance() {
     require(label && read && !label->getBounds().isEmpty() && !read->getBounds().isEmpty(),
             "UX-009 status or button is missing from Performance");
     requireNoOverlap(grid, "UX-009 Performance");
+    auto* targets = dynamic_cast<juce::ComboBox*>(grid.findChildWithID("effect-assignment-targets"));
+    auto* apply = dynamic_cast<juce::TextButton*>(grid.findChildWithID("effect-assignment-apply"));
+    require(targets && apply && !targets->isEnabled() && !apply->isEnabled() && targets->getNumItems() > 0,
+            "UX-009 offline target selection is missing or enabled");
     require(label->getText().contains("noch nicht gelesen") && !read->isEnabled(),
             "UX-009 offline control shows a known target or permits reading");
 
