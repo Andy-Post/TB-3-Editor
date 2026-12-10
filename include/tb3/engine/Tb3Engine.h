@@ -63,6 +63,7 @@ struct PendingRequest {
     std::chrono::steady_clock::time_point deadline;
     int attempt {};
     std::optional<pattern::PatternBlock> patternBlock;
+    bool supersededByWrite { false };
 };
 
 struct SendProgress {

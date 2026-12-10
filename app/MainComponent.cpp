@@ -162,6 +162,10 @@ void ParameterControl::refresh(double nowMs) {
         return "Kein Wert bekannt";
     };
     std::string status = statusFor(confidence_);
+    if (current.conflict && current.intendedValue && current.observedDeviceValue) {
+        status += " — Änderung nicht bestätigt (gewünscht " + std::to_string(*current.intendedValue)
+            + ", Gerät meldet " + std::to_string(*current.observedDeviceValue) + ")";
+    }
     const bool outboundEnabled = engine_.canUserSet(definition_.id);
     if (!outboundEnabled) status += " — nur Gerätebeobachtung; Output nicht bestätigt";
     if (automationActive_) status += " — Host-Automation aktiv";

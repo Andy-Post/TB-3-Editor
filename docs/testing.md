@@ -49,6 +49,16 @@
 
 Fake-Ergebnisse sind ausschließlich Softwaretests. Sie werden nie in den Hardware-Capability-Report übernommen.
 
+### BUG-001 · EFX 1 Tremolo Level
+
+Der Core-Test verwendet `FakeMidiTransport` bei gestoppter Wiedergabe. Er prüft die exakten Einzel-DT1-Frames für BPM Sync, Shape, Depth und Level sowie das EFX-1-Verify-RQ1. Ein Level-Write auf 64 folgt auf ein bereits gesendetes Verify-RQ1. Dessen Antwort enthält noch 0. Vor der Korrektur überschrieb diese Antwort den neueren Edit. Eine neue Antwort mit Level 64 bestätigt den Edit und die drei Vergleichsparameter. Ein eigener Folgefall liefert nach einem Write auf 80 einen frischen Readback von 0 und prüft Soll, Ist und Konflikt. Der Test zählt die Writes und prüft den Reconnect auf reine Reads. Der MainComponent-Test prüft die Konfliktmeldung am Level-Regler und ihr Verschwinden nach einem passenden Readback.
+
+**Hardware-Abnahme ausstehend**
+
+1. Editor mit `--diagnostics` starten. TB-3 verbinden, die initiale Rücklesung abwarten, Pattern stoppen und ein Test-Patch mit EFX 1 = Tremolo und Tremolo Switch = On verwenden. Ausgangswerte für Level, BPM Sync, Shape und Depth notieren.
+2. Live-Edit einschalten. Level einmal auf einen vom Ausgangswert abweichenden Wert setzen, z. B. 64, und die Rücklesung abwarten. Danach zwei verschiedene Level-Werte kurz hintereinander einstellen und erneut abwarten. Erwartet wird jeweils der zuletzt gewählte Level, bestätigt durch den EFX-1-Block an Datenoffset `0x12/0x13`. Liefert die frische Antwort weiterhin 0 oder einen anderen Wert, muss der Tooltip beide Werte nennen. Den abweichenden Gerätewert samt MIDI-Log melden.
+3. BPM Sync, Shape und Depth jeweils einmal ändern und rücklesen lassen. Erwartet werden die gewählten Werte. Im Tab **Device** den **Raw expert mode** einschalten und **Export diagnostics** wählen. `session-log.txt`, verwendete MIDI-Ports und die beobachteten Soll-/Ist-Werte an Issue #1 anhängen. Anschließend die Ausgangswerte über Live-Edit wiederherstellen und prüfen. Den Test-Patch dabei nicht am Gerät dauerhaft speichern.
+
 Manuelle UI-Abnahme: Größen 1280+, 900–1279 und 720×480 prüfen; UNKNOWN muss `–` ohne Zeiger zeigen, jedes Control besitzt eine Trust Line, Status- und Produktakzentfarben bleiben getrennt. Device/Diagnostics muss ohne Gerät bedienbar bleiben.
 
 `tb3_pattern_core_tests` prüft hardwarefrei außerdem die E3-Neufassung auf Engine-Ebene: Receive/Read-all und manuelle allgemeine Reads bleiben während Playback ohne neue RQ1-Ausgabe gesperrt; zwei bewusste Decay-DT1 (Änderung und Restore) erzeugen anschließend genau den zugehörigen Verify-RQ1, ohne Playback zu unterbrechen. Weitere Fälle sichern Stop/Panic, Disconnect ohne Replay, Shutdown ohne hängende Note und das Verbot von Pattern-Memory-Writes auf dem Playback-Nachrichtenpfad. Der separate direkte SysEx-Pfad wird anhand der Originalquelle auf fünf Frames mit 16/45/45/45/45 Bytes (196 gesamt), exakte RQ1 einschließlich Pitch-Requestgröße 50, Einzel-Step-Adressen und Gate-Polarität geprüft. Fake-Engine-Läufe belegen 5×RQ1 → genau 1×DT1 → 5×RQ1 sowie den verifizierten Fünfblocktransfer, Slot-/Identity-/Bestätigungssperren und getrennt fehlschlagende Live-/Persistenzauswertung.

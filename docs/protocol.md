@@ -52,6 +52,8 @@ Für `distortion-drive` an `00 20 10 02` ist die reversible Sequenz `Read 0 → 
 
 EFX 1/2 besitzen eine zentrale, typabhängige Slot-Matrix aus der offiziellen EFX-Liste. Name, Nutzbarkeit und Wertebereich eines Slots werden aus dem beobachteten/geladenen EFX-Typ abgeleitet und vor jedem Einzel-DT1 geprüft.
 
+Für EFX 1 = Tremolo (Typ 4) bezeichnet Roland die Slots 5, 6, 7 und 9 als BPM Sync, Shape, Depth und Level. Die DT1-Adressen enden auf `0A`, `0C`, `0E` und `12`. Level nutzt zwei Nibbles in der Reihenfolge High/Low (z. B. `04 00` für 64) und hat den dokumentierten Bereich 0–100. Das Verify-RQ1 liest den Block ab `00 20 20 00` mit `0x1A` Bytes. Der BUG-001-Hardwaretest prüft, welchen Level die TB-3 für eine bestätigte Verbindung tatsächlich zurückmeldet. Die Slot-Zuordnung allein belegt keine Schreibwirkung. [Roland TB-3 MIDI Implementation, S. 2–3](https://static.roland.com/assets/media/pdf/TB-3_MI_1.pdf)
+
 Codec und Parser prüfen Rahmen, Manufacturer, Device, Model, Command, 7-Bit-Daten, Checksumme und Whitelist. Request/Response werden über ID, Adresse, Länge und Timeout korreliert. Falsche oder verspätete Antworten schließen keinen offenen Request ab.
 
 ## Direkter Pattern-Puffer nach Dope Robot Editor 2.21

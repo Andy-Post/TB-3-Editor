@@ -1000,7 +1000,7 @@ void Tb3Engine::advanceRequests(std::chrono::steady_clock::time_point now) {
         pending_.reset();
         log_.add({core::Clock::now(), diagnostics::Direction::System, {},
                   "Timeout request=" + std::to_string(expired.id) + " address=" + expired.address.hex(), expired.id});
-        if (failRequest(expired, "timeout")) return;
+        if (!expired.supersededByWrite && failRequest(expired, "timeout")) return;
     }
 
     if (!pending_ && !readQueue_.empty()) {
@@ -1198,6 +1198,13 @@ void Tb3Engine::onMessage(std::span<const std::uint8_t> bytes) {
 
     if (pending_ && !matching) {
         noteInput(bytes, "Unexpected DT1 while request=" + std::to_string(pending_->id) + " remained pending");
+        return;
+    }
+
+    if (matching && matching->supersededByWrite) {
+        noteInput(bytes, "EFX1 verify ignored: a newer write requires fresh read-back", matching->id);
+        pending_.reset();
+        advanceRequests(std::chrono::steady_clock::now());
         return;
     }
 
@@ -1655,6 +1662,12 @@ const std::set<protocol::BlockId>& Tb3Engine::readCycleValidBlocks() const { ret
 const std::set<protocol::BlockId>& Tb3Engine::readCycleFailedBlocks() const { return readCycleFailedBlocks_; }
 
 void Tb3Engine::scheduleVerify(protocol::BlockId block) {
+    // An EFX1 reply can contain a snapshot taken before the latest live edit.
+    // Consume it without updating state or the raw block cache. The existing
+    // quiet-window read will verify the new value.
+    if (block == protocol::BlockId::Efx1 && pending_ && pending_->block == block
+        && pending_->kind == RequestKind::VerifyBlock)
+        pending_->supersededByWrite = true;
     verifyDue_[block] = std::chrono::steady_clock::now() + policy_.verifyQuietWindow;
 }
 

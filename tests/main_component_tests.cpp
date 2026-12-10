@@ -375,6 +375,27 @@ void ac03Ac04InspectorTimeSourceAndReplacement(MainComponent& c) {
     std::cout << "PASS AC03/AC04 inspector shows time, source and the replacement history\n";
 }
 
+void bug001TremoloLevelExplainsReadbackMismatch(MainComponent& c) {
+    using namespace studio::core;
+    auto& state = MainComponentProbe::state(c);
+    constexpr auto levelId = "efx1-parameter-9";
+    state.observe("efx1-type", 4, ValueProvenance::DeviceDt1, ObservationScope::Stored);
+    state.markWriteSent(levelId, 80, ValueSource::Application, ValueProvenance::EditorDt1);
+    state.observe(levelId, 0, ValueProvenance::DeviceDt1, ObservationScope::Stored);
+    auto& level = controlFor(c, levelId);
+    level.refresh();
+    const auto feedback = level.getTooltip();
+    require(feedback.contains("Tremolo Level") && feedback.contains("gewünscht 80")
+                && feedback.contains("Gerät meldet 0") && feedback.contains("nicht bestätigt")
+                && level.displayedValue() == "0",
+            "BUG-001: Level does not explain the read-back mismatch");
+    state.observe(levelId, 80, ValueProvenance::DeviceDt1, ObservationScope::Stored);
+    level.refresh();
+    require(level.displayedValue() == "80" && !level.getTooltip().contains("nicht bestätigt"),
+            "BUG-001: matching read-back did not clear the conflict message");
+    std::cout << "PASS BUG-001: Tremolo Level explains a read-back mismatch at the control\n";
+}
+
 void ac11StandardModeHidesProtocolTerms(MainComponent& c) {
     auto& log = MainComponentProbe::log(c);
     log.add({studio::core::Clock::now(), studio::diagnostics::Direction::Output, {0xf0, 0x41, 0xf7},
@@ -1848,6 +1869,7 @@ int main() {
             u1KnobPrecisionHasNoThresholdOrFineModeJumps(fresh);
             u1SoundPairsKeepSwitchAndLevelIndependent(fresh);
             u1EffectsStayGroupedAndHideOnlyUnusedSlots(fresh);
+            bug001TremoloLevelExplainsReadbackMismatch(fresh);
         }
         g23ReadValuesShowTurquoiseTrustLine(dir);
         h2FileChangesOnlyEfx1AndNoController(dir);
