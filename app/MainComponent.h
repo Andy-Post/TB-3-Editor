@@ -170,6 +170,7 @@ private:
     [[nodiscard]] int layoutEffects(int width, bool applyBounds);
     void refreshEffectAssignment();
     tb3::engine::Tb3Engine& engine_;
+    ParameterControl::EditGate editGate_;
     std::vector<std::unique_ptr<ParameterControl>> controls_;
     std::vector<std::string> controlGroups_;
     std::vector<EffectGroup> effectGroups_;
@@ -177,6 +178,9 @@ private:
     juce::Label effectAssignmentLabel_;
     juce::Label effectAssignmentHint_;
     juce::TextButton effectAssignmentRead_ {"EFFECT-Ziel lesen"};
+    juce::ComboBox effectAssignmentTargets_;
+    juce::TextButton effectAssignmentApply_ {"Ziel zuweisen"};
+    tb3::engine::EffectAssignment displayedEffectAssignment_;
     int columns_ { 1 };
     bool groupedEffects_ { false };
 };

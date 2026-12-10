@@ -33,13 +33,17 @@ struct TimingPolicy {
     int readRetries { 2 };
 };
 
-enum class RequestKind { Identity, ReadBlock, VerifyBlock, GateProbe, PatternRead, PatternVerify, ReadTremoloLevel, ReadEffectAssignment };
+enum class RequestKind {
+    Identity, ReadBlock, VerifyBlock, GateProbe, PatternRead, PatternVerify, ReadTremoloLevel,
+    ReadEffectAssignment, CheckEffectAssignment, VerifyEffectAssignment
+};
 
-enum class EffectAssignmentStatus { NotRead, Reading, Observed, Failed, TimedOut };
+enum class EffectAssignmentStatus { NotRead, Reading, Checking, Verifying, Observed, Mismatch, Failed, TimedOut };
 
 struct EffectAssignment {
     EffectAssignmentStatus status { EffectAssignmentStatus::NotRead };
     std::uint8_t parameterId {};
+    bool operator==(const EffectAssignment&) const = default;
 };
 
 enum class PatternTransferState { Idle, Reading, ReadReady, Writing, Verifying, Verified, Failed };
@@ -137,6 +141,9 @@ public:
     void readBlock(protocol::BlockId block, RequestKind kind = RequestKind::ReadBlock);
     [[nodiscard]] bool canReadEffectAssignment() const;
     bool requestEffectAssignment();
+    [[nodiscard]] bool canWriteEffectAssignment() const;
+    bool requestEffectAssignmentWrite(std::uint8_t target);
+    void cancelUnsentEffectAssignmentWrite();
     [[nodiscard]] EffectAssignment effectAssignment() const { return effectAssignment_; }
     bool userSet(const core::ParameterId& id, int value,
                  core::ValueSource source = core::ValueSource::Application);
@@ -244,6 +251,7 @@ private:
     bool sendTremoloLevelRead(int attempt = 0);
     void expireTremoloLevelRead(const PendingRequest& request);
     [[nodiscard]] bool deviceTremoloActive() const;
+    bool sendEffectAssignmentRead(RequestKind kind);
     void invalidateEffectAssignment();
     void applyEffectAssignment(std::span<const std::uint8_t> bytes, const protocol::Dt1Message& message);
     bool sendPatternRead(pattern::PatternBlock block, RequestKind kind, int attempt = 0);
@@ -284,6 +292,7 @@ private:
     bool tremoloReadForBlock_ { false };
     bool tremoloReadTimedOut_ { false };
     EffectAssignment effectAssignment_;
+    std::optional<std::uint8_t> effectAssignmentTarget_;
     std::map<protocol::BlockId, std::vector<std::uint8_t>> observedBlocks_;
     std::deque<pattern::PatternBlock> patternReadQueue_;
     std::array<std::optional<std::vector<std::uint8_t>>, pattern::patternBlockCount> patternReadPayloads_;
