@@ -10,7 +10,8 @@
 // Global "Receive" (V1): runs the existing "Read all readable" path (Tb3Engine::startInitialRead)
 // exactly once, waits for it to finish and only then stores exactly one Library patch from the
 // freshly read device state. There is no second read implementation and no write: the engine
-// sends only the official-block RQ1s of startInitialRead. An incomplete or aborted read stores
+// sends the RQ1s of startInitialRead, including the Tremolo Level reference when applicable.
+// An incomplete or aborted read stores
 // nothing. Values that are not readable via official RQ1 (CC-only performance values) may stay
 // unknown, exactly as for "Read all readable".
 namespace tb3::ui {

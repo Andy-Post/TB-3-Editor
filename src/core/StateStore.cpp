@@ -216,6 +216,22 @@ void StateStore::observe(const ParameterId& id, int value, ValueProvenance prove
     notify(id, state);
 }
 
+void StateStore::clearObservation(const ParameterId& id, TimePoint at) {
+    std::lock_guard lock(mutex_);
+    auto& state = require(id);
+    if (state.confidence != Confidence::Observed) return;
+    state.workingValue = state.intendedValue;
+    state.observedDeviceValue.reset();
+    state.observedDeviceProvenance.reset();
+    state.observedDeviceScope = ObservationScope::None;
+    state.confidence = state.workingValue ? Confidence::Assumed : Confidence::Unknown;
+    state.provenance = state.intendedProvenance.value_or(ValueProvenance::Unknown);
+    state.pending = state.intendedValue.has_value();
+    state.conflict = false;
+    state.lastChangedAt = at;
+    notify(id, state);
+}
+
 void StateStore::restoreRecovered(const ParameterId& id, int working, std::optional<int> intended,
                                   std::optional<int> reference, bool pending, TimePoint at,
                                   bool outsideReference, bool outsideDirty) {

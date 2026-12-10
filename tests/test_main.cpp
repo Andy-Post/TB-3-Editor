@@ -1280,15 +1280,18 @@ std::vector<Test> tests() {
             throws([&] { rig.engine.userSet("efx1-parameter-12", 41); }, "mode-specific range not enforced");
             require(rig.engine.userSet("efx1-parameter-12", 40), "valid mode-specific value rejected");
         }},
-        {"BUG-001 an older EFX1 verify cannot replace a newer Tremolo Level edit", [] {
+        {"BUG-001 EFX1 Tremolo Level follows the verified reference endpoint", [] {
             using Bytes = midi::IMidiTransport::Bytes;
             Rig rig;
             rig.connectAndRead();
             const protocol::Address start {{0x00, 0x20, 0x20, 0x00}};
             const Bytes readFrame {0xf0, 0x41, 0x10, 0x00, 0x00, 0x7b, 0x11,
                                    0x00, 0x20, 0x20, 0x00, 0x00, 0x00, 0x00, 0x1a, 0x26, 0xf7};
+            const protocol::Address referenceStart {{0x10, 0x00, 0x10, 0x00}};
+            const Bytes referenceRq1 {0xf0, 0x41, 0x10, 0x00, 0x00, 0x7b, 0x11,
+                                      0x10, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x5f, 0x01, 0xf7};
             const Bytes levelWrite {0xf0, 0x41, 0x10, 0x00, 0x00, 0x7b, 0x12,
-                                    0x00, 0x20, 0x20, 0x12, 0x04, 0x00, 0x2a, 0xf7};
+                                    0x10, 0x00, 0x10, 0x20, 0x40, 0x00, 0xf7};
             Bytes data(0x1a, 0);
             data[0] = 4;
             data[3] = 1;
@@ -1301,8 +1304,34 @@ std::vector<Test> tests() {
                 require(pending && pending->kind == engine::RequestKind::VerifyBlock, "EFX1 verify missing");
                 checkEqual(rig.transport.sent().back(), readFrame, "wrong EFX1 block RQ1");
             };
+            const auto expectReference = [&] {
+                const auto pending = rig.engine.pendingRequest();
+                require(pending && pending->kind == engine::RequestKind::ReadTremoloLevel, "Level read missing");
+                checkEqual(rig.transport.sent().back(), referenceRq1, "wrong Level reference RQ1");
+            };
+            const auto verifyLevel = [&] {
+                rig.engine.tick(std::chrono::steady_clock::now() + std::chrono::seconds(1));
+                expectReference();
+            };
+            const auto referenceReply = [&](int value) {
+                Bytes reference(0x5f, 0);
+                reference[0] = 4;
+                reference[0x20] = static_cast<std::uint8_t>(value);
+                return protocol::encodeDt1(protocol::defaultDeviceId, referenceStart, reference);
+            };
             const auto levelId = "efx1-parameter-9";
-            injectReadback(); // Tremolo baseline, Level 0
+            rig.transport.inject(referenceReply(100)); // Unsolicited private dump.
+            checkEqual(rig.state.get(levelId).workingValue, std::optional(0), "unrequested dump applied");
+            injectReadback(); // Official Tremolo baseline, Level 0.
+            expectReference();
+            require(!rig.state.get(levelId).workingValue, "official zero masqueraded as observed Tremolo Level");
+            throws([&] { (void)rig.engine.userSet(levelId, 64); }, "Level written without a reference baseline");
+            auto invalid = referenceReply(100);
+            invalid[invalid.size() - 2] ^= 1;
+            rig.transport.inject(invalid);
+            expectReference(); // Bad checksum does not complete the request.
+            rig.transport.inject(referenceReply(100));
+            checkEqual(rig.state.get(levelId).workingValue, std::optional(100), "wrong initial reference Level");
             rig.transport.clearSent();
             require(!rig.engine.patternPlaybackActive(), "fixture: playback must be stopped");
             require(rig.engine.userSet("efx1-parameter-5", 5), "BPM Sync write rejected");
@@ -1320,42 +1349,67 @@ std::vector<Test> tests() {
             data[0x0e] = 3;
             data[0x0f] = 7;
             startVerify();
-            require(rig.engine.userSet(levelId, 64), "Level write rejected");
-            checkEqual(rig.transport.sent().back(), levelWrite, "wrong Tremolo Level DT1");
-            injectReadback(); // response to RQ1 sent before Level was written
-            auto level = rig.state.get(levelId);
-            require(level.workingValue == 64 && level.confidence == core::Confidence::Written && !level.conflict,
-                    "older EFX1 reply reset or falsely verified Tremolo Level");
-
-            startVerify();
-            data[0x12] = 4;
+            require(rig.engine.userSet("efx1-parameter-7", 56), "newer Depth write rejected");
             injectReadback();
-            level = rig.state.get(levelId);
-            require(level.workingValue == 64 && level.observedDeviceValue == 64 && !level.intendedValue
-                        && level.confidence == core::Confidence::Observed && !level.conflict,
-                    "new EFX1 reply did not verify Tremolo Level");
+            const auto depth = rig.state.get("efx1-parameter-7");
+            require(depth.workingValue == 56 && depth.confidence == core::Confidence::Written && !depth.conflict,
+                    "older EFX1 reply replaced the newer Depth");
+            startVerify();
+            data[0x0f] = 8;
+            injectReadback();
+            expectReference();
+            rig.transport.inject(referenceReply(100));
             for (const auto& [id, value] : {std::pair{"efx1-parameter-5", 5},
-                                           {"efx1-parameter-6", 37}, {"efx1-parameter-7", 55}}) {
+                                           {"efx1-parameter-6", 37}, {"efx1-parameter-7", 56}}) {
                 const auto state = rig.state.get(id);
                 require(state.workingValue == value && state.confidence == core::Confidence::Observed && !state.conflict,
                         "another Tremolo parameter failed to verify");
             }
-            checkEqual(rig.transport.writeCount(), std::size_t(4), "verification sent an extra write");
-
+            require(rig.engine.userSet(levelId, 64), "Level write rejected");
+            checkEqual(rig.transport.sent().back(), levelWrite, "wrong Tremolo Level DT1");
+            verifyLevel();
+            rig.transport.inject(referenceReply(64));
+            auto level = rig.state.get(levelId);
+            require(level.workingValue == 64 && level.observedDeviceValue == 64 && !level.intendedValue
+                        && level.confidence == core::Confidence::Observed && !level.conflict,
+                    "reference readback did not verify Level");
+            rig.engine.readBlock(protocol::BlockId::Efx1);
+            injectReadback(); // Even a new official read reports 0 on the real device.
+            expectReference();
+            require(!rig.engine.readCycleValidBlocks().contains(protocol::BlockId::Efx1),
+                    "Receive credited EFX1 without its Level read");
+            rig.transport.inject(referenceReply(64));
+            require(rig.engine.readCycleValidBlocks().contains(protocol::BlockId::Efx1),
+                    "confirmed Level did not complete the EFX1 read");
+            checkEqual(rig.state.get(levelId).workingValue, std::optional(64), "official zero replaced Level");
+            const auto received = rig.engine.receiveAsPatch("Tremolo");
+            require(!rig.engine.preflightPatch(received), "Receive generated inconsistent logical and raw Level values");
+            checkEqual(received.deviceData.officialValues.at(levelId), 64, "Receive lost the observed Level");
             require(rig.engine.userSet(levelId, 80), "second Level write rejected");
-            startVerify();
-            data[0x12] = 0;
-            injectReadback(); // a fresh reply really reports Level 0
+            verifyLevel();
+            require(rig.engine.userSet(levelId, 81), "newer Level write rejected");
+            rig.transport.inject(referenceReply(80));
             level = rig.state.get(levelId);
-            require(level.workingValue == 0 && level.observedDeviceValue == 0 && level.intendedValue == 80
+            require(level.workingValue == 81 && level.confidence == core::Confidence::Written && !level.conflict,
+                    "older reference reply replaced the newer Level");
+            verifyLevel();
+            rig.transport.inject(referenceReply(64)); // A fresh device mismatch stays visible.
+            level = rig.state.get(levelId);
+            require(level.workingValue == 64 && level.observedDeviceValue == 64 && level.intendedValue == 81
                         && level.confidence == core::Confidence::Observed && level.conflict,
                     "fresh mismatch did not preserve the requested and returned levels");
             rig.engine.tick(std::chrono::steady_clock::now() + std::chrono::seconds(1));
-            checkEqual(rig.transport.writeCount(), std::size_t(5), "read-back mismatch retried a write");
+            checkEqual(rig.transport.writeCount(), std::size_t(7), "read-back mismatch retried a write");
             rig.engine.disconnect();
             rig.transport.clearSent();
             rig.connectAndRead();
             require(onlyReadsSent(rig.transport.sent(), rig.engine.registry()), "Tremolo edit replayed on reconnect");
+            data.front() = 5; // Chorus uses slot 9 through the documented Roland mapping.
+            injectReadback();
+            require(!rig.engine.pendingRequest(), "non-Tremolo mode scheduled a reference read");
+            require(rig.engine.userSet(levelId, 64), "Chorus Level write rejected");
+            checkEqual(rig.transport.sent().back(), Bytes{0xf0, 0x41, 0x10, 0x00, 0x00, 0x7b, 0x12,
+                0x00, 0x20, 0x20, 0x12, 0x04, 0x00, 0x2a, 0xf7}, "non-Tremolo write used the reference address");
         }},
         {"E1/F12 a dynamic EFX slot under an unknown or unusable type changes nothing, even offline", [] {
             Rig rig;

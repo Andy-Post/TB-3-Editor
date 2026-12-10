@@ -33,7 +33,7 @@ struct TimingPolicy {
     int readRetries { 2 };
 };
 
-enum class RequestKind { Identity, ReadBlock, VerifyBlock, GateProbe, PatternRead, PatternVerify };
+enum class RequestKind { Identity, ReadBlock, VerifyBlock, GateProbe, PatternRead, PatternVerify, ReadTremoloLevel };
 
 enum class PatternTransferState { Idle, Reading, ReadReady, Writing, Verifying, Verified, Failed };
 
@@ -231,6 +231,8 @@ private:
     void onDisconnect();
     void logClockSummary();
     bool sendRead(protocol::BlockId block, RequestKind kind, int attempt = 0);
+    bool sendTremoloLevelRead(int attempt = 0);
+    [[nodiscard]] bool deviceTremoloActive() const;
     bool sendPatternRead(pattern::PatternBlock block, RequestKind kind, int attempt = 0);
     bool beginPatternVerification(const pattern::PrmDocument& expected, int slot);
     void applyPatternDt1(const protocol::Dt1Message& message, const PendingRequest& request);
@@ -239,6 +241,8 @@ private:
     bool sendParameter(const protocol::ParameterDefinition& parameter, int value,
                        core::ValueSource source);
     void applyDt1(const protocol::Dt1Message& message, const PendingRequest* request);
+    void observeStored(const core::ParameterId& id, int value, std::optional<std::uint64_t> requestId,
+                       bool comparing);
     void scheduleVerify(protocol::BlockId block);
     bool failRequest(const PendingRequest& failed, const std::string& reason);
     void checkEffectSlot(const protocol::ParameterDefinition& parameter, int value, std::optional<int> type) const;
@@ -262,6 +266,9 @@ private:
     std::optional<PendingRequest> pending_;
     std::deque<std::pair<protocol::BlockId, RequestKind>> readQueue_;
     std::map<protocol::BlockId, std::chrono::steady_clock::time_point> verifyDue_;
+    std::optional<std::chrono::steady_clock::time_point> tremoloReadDue_;
+    bool tremoloReadConfirmed_ { false };
+    bool tremoloReadForBlock_ { false };
     std::map<protocol::BlockId, std::vector<std::uint8_t>> observedBlocks_;
     std::deque<pattern::PatternBlock> patternReadQueue_;
     std::array<std::optional<std::vector<std::uint8_t>>, pattern::patternBlockCount> patternReadPayloads_;

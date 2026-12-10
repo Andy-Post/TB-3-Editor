@@ -26,6 +26,7 @@ public:
                        ValueProvenance provenance, TimePoint at = Clock::now());
     void observe(const ParameterId& id, int value, ValueProvenance provenance,
                  ObservationScope scope, TimePoint at = Clock::now());
+    void clearObservation(const ParameterId& id, TimePoint at = Clock::now());
     // R2 F08: reconstructs a value from a recovery file after restart. Never
     // OBSERVED/WRITTEN: the value is ASSUMED (unconfirmed); a recovered intent
     // stays pending; dirty is recomputed against the recovered reference.
