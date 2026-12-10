@@ -106,7 +106,7 @@ All live endpoints use MIDI channel 2 and UI values 0–127. The corresponding i
 
 The seven controller addresses can respond to RQ1, but their replies do not track physical control changes reliably enough to serve as live state. The editor therefore relies on actual incoming CC for these live values.
 
-**EFFECT-Ziel lesen** in Performance reads the target ID assigned to the physical EFFECT knob for the active sound. Selected IDs show a name from the Dope Robot reference. Other IDs appear as unknown with their raw value. This is a snapshot, so read again after changing sounds. With Live-Edit and a known original target, **Assign target** changes the target in the active sound buffer. The editor first re-reads the current target, writes only the two assignment bytes and confirms with a full-block read. The assignment only becomes permanent when saved on the device. Unknown original targets stay locked. The assignment is not part of local presets: preset send and restore neither change nor restore it. CC17 still controls the EFFECT knob value. [Protocol and evidence](protocol.md#effect-regler-zuordnung-ux-009)
+**EFFECT-Ziel lesen** in Performance reads the target ID assigned to the physical EFFECT knob for the active sound. Selected IDs show a name from the Dope Robot reference. Other IDs appear as unknown with their raw value. This is a snapshot, so read again after changing sounds. With Live-Edit and a known original target, **Assign target** changes the target in the active sound buffer. The editor first re-reads the current target, writes only the two assignment bytes and confirms with a full-block read. The assignment only becomes permanent when saved on the device. Unknown original targets stay locked. The target is part of local presets (optional field): Receive reads it once, and Send restores it after the blocks through the verified write path. Older presets without a target never change the device assignment. CC17 still controls the EFFECT knob value. [Protocol and evidence](protocol.md#effect-regler-zuordnung-ux-009)
 
 ## 4. Sound parameters
 
@@ -222,7 +222,7 @@ The Extended VCF Cutoff/Resonance values are stored patch values and are not the
 
 ### Receive
 
-- `Receive` performs one complete official-block read and only then saves one patch with a new independent `patch-…` ID in the Library.
+- `Receive` performs one complete official-block read then reads the EFFECT target once (RQ1 only, with a confirmed identity) and only then saves one patch with a new independent `patch-…` ID in the Library.
 - Timeout, invalid data, disconnect or an incomplete read saves nothing.
 - A save failure leaves the previous file unchanged and is reported.
 - CC-only live values that cannot be read through RQ1 can remain unknown, so a received patch may be Partial.

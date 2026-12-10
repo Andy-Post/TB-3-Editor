@@ -9,4 +9,4 @@ Die funktionale Standalone-Abnahme U1/U2 ist bestanden. Folgende Punkte bleiben 
 
 Nicht implementiert sind Program Change, Pattern-/Tone-Auswahl, Factory Reset und Firmware-/Bootloader-Kommandos. Der direkte Fünfblock-Patterntransfer auf den aktuell am Gerät gewählten Slot ist nach SYSEX-P6 mit 196-Byte-Live-Verifikation und geführtem REALTIME-REC-/Kaltstart-Speichervorgang freigegeben. P6 bestätigte alle fünf Blöcke persistent und 63/63 Nichtziel-Slots; musikalische F2-/F4-Semantik folgt dem bestehenden R2-Mapping. Andere Slots wurden nicht einzeln hardwaregetestet. Andere nicht freigegebene undokumentierte Adressen bleiben ausgeschlossen.
 
-**EFFECT-Zuweisung und Presets:** Die Zuordnung des EFFECT-Reglers ist nicht Bestandteil lokaler Sound-Presets. Eine Preset-Wiederherstellung stellt sie nicht wieder her; dafür wäre ein eigener, freigegebener Presetblock samt Hardwarenachweis nötig.
+**EFFECT-Zuweisung und Presets:** Die Zuordnung ist optionales Preset-Feld mit Receive-Erfassung und Restore nach Send über den verifizierten Schreibpfad. Ein eigener Gerätelauf der Preset-Wiederherstellung steht aus; die Pfade selbst sind am Gerät bestätigt.

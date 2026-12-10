@@ -4,7 +4,7 @@
 
 ## Unveröffentlicht
 
-- Performance kann das Ziel des physischen EFFECT-Reglers im aktiven Sound-Puffer neu zuweisen (Live-Edit, bekanntes Originalziel): Vorab-Lesung, Zwei-Byte-Write und Rücklesung des ganzen Blocks. Die Anwenderabnahme bestätigte, dass der Regler danach VCF Cutoff steuert und das Original wieder zuweisbar ist. Die Zuweisung gehört nicht zu den lokalen Presets. Preset-Send und -Restore ändern oder stellen sie nicht wieder her.
+- Performance kann das Ziel des physischen EFFECT-Reglers im aktiven Sound-Puffer neu zuweisen (Live-Edit, bekanntes Originalziel): Vorab-Lesung, Zwei-Byte-Write und Rücklesung des ganzen Blocks. Die Anwenderabnahme bestätigte, dass der Regler danach VCF Cutoff steuert und das Original wieder zuweisbar ist. Das Ziel wird als optionales Preset-Feld gespeichert (Receive liest es einmal) und nach Send über denselben verifizierten Pfad wiederhergestellt. Ältere Presets ohne Feld schreiben nie.
 
 ## 0.3.0 — R1+R2-Standalone-Release
 

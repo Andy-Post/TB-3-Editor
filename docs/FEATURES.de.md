@@ -106,7 +106,7 @@ Alle Live-Endpunkte verwenden MIDI-Kanal 2 und UI-Werte 0–127. Die zugehörige
 
 Die sieben Controller-Adressen können auf RQ1 antworten, aber ihre Antworten folgen physischen Reglerbewegungen nicht zuverlässig genug für einen Live-State. Der Editor verwendet deshalb tatsächlich eingehende CCs für diese Live-Werte.
 
-**EFFECT-Ziel lesen** zeigt in Performance die aus der TB-3 gelesene Ziel-ID des aktiven Sounds. Für ausgewählte IDs steht der Name aus der Dope-Robot-Referenz dabei. Andere IDs erscheinen als unbekannt mit ihrem Rohwert. Die Anzeige ist eine Momentaufnahme. Nach einem Soundwechsel erneut lesen. Mit Live-Edit und bekanntem Originalziel lässt sich das Ziel im aktiven Sound-Puffer ändern (**Ziel zuweisen**). Der Editor prüft zuerst das aktuelle Ziel, schreibt nur die zwei Zuweisungs-Bytes und bestätigt per Blocklesung. Dauerhaft wird die Zuweisung erst durch Speichern am Gerät. Unbekannte Originalziele bleiben gesperrt. Die Zuweisung gehört nicht zu den lokalen Presets: Preset-Send und -Restore ändern sie nicht, und eine Preset-Wiederherstellung stellt sie auch nicht wieder her. CC17 steuert weiterhin die Position des EFFECT-Reglers. [Protokoll und Nachweis](protocol.md#effect-regler-zuordnung-ux-009)
+**EFFECT-Ziel lesen** zeigt in Performance die aus der TB-3 gelesene Ziel-ID des aktiven Sounds. Für ausgewählte IDs steht der Name aus der Dope-Robot-Referenz dabei. Andere IDs erscheinen als unbekannt mit ihrem Rohwert. Die Anzeige ist eine Momentaufnahme. Nach einem Soundwechsel erneut lesen. Mit Live-Edit und bekanntem Originalziel lässt sich das Ziel im aktiven Sound-Puffer ändern (**Ziel zuweisen**). Der Editor prüft zuerst das aktuelle Ziel, schreibt nur die zwei Zuweisungs-Bytes und bestätigt per Blocklesung. Dauerhaft wird die Zuweisung erst durch Speichern am Gerät. Unbekannte Originalziele bleiben gesperrt. Das Ziel ist Teil der lokalen Presets (optionales Feld): Receive liest es einmal mit, und Send stellt es nach den Blöcken über den verifizierten Schreibpfad wieder her. Ältere Presets ohne Ziel ändern die Zuweisung am Gerät nie. CC17 steuert weiterhin die Position des EFFECT-Reglers. [Protokoll und Nachweis](protocol.md#effect-regler-zuordnung-ux-009)
 
 ## 4. Sound-Parameter
 
@@ -222,7 +222,7 @@ Extended VCF Cutoff/Resonance sind gespeicherte Patchwerte und nicht dieselben B
 
 ### Receive
 
-- `Receive` führt einen vollständigen Read der offiziellen Blöcke aus und speichert erst danach genau einen Patch mit neuer unabhängiger `patch-…`-ID in der Library.
+- `Receive` führt einen vollständigen Read der offiziellen Blöcke aus und liest danach einmal das EFFECT-Ziel (nur RQ1, bei bestätigter Identity) und speichert erst dann genau einen Patch mit neuer unabhängiger `patch-…`-ID in der Library.
 - Timeout, ungültige Daten, Disconnect oder unvollständiges Lesen speichern nichts.
 - Ein Speicherfehler lässt die vorherige Datei unverändert und wird gemeldet.
 - Nur per CC verfügbare Live-Werte, die nicht per RQ1 lesbar sind, können unbekannt bleiben; ein empfangener Patch kann deshalb Partial sein.

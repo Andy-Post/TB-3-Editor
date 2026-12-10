@@ -15,7 +15,7 @@ Transport öffnet Ports und bewegt Bytes. Device Protocol kodiert/dekodiert und 
 
 ## Sichere Reads und Writes
 
-Connect, Initial Read und Reconnect senden nur Identity/RQ1. Preset Load sendet nichts. `Receive` verwendet denselben offiziellen Initial-Read-Pfad wie `Read all readable` und speichert erst nach erfolgreichem Abschluss genau einen Library-Patch mit neuer unabhängiger `patch-…`-ID. Unvollständige Reads oder Verbindungsverlust erzeugen weder Patch noch Erfolgsmeldung.
+Connect, Initial Read und Reconnect senden nur Identity/RQ1. Preset Load sendet nichts. `Receive` verwendet denselben offiziellen Initial-Read-Pfad wie `Read all readable` und speichert erst nach erfolgreichem Abschluss genau einen Library-Patch mit neuer unabhängiger `patch-…`-ID. Nach dem Read folgt ein einzelner RQ1 für das EFFECT-Ziel (optionales Preset-Feld). Unvollständige Reads oder Verbindungsverlust erzeugen weder Patch noch Erfolgsmeldung.
 
 Während Pattern-Playback sind Receive, Read all readable und manuelle allgemeine Block-Reads gesperrt. Davon ausgenommen ist ausschließlich `RequestKind::VerifyBlock` nach einem bewusst freigegebenen Einzelwrite. Der direkte Pattern-SysEx-Pfad verwendet `PatternRead`/`PatternVerify`, bestätigte Identity und Zielslot sowie vollständiges Read-before-write und Live-Verify. Die dauerhafte Speicherung folgt dem dokumentierten REALTIME-REC-/Kaltstart-Ablauf; Live-Verify allein ist keine Persistenzaussage. Disconnect und Shutdown erzeugen kein Replay nach Reconnect.
 
