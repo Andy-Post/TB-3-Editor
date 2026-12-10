@@ -2,6 +2,10 @@
 
 [Deutsch](CHANGELOG.de.md)
 
+## Unreleased
+
+- Performance can reassign the physical EFFECT knob target in the active sound buffer (Live-Edit, known original target): preflight read, a two-byte write and a full-block read-back verification. User acceptance confirmed that the knob then controls VCF Cutoff and that the original target can be restored. The assignment is not part of local presets, and preset send/restore neither change nor restore it.
+
 ## 0.3.0 — R1+R2 standalone release
 
 - Step guide created immediately from current A or B independently of playback and without a backup: one local Markdown file only, no PRM/manifest output and no MIDI output.
