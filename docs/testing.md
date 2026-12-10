@@ -84,6 +84,17 @@ Roland dokumentiert Level als Slot 9 mit 0–100 und Pan Select als Slot 8 mit T
 
 Dope Robot 2.21 verwendet im Originalpanel eine andere Endpoint-Familie. Die aktiven Ctrlr-Reglerformeln adressieren Level mit `10 00 10 20`, Switch mit `10 00 10 18` und Pan Select mit `10 00 10 1F`. BPM Sync, Shape und Depth verwenden dort `10 00 10 1C/1D/1E`. Level nutzt ein Datenbyte. Der EFX-1-Dump liest ab `10 00 10 00` 95 Bytes und der Parser liest Level bei Datenoffset `0x20` (Frame-Index 43). Die genannten Regler haben keinen Lua-Wert- oder Sende-Callback, der zwischen TRE und PAN umschaltet. Die dekomprimierte Datei wurde bytegleich zum lokalen Panel geprüft. Das Originalarchiv hat SHA-256 `65fe7f6a15b223dbe06451197026c8da44de346bd3cd3c6ca44b742709ed47c7`. Das belegt die Referenzimplementierung. Die Wirkung dieses Pfads auf dem geprüften Gerät und die Beziehung zum Roland-Block sind offen. [Dope-Robot-Panel 2.21](https://www.doperobot.com/TB-3%20Editor%202.21.bpanelz) · [Dope-Robot-SysEx-Tabelle 1.4.1](https://www.doperobot.com/TB-3%20Sysex%20Implementation%20v1.4.1%20by%20Dope%20Robot.txt)
 
+#### Hardware-Folgeprüfung vom 10.12.2026 · widersprüchliche Ausgangswerte
+
+Der lokale WinMM-Zugriff über **TB-3** bestätigte die Identity. Der USB-Audioeingang **IN (TB-3)** war sichtbar. Zwei Lesungen sicherten Patch (33 Bytes), Distortion (7), Roland EFX 1 (26), Roland EFX 2 (22), Dope Robot EFX 1 (95) und MIDI-Einstellungen (3) bytegleich. EFX 1 stand auf Bypass. Der offizielle Typ-DT1 an `00 20 20 00` aktivierte Tremolo. Im Dope-Robot-Block änderte sich nur das Typbyte.
+
+Zwei Abfragen nach dem Typwechsel bestätigten in beiden Sichten Typ 4, Switch = On, Pan Select = PAN und Depth = 100. **Bereits vor jedem Level-Write** meldete die gültige Roland-Antwort Level **0** (`00 00` an Datenoffset `0x12/0x13`). Der gültige Dope-Robot-Dump meldete Level **100** (`64` an Datenoffset `0x20`). Die unterschiedlichen Zahlen belegen eine Abweichung zwischen den Gerätesichten. Sie bestimmen weder den hörbar wirksamen Wert noch einen bestätigten Restore-Wert für einen offiziellen Level-Write.
+
+Der Messlauf stoppte an der Baseline-Sperre. Der einzige nachfolgende Write stellte Typ 0 wieder her. Alle sechs Blöcke waren anschließend bytegleich mit dem Original. Die beiden Typ-Writes waren die einzigen DT1-Ausgaben. Es gab keinen Level-, Switch-, Pan- oder Depth-Write und keine Audioaufnahme. Für einen Level-Schreibtest fehlen damit weiterhin eine nachgewiesene Rücksicherung und eine passende Ausgangslage. [Issue #1](https://github.com/Andy-Post/TB-3-Editor/issues/1)
+
+- `preparation-20261210-181442324.jsonl`, SHA-256 `0cd2788354ba23a991115c68f8e1c68b3721efea4d009da50ef17e5d4e5efc66`
+- `live-20261210-181558041.jsonl`, SHA-256 `2cac5da121713efdef5df1f9053c3a548d18e7c85d63fae8113ca7fe6ccc1c91`
+
 #### Nächster Hardwaretest · TRE/PAN und hörbare Wirkung
 
 Der Windows-Ablauf in [tools/bug001_probe.py](../tools/bug001_probe.py) nutzt WinMM aus der Python-Standardbibliothek. Er ergänzt das bestehende JUCE-Hardware-Harness, dessen T3 und DT1 getrennte Befehle ohne gemeinsamen Dope-Robot-Vergleich und Restore sind. Der Ablauf läuft unabhängig vom gebauten Editor. Die TB-3 muss für die kurze Sitzung im gestoppten Zustand mit einem temporären Tremolo-Testklang und Switch = On erreichbar sein. Bei belegtem MIDI-Port muss die Anwendung, die ihn hält, die Verbindung freigeben.
@@ -112,7 +123,7 @@ Der Messlauf sichert vor dem ersten Write zwei stabile Blocklesungen im JSONL. T
 
 Zeigt der Dope-Robot-Dump nach einem offiziellen Write den Sollwert bei Roland-Readback 0, ist die Abweichung zwischen den beiden Gerätesichten auch ohne Hörbefund messbar. Dann ist der getrennte Referenzlesepfad der nächste Kandidat für die Implementierung. Bleiben beide Sichten bei 0, helfen Audio und Depth-Kontrolle, die fehlende Beobachtung einzugrenzen. Ein Versuch mit alternativer Schreibadresse bleibt von einer gesicherten Rücksicherung und expliziter Freigabe abhängig.
 
-Hardwarefrei prüft `python -B tests/bug001_probe_tests.py` die konkreten MIDI-Frames, die Trennung von PAN/TRE und beiden Gerätesichten, die read-only Sperre, den Restore nach einem Timeout, die Meldung bei fehlgeschlagenem Restore und die Stereo-Auswertung.
+Hardwarefrei prüft `python -B tests/bug001_probe_tests.py` unter anderem die konkreten MIDI-Frames, die Trennung von PAN/TRE und beiden Gerätesichten, den Abbruch bei widersprüchlicher Baseline, den Restore nach einem Timeout und die Stereo-Auswertung.
 
 Manuelle UI-Abnahme: Größen 1280+, 900–1279 und 720×480 prüfen; UNKNOWN muss `–` ohne Zeiger zeigen, jedes Control besitzt eine Trust Line, Status- und Produktakzentfarben bleiben getrennt. Device/Diagnostics muss ohne Gerät bedienbar bleiben.
 

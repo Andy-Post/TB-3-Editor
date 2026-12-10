@@ -84,6 +84,10 @@ class Bug001ProbeTest(unittest.TestCase):
         result = probe.Probe(hardware, journal, audio=None, wait=lambda _: None).run(allow_write)
         return result, journal
 
+    def test_winmm_port_name_stops_before_driver_padding(self):
+        raw = "IN (TB-3)".encode("utf-16-le") + b"\0\0\x00\xd8\xff\xff"
+        self.assertEqual(probe.port_name(raw), "IN (TB-3)")
+
     def test_wire_and_validation(self):
         raw_level_49 = bytes.fromhex("F0 41 10 00 00 7B 12 00 20 20 12 03 01 2A F7")
         self.assertEqual(probe.frame(0x12, bytes.fromhex("00 20 20 12"), bytes((3, 1))), raw_level_49)
@@ -128,6 +132,13 @@ class Bug001ProbeTest(unittest.TestCase):
         self.assertTrue(result["restored"])
         self.assertEqual(hardware.values, original)
         self.assertIn(bytes((0x81, 48, 0)), hardware.sent)
+
+    def test_conflicting_level_baselines_stop_before_any_parameter_write(self):
+        hardware = FakeDevice()
+        hardware.values["level"] = 100
+        with self.assertRaisesRegex(probe.ProbeError, r"level \(Roland 0, Dope Robot 100\)"):
+            self.run_probe(hardware)
+        self.assertTrue(all(msg == probe.IDENTITY or msg[6] == 0x11 for msg in hardware.sent))
 
     def test_missing_channel_runs_midi_comparison_without_notes(self):
         hardware = FakeDevice(settings_available=False)

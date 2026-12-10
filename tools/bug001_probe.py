@@ -87,6 +87,12 @@ def mm(result, action):
         raise ProbeError(f"{action} failed (WinMM {result})")
 
 
+def port_name(raw):
+    end = next((index for index in range(0, len(raw), 2)
+                if raw[index:index + 2] == b"\0\0"), len(raw))
+    return raw[:end].decode("utf-16-le", errors="replace")
+
+
 def ports(dll, family):
     devices = {}
     for index in range(getattr(dll, family + "GetNumDevs")()):
@@ -94,7 +100,7 @@ def ports(dll, family):
         caps = c.create_string_buffer({"midiIn": 76, "midiOut": 84, "waveIn": 80}[family])
         mm(getattr(dll, family + "GetDevCapsW")(c.c_size_t(index), caps, c.sizeof(caps)),
            f"{family}GetDevCapsW")
-        devices[index] = caps.raw[8:72].decode("utf-16-le").split("\0", 1)[0]
+        devices[index] = port_name(caps.raw[8:72])
     return devices
 
 
@@ -338,11 +344,18 @@ class Probe:
     def verify_baseline(self, baseline, views):
         official, reference = baseline
         roland = views["roland"]
-        if (reference is None or roland != views["doperobot"] or roland["type"] != 4
-                or roland["switch"] != 1
-                or any(roland[key] > maximum or official[offset] > 15 or official[offset + 1] > 15
-                       for key, (offset, _, maximum) in SLOTS.items())):
-            raise ProbeError("Writes require both views to agree, with EFX1 Tremolo and Switch On")
+        if reference is None:
+            raise ProbeError("Write test requires a confirmed Dope Robot backup")
+        doperobot = views["doperobot"]
+        differences = [f"{key} (Roland {value}, Dope Robot {doperobot[key]})"
+                       for key, value in roland.items() if value != doperobot[key]]
+        if differences:
+            raise ProbeError("Restore baseline differs: " + ", ".join(differences))
+        if roland["type"] != 4 or roland["switch"] != 1:
+            raise ProbeError("Write test requires EFX1 Tremolo and Switch On")
+        if any(roland[key] > maximum or official[offset] > 15 or official[offset + 1] > 15
+               for key, (offset, _, maximum) in SLOTS.items()):
+            raise ProbeError("Write test requires valid baseline slot values")
         return roland
 
     def hear(self, stage, seconds):
