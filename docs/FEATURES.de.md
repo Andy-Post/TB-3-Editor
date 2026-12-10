@@ -106,7 +106,7 @@ Alle Live-Endpunkte verwenden MIDI-Kanal 2 und UI-Werte 0–127. Die zugehörige
 
 Die sieben Controller-Adressen können auf RQ1 antworten, aber ihre Antworten folgen physischen Reglerbewegungen nicht zuverlässig genug für einen Live-State. Der Editor verwendet deshalb tatsächlich eingehende CCs für diese Live-Werte.
 
-**EFFECT-Ziel lesen** zeigt in Performance die aus der TB-3 gelesene Ziel-ID des aktiven Sounds. Für ausgewählte IDs steht der Name aus der Dope-Robot-Referenz dabei. Andere IDs erscheinen als unbekannt mit ihrem Rohwert. Die Anzeige ist eine Momentaufnahme. Nach einem Soundwechsel erneut lesen. Die Zuweisung ist gesperrt. CC17 steuert weiterhin die Position des EFFECT-Reglers. [Protokoll und Nachweis](protocol.md#effect-regler-zuordnung-ux-009)
+**EFFECT-Ziel lesen** zeigt in Performance die aus der TB-3 gelesene Ziel-ID des aktiven Sounds. Für ausgewählte IDs steht der Name aus der Dope-Robot-Referenz dabei. Andere IDs erscheinen als unbekannt mit ihrem Rohwert. Die Anzeige ist eine Momentaufnahme. Nach einem Soundwechsel erneut lesen. Mit Live-Edit und bekanntem Originalziel lässt sich das Ziel im aktiven Sound-Puffer ändern (**Ziel zuweisen**). Der Editor prüft zuerst das aktuelle Ziel, schreibt nur die zwei Zuweisungs-Bytes und bestätigt per Blocklesung. Dauerhaft wird die Zuweisung erst durch Speichern am Gerät. Unbekannte Originalziele bleiben gesperrt. CC17 steuert weiterhin die Position des EFFECT-Reglers. [Protokoll und Nachweis](protocol.md#effect-regler-zuordnung-ux-009)
 
 ## 4. Sound-Parameter
 

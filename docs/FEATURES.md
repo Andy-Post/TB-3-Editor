@@ -106,7 +106,7 @@ All live endpoints use MIDI channel 2 and UI values 0–127. The corresponding i
 
 The seven controller addresses can respond to RQ1, but their replies do not track physical control changes reliably enough to serve as live state. The editor therefore relies on actual incoming CC for these live values.
 
-**EFFECT-Ziel lesen** in Performance reads the target ID assigned to the physical EFFECT knob for the active sound. Selected IDs show a name from the Dope Robot reference. Other IDs appear as unknown with their raw value. This is a snapshot, so read again after changing sounds. Assignment editing is locked. CC17 still controls the EFFECT knob value. [Protocol and evidence](protocol.md#effect-regler-zuordnung-ux-009)
+**EFFECT-Ziel lesen** in Performance reads the target ID assigned to the physical EFFECT knob for the active sound. Selected IDs show a name from the Dope Robot reference. Other IDs appear as unknown with their raw value. This is a snapshot, so read again after changing sounds. With Live-Edit and a known original target, **Assign target** changes the target in the active sound buffer. The editor first re-reads the current target, writes only the two assignment bytes and confirms with a full-block read. The assignment only becomes permanent when saved on the device. Unknown original targets stay locked. CC17 still controls the EFFECT knob value. [Protocol and evidence](protocol.md#effect-regler-zuordnung-ux-009)
 
 ## 4. Sound parameters
 
