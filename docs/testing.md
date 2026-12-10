@@ -49,6 +49,32 @@
 
 Fake-Ergebnisse sind ausschließlich Softwaretests. Sie werden nie in den Hardware-Capability-Report übernommen.
 
+### UX-009 · EFFECT-Regler-Zuordnung
+
+**Gerätelesung am 10.12.2026.** Auf dem USB-Port `TB-3` bestätigte ein Universal Identity Reply die angeschlossene TB-3. Zwei Leseanfragen für den gesamten Assign-Block und eine gezielte Anfrage für zwei Bytes lieferten übereinstimmend `04 05` (`0x45`). Der Soundname wurde am Gerät nicht abgelesen. In Dope Robots Tabelle und Originalpanel ist das Ziel Distortion Drive. Der Mitschnitt enthält nur Identity Request und RQ1 als Ausgangsnachrichten.
+
+| Richtung | Rohframe |
+|---|---|
+| Host → TB-3, Block | `F0 41 10 00 00 7B 11 10 00 14 00 00 00 00 12 4A F7` |
+| TB-3 → Host, Block (zweimal gleich) | `F0 41 10 00 00 7B 12 10 00 14 00 01 00 00 17 04 0A 04 05 03 08 03 0A 04 01 02 0F 00 64 1B F7` |
+| Host → TB-3, zwei Bytes | `F0 41 10 00 00 7B 11 10 00 14 06 00 00 00 02 54 F7` |
+| TB-3 → Host, zwei Bytes | `F0 41 10 00 00 7B 12 10 00 14 06 04 05 4D F7` |
+
+**Softwareprüfung.** `tb3_core_tests` prüft diese Rohframes, Antwortvalidierung und Frist, den Wechsel auf eine zweite ID im Fake, die unveränderte Patch-Serialisierung sowie CC17 getrennt in beide Richtungen. `tb3_main_component_tests` betätigt den echten Performance-Button mit Fake-Transport und prüft Name, Quellenhinweis, unbekannte ID, Program Change und Trennen. Beide Testziele enthalten auch die Regression zu #1.
+
+```powershell
+cmake -S . -B build/public-v0.3.0
+cmake --build build/public-v0.3.0 --config Release --parallel 1 -- /p:CL_MPCount=1 /p:MultiProcessorCompilation=false /nr:false
+ctest --test-dir build/public-v0.3.0 -C Release --output-on-failure
+python -B -m unittest discover -s tests -p bug001_probe_tests.py
+```
+
+**Ergebnis vom 10.12.2026.** Windows Release x64 aus `bd4d3335054a` gebaut und mit isoliertem Arbeitsverzeichnis gestartet. Alle 18 CTest-Fälle und 9 hardwarefreien Diagnose-Tests aus #1 bestanden. `tb3_r2_target_guard` und `tb3_r2_no_midi` scheiterten im ersten Lauf mit `Zugriff verweigert` bei `weakly_canonical` im Standard-Temp-Ordner. Der gezielte Wiederholungslauf bestand mit `TEMP` und `TMP` auf einem beschreibbaren Ordner im Workspace. Der inkrementelle Build lief 12 min 51 s mit einem MSBuild-Job und einem Compiler-Job. Die CTest-Läufe dauerten zusammen 13,4 s.
+
+**Windows-Abnahmebuild.** `build/ux-009-acceptance/TB-3 Standalone Editor.exe`, neben dem zugehörigen `PatternLab`-Ordner. SHA-256 `c53ed4f45bb6fd16750721c113a764144ad058ba673613fdd462480d96b8f5ef`. Der Build ist ein lokales Abnahmeartefakt.
+
+**Anwenderabnahme.** TB-3 verbinden, Performance öffnen und bei gestoppter Wiedergabe **EFFECT-Ziel lesen** klicken. Nach einem Soundwechsel erneut lesen. Die Abnahme verwendet zwei bestehende Sounds mit unterschiedlichen angezeigten IDs und protokolliert die Soundnummern und IDs. Für den geprüften Puffer mit `04 05` lautet die Anzeige Distortion Drive. Für weitere IDs gilt die Quellen- bzw. Unbekannt-Kennzeichnung. Im Diagnosemodus lässt sich die Geräteantwort anhand der obigen Rohframes kontrollieren. Für den Test reichen Lesen und Auswahl bestehender Sounds ohne ungesicherte Edits. Neuzuweisung, Klangwirkung, Sound-Speicherung und Restore einer Neuzuweisung wurden nicht am Gerät geprüft. [Quellen und Schreibsperre](protocol.md#effect-regler-zuordnung-ux-009)
+
 ### BUG-001 · EFX 1 Tremolo Level
 
 Der Core-Test verwendet `FakeMidiTransport) bei gestoppter Wiedergabe. Er prüft die exakten offiziellen Frames für BPM Sync, Shape, Depth und den auf Tremolo begrenzten Referenzpfad für Level. Ein gültiger Referenzwert ist Voraussetzung für den ersten Edit. Falsche Prüfsummen, unangeforderte Referenzantworten und überholte Rücklesungen übernehmen keinen Gerätewert. Der Test prüft den Erhalt von Level 64 nach einem offiziellen Readback von 0, das konsistente Receive-Patch, einen frischen Soll-/Ist-Konflikt, den Reconnect mit reinen Reads und die unveränderte Slot-9-Adresse für Chorus. Der MainComponent-Test prüft die Konfliktmeldung am Level-Regler und ihr Verschwinden nach einem passenden Readback.
