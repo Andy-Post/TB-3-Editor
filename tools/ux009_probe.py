@@ -26,6 +26,8 @@ ASSIGNMENT = bytes.fromhex("10 00 14 06")
 ASSIGNMENT_SLICE = slice(6, 8)
 CUTOFF = bytes.fromhex("03 06")
 DISTORTION_DRIVE = bytes.fromhex("04 05")
+SOURCE_IDS = (0x00, 0x36, 0x37, 0x45, 0x46, 0x47, 0x48, 0x6A, 0x6C,
+              0x71, 0x79, 0x84, 0x91, 0xC9, 0xCB, 0xD8, 0xF0, 0xF9)
 
 
 def identify(probe):
@@ -140,35 +142,97 @@ def run(probe, identity, original):
     return {"status": "round-trip verified", "original": value.hex(" "), "candidate": candidate.hex(" ")}
 
 
+def matrix(probe, identity, original):
+    if identify(probe) != identity:
+        raise ProbeError("Identity differs from the backup")
+    require_idle(probe)
+    require_equal(snapshot(probe, "matrix-baseline"), original, "active sound changed since backup")
+    value = assignment_of(original)
+    verified = []
+    try:
+        for target in SOURCE_IDS:
+            data = bytes((target >> 4, target & 15))
+            stage = f"matrix-{target:02X}"
+            write_assignment(probe, data, stage)
+            # A full-block response cannot be an echo of the two-byte write.
+            reply = probe.read(bytes.fromhex(BLOCKS["assign"][0]), BLOCKS["assign"][1], stage + "/block")
+            require_equal({"assign": reply}, {"assign": with_assignment(original, data)["assign"]}, stage)
+            verified.append(f"{target:02X}")
+            probe.log.record("id_verified", id=stage[-2:])
+    finally:
+        write_assignment(probe, value, "matrix-restore", restore=True)
+        require_equal(snapshot(probe, "matrix-restore-check"), original, "matrix restore")
+        probe.log.record("restore_verified", all_blocks=len(original), assignment=value.hex(" "))
+    return {"status": "matrix verified", "ids": verified, "restored": value.hex(" ")}
+
+
+def stage(probe, identity, original):
+    if identify(probe) != identity:
+        raise ProbeError("Identity differs from the backup")
+    require_idle(probe)
+    require_equal(snapshot(probe, "stage-baseline"), original, "active sound changed since backup")
+    value = assignment_of(original)
+    candidate = candidate_for(value)
+    try:
+        write_assignment(probe, candidate, "stage-assignment")
+        require_equal(snapshot(probe, "stage-check"), with_assignment(original, candidate), "stage readback")
+    except BaseException:
+        write_assignment(probe, value, "stage-restore-on-failure", restore=True)
+        require_equal(snapshot(probe, "stage-restore-check"), original, "stage restore")
+        raise
+    return {"status": "candidate ready for panel save", "candidate": candidate.hex(" ")}
+
+
+def check(probe, identity, original, candidate):
+    if identify(probe) != identity:
+        raise ProbeError("Identity differs from the backup")
+    require_idle(probe)
+    expected = with_assignment(original, candidate_for(assignment_of(original))) if candidate else original
+    require_equal(snapshot(probe, "recall-check"), expected, "recalled sound")
+    return {"status": "recall verified", "blocks": len(expected), "assignment": assignment_of(expected).hex(" ")}
+
+
+CUTOFF_ADDRESS = bytes.fromhex("10 00 0A 00")
+
+
 def restore(probe, identity, original):
+    """Restore only the EFFECT assignment and the two VCF cutoff nibbles, then verify all blocks."""
     if identify(probe) != identity:
         raise ProbeError("Identity differs from the backup")
     require_idle(probe)
     current = snapshot(probe, "recovery-context")
     value = assignment_of(original)
     observed = assignment_of(current)
-    require_equal(current, with_assignment(original, observed), "recovery context differs from backup")
-    if observed == value:
-        return {"status": "already restored", "assignment": value.hex(" ")}
-    if observed != candidate_for(value):
+    cutoff = original["vcf"][:2]
+    observed_cutoff = current["vcf"][:2]
+    expected_context = {**with_assignment(original, observed),
+                        "vcf": observed_cutoff + original["vcf"][2:]}
+    require_equal(current, expected_context, "recovery context differs from backup")
+    if observed == value and observed_cutoff == cutoff:
+        return {"status": "already restored", "assignment": value.hex(" "), "cutoff": cutoff.hex(" ")}
+    if observed not in (value, candidate_for(value)) or max(observed_cutoff) > 15:
         raise ProbeError("Current assignment is neither the original nor the test candidate")
-    write_assignment(probe, value, "recovery", restore=True)
+    if observed != value:
+        write_assignment(probe, value, "recovery-assignment", restore=True)
+    if observed_cutoff != cutoff:
+        probe.send(frame(0x12, CUTOFF_ADDRESS, cutoff), "recovery-cutoff", restore=True)
     require_equal(snapshot(probe, "recovery-check"), original, "recovery verification")
-    return {"status": "restore verified", "assignment": value.hex(" ")}
+    return {"status": "restore verified", "assignment": value.hex(" "), "cutoff": cutoff.hex(" ")}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("prepare", "run", "restore"))
+    parser.add_argument("command", choices=("prepare", "run", "matrix", "stage", "check-candidate", "restore", "check-original"))
     parser.add_argument("--baseline", type=Path, required=True)
     parser.add_argument("--backup-sha256", help="SHA-256 reported by prepare")
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--allow-write", action="store_true", help="Test the current stopped sound buffer only")
     args = parser.parse_args()
-    if (args.command != "prepare") != args.allow_write:
-        parser.error("run and restore require explicit --allow-write; prepare is read-only")
-    if args.allow_write and not args.backup_sha256:
-        parser.error("run and restore require the SHA-256 printed by prepare")
+    writers = {"run": run, "matrix": matrix, "stage": stage, "restore": restore}
+    if (args.command in writers) != args.allow_write:
+        parser.error("run, matrix, stage and restore require explicit --allow-write")
+    if args.command != "prepare" and not args.backup_sha256:
+        parser.error("this command requires the SHA-256 printed by prepare")
     if args.baseline.resolve() == args.report.resolve():
         parser.error("baseline and report must be different files")
 
@@ -188,7 +252,8 @@ def main():
                     if checksum != args.backup_sha256.lower():
                         raise ProbeError("Backup SHA-256 differs from prepare")
                     journal.record("backup_loaded", sha256=checksum)
-                    result = (run if args.command == "run" else restore)(probe, identity, original)
+                    result = (writers[args.command](probe, identity, original) if args.allow_write
+                              else check(probe, identity, original, args.command == "check-candidate"))
         except (ProbeError, OSError, ValueError, KeyError) as error:
             result = {"status": "stopped", "error": str(error)}
         journal.record("result", **result)
