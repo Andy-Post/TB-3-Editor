@@ -53,11 +53,53 @@ Fake-Ergebnisse sind ausschließlich Softwaretests. Sie werden nie in den Hardwa
 
 Der Core-Test verwendet `FakeMidiTransport` bei gestoppter Wiedergabe. Er prüft die exakten Einzel-DT1-Frames für BPM Sync, Shape, Depth und Level sowie das EFX-1-Verify-RQ1. Ein Level-Write auf 64 folgt auf ein bereits gesendetes Verify-RQ1. Dessen Antwort enthält noch 0. Vor der Korrektur überschrieb diese Antwort den neueren Edit. Eine neue Antwort mit Level 64 bestätigt den Edit und die drei Vergleichsparameter. Ein eigener Folgefall liefert nach einem Write auf 80 einen frischen Readback von 0 und prüft Soll, Ist und Konflikt. Der Test zählt die Writes und prüft den Reconnect auf reine Reads. Der MainComponent-Test prüft die Konfliktmeldung am Level-Regler und ihr Verschwinden nach einem passenden Readback.
 
-**Hardware-Abnahme ausstehend**
+#### Hardware-Abnahme vom 10.12.2026 · fehlgeschlagen
 
-1. Editor mit `--diagnostics` starten. TB-3 verbinden, die initiale Rücklesung abwarten, Pattern stoppen und ein Test-Patch mit EFX 1 = Tremolo und Tremolo Switch = On verwenden. Ausgangswerte für Level, BPM Sync, Shape und Depth notieren.
-2. Live-Edit einschalten. Level einmal auf einen vom Ausgangswert abweichenden Wert setzen, z. B. 64, und die Rücklesung abwarten. Danach zwei verschiedene Level-Werte kurz hintereinander einstellen und erneut abwarten. Erwartet wird jeweils der zuletzt gewählte Level, bestätigt durch den EFX-1-Block an Datenoffset `0x12/0x13`. Liefert die frische Antwort weiterhin 0 oder einen anderen Wert, muss der Tooltip beide Werte nennen. Den abweichenden Gerätewert samt MIDI-Log melden.
-3. BPM Sync, Shape und Depth jeweils einmal ändern und rücklesen lassen. Erwartet werden die gewählten Werte. Im Tab **Device** den **Raw expert mode** einschalten und **Export diagnostics** wählen. `session-log.txt`, verwendete MIDI-Ports und die beobachteten Soll-/Ist-Werte an Issue #1 anhängen. Anschließend die Ausgangswerte über Live-Edit wiederherstellen und prüfen. Den Test-Patch dabei nicht am Gerät dauerhaft speichern.
+Der Capability-Export bestätigt Windows, die TB-3-Identität und Release-Build `4b9f3cc2e557`. Die dort aufgeführten historischen Capabilities wurden in dieser Session nicht neu gemessen. Die Auswertung des Raw-Logs bestätigt 203 Level-DT1 an `00 20 20 12` mit gültigem Frame, zwei kanonischen Nibbles, passendem Wert und gültiger Prüfsumme. Ein OUT-Eintrag belegt die Übergabe an den asynchronen MIDI-Transport. Eine Gerätewirkung muss separat beobachtet werden.
+
+| Verify-RQ1 | Level-Writes davor | Letzter Sollwert | Rücklesung |
+|---|---:|---:|---:|
+| 10 | 55 | 73 | 0 |
+| 11 | 54 | 79 | 0 |
+| 12 | 57 | 73 | 0 |
+| 13 | 36 | 48 | 0 |
+| 14 | 1 | 49 | 0 |
+
+Alle fünf RQ1 folgen im Log auf den zugehörigen letzten Write. Die fünf vollständigen 26-Byte-Antworten sind identisch mit der Ausgangsantwort auf Request 9. Der Block zeigt EFX 1 = Tremolo, Switch = On, Wellenform = Square, Phase = 0, Rate = 64, BPM Sync = Off, Shape = 100, Depth = 100, Pan Select = PAN und Level = 0. Im selben Mitschnitt werden die Typwechsel 1, 2, 3 und 4 erfolgreich zurückgelesen. Timeouts und verworfene ältere Verify-Antworten fehlen im Log. Der letzte Versuch belegt die Abweichung auch mit einem einzelnen Write zwischen zwei Rücklesungen.
+
+```text
+13:41:25 OUT  Level 49   F0 41 10 00 00 7B 12 00 20 20 12 03 01 2A F7
+13:41:25 OUT  RQ1 #14    F0 41 10 00 00 7B 11 00 20 20 00 00 00 00 1A 26 F7
+13:41:26 IN   DT1 #14    F0 41 10 00 00 7B 12 00 20 20 00 04 00 00 01 00 04 00 00 04 00 00 00 06 04 06 04 00 01 00 00 00 00 00 00 00 00 1E F7
+```
+
+Zuordnung der unveränderten Originalexporte per SHA-256:
+
+- `session-log.txt`: `56bd946b34658de5a5a11580639541cdc295e72c37ca33590d48852f5dbefe97`
+- `capability-report.txt`: `3007892c634d328d7eff7b046991111fa4752fd8d20e4df4f4675e9e007e4a3d`
+
+#### Referenz und offene Ursachen
+
+Roland dokumentiert Level als Slot 9 mit 0–100 und Pan Select als Slot 8 mit TRE = 0 und PAN = 1. Die Tabelle nennt keine Schreibabhängigkeit von Pan Select oder Switch. Switch war im fehlgeschlagenen Lauf bereits On. Für die damaligen Vergleichstests an BPM Sync, Shape und Depth gibt es den Befund in Issue #1. Die neue Session enthält für diese drei Slots keine Writes. [Roland MIDI Implementation, S. 2–3](https://static.roland.com/assets/media/pdf/TB-3_MI_1.pdf)
+
+Dope Robot 2.21 verwendet im Originalpanel eine andere Endpoint-Familie. Die aktiven Ctrlr-Reglerformeln adressieren Level mit `10 00 10 20`, Switch mit `10 00 10 18` und Pan Select mit `10 00 10 1F`. BPM Sync, Shape und Depth verwenden dort `10 00 10 1C/1D/1E`. Level nutzt ein Datenbyte. Der EFX-1-Dump liest ab `10 00 10 00` 95 Bytes und der Parser liest Level bei Datenoffset `0x20` (Frame-Index 43). Die genannten Regler haben keinen Lua-Wert- oder Sende-Callback, der zwischen TRE und PAN umschaltet. Die dekomprimierte Datei wurde bytegleich zum lokalen Panel geprüft. Das Originalarchiv hat SHA-256 `65fe7f6a15b223dbe06451197026c8da44de346bd3cd3c6ca44b742709ed47c7`. Das belegt die Referenzimplementierung. Die Wirkung dieses Pfads auf dem geprüften Gerät und die Beziehung zum Roland-Block sind offen. [Dope-Robot-Panel 2.21](https://www.doperobot.com/TB-3%20Editor%202.21.bpanelz) · [Dope-Robot-SysEx-Tabelle 1.4.1](https://www.doperobot.com/TB-3%20Sysex%20Implementation%20v1.4.1%20by%20Dope%20Robot.txt)
+
+#### Nächster Hardwaretest · TRE/PAN und hörbare Wirkung
+
+Zweck ist derselbe dokumentierte Level-Write bei geprüftem Switch = On und gezielt verändertem Pan Select. Die hörbare Wirkung wird unabhängig vom gelesenen Zahlenwert erfasst.
+
+1. Denselben Build und getesteten MIDI-Port verwenden. Mit `--diagnostics` starten, in **Device** den **Raw expert mode** einschalten und die Ausgangswerte eines temporären Testklangs lesen. Pattern stoppen, EFX 1 = Tremolo und Switch = On bestätigen. Shape, Depth und Rate aus der Ausgangslage konstant lassen. Einen gehaltenen oder gleichmäßig wiederholten Ton der TB-3 über einen Stereoabhörweg als Referenz verwenden.
+2. **Pan Select = 0 (TRE)** einstellen und die Rücklesung abwarten. Level einmal deutlich auf ungefähr 64 ziehen, loslassen und auf die automatische Rücklesung warten. Den letzten gesendeten Wert, den Rücklesewert und eine hörbare Pegel- oder Modulationsänderung während und nach der Rücklesung notieren. Falls sich bei Rücklesewert 0 der Ton ändert, ist die Unterscheidung bereits gelungen. Andernfalls bei einem bestätigten Level-Wechsel den Level zuerst zurücksetzen. Dann denselben kurzen Vergleich bei bestätigtem **Pan Select = 1 (PAN)** ausführen und auf beiden Stereokanälen abhören.
+3. Wenn der Level-Versuch keine hörbare Wirkung zeigt, im selben Testklang **Depth** einmal deutlich absenken. Rücklesung und hörbare Änderung als Positivkontrolle notieren. Die geänderten Werte wiederherstellen und erneut rücklesen. Bei hörbarer Level-Wirkung trotz angezeigter 0 ist eine sichtbare 0 allein kein Restore-Nachweis. Den Ausgangsklang neu laden und die Ausgangsrücklesung und den Ton vergleichen. Den Testzustand nicht am Gerät speichern.
+4. **Export diagnostics** wählen und den neuen `session-log.txt` mit der Ergebniszeile je Modus an Issue #1 anhängen. Jeweils genügen Pan Select, letzter Sollwert, zurückgemeldeter Level und Tonänderung vor/nach der Rücklesung. Dazu das Ergebnis der Depth-Kontrolle, falls ausgeführt.
+
+| Beobachtung | Folgerung für BUG-001 |
+|---|---|
+| Der frische Readback bestätigt den Level nur in TRE | Modusabhängigkeit für diese Konstellation nachgewiesen. Vor einer Schreibgrenze das PAN-Verhalten mit der Tonbeobachtung abgleichen. |
+| Der Ton ändert sich bei Level-Write, der Readback bleibt 0 | Schreibwirkung ist hörbar belegt. Dauer der Wirkung festhalten und den offiziellen Rückleseweg gegen den belegten Dope-Robot-Dump zunächst rein lesend vergleichen. |
+| Beide Modi lesen 0 und Level bleibt ohne erkennbare Tonwirkung, Depth wirkt | Der offizielle Level-Einzelwrite hat unter diesen Bedingungen keine beobachtbare Wirkung. Ein rein lesender Referenzvergleich hat Vorrang vor einem alternativen Write. |
+| Beide Modi bestätigen den neuen Level | Den Unterschied zum früheren Aufbau (z. B. Klang oder Port) anhand beider Logs eingrenzen und einen erneuten Abnahmelauf machen. |
+| Depth und Level bleiben akustisch unklar | Die Rücklesedaten bleiben auswertbar. Der Hörtest erlaubt keine Aussage über die Schreibwirkung. |
 
 Manuelle UI-Abnahme: Größen 1280+, 900–1279 und 720×480 prüfen; UNKNOWN muss `–` ohne Zeiger zeigen, jedes Control besitzt eine Trust Line, Status- und Produktakzentfarben bleiben getrennt. Device/Diagnostics muss ohne Gerät bedienbar bleiben.
 
