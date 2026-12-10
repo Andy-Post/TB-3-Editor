@@ -49,6 +49,103 @@
 
 Fake-Ergebnisse sind ausschließlich Softwaretests. Sie werden nie in den Hardware-Capability-Report übernommen.
 
+### BUG-001 · EFX 1 Tremolo Level
+
+Der Core-Test verwendet `FakeMidiTransport) bei gestoppter Wiedergabe. Er prüft die exakten offiziellen Frames für BPM Sync, Shape, Depth und den auf Tremolo begrenzten Referenzpfad für Level. Ein gültiger Referenzwert ist Voraussetzung für den ersten Edit. Falsche Prüfsummen, unangeforderte Referenzantworten und überholte Rücklesungen übernehmen keinen Gerätewert. Der Test prüft den Erhalt von Level 64 nach einem offiziellen Readback von 0, das konsistente Receive-Patch, einen frischen Soll-/Ist-Konflikt, den Reconnect mit reinen Reads und die unveränderte Slot-9-Adresse für Chorus. Der MainComponent-Test prüft die Konfliktmeldung am Level-Regler und ihr Verschwinden nach einem passenden Readback.
+
+#### Hardware-Abnahme vom 10.12.2026 · fehlgeschlagen
+
+Der Capability-Export bestätigt Windows, die TB-3-Identität und Release-Build `4b9f3cc2e557`. Die dort aufgeführten historischen Capabilities wurden in dieser Session nicht neu gemessen. Die Auswertung des Raw-Logs bestätigt 203 Level-DT1 an `00 20 20 12` mit gültigem Frame, zwei kanonischen Nibbles, passendem Wert und gültiger Prüfsumme. Ein OUT-Eintrag belegt die Übergabe an den asynchronen MIDI-Transport. Eine Gerätewirkung muss separat beobachtet werden.
+
+| Verify-RQ1 | Level-Writes davor | Letzter Sollwert | Rücklesung |
+|---|---:|---:|---:|
+| 10 | 55 | 73 | 0 |
+| 11 | 54 | 79 | 0 |
+| 12 | 57 | 73 | 0 |
+| 13 | 36 | 48 | 0 |
+| 14 | 1 | 49 | 0 |
+
+Alle fünf RQ1 folgen im Log auf den zugehörigen letzten Write. Die fünf vollständigen 26-Byte-Antworten sind identisch mit der Ausgangsantwort auf Request 9. Der Block zeigt EFX 1 = Tremolo, Switch = On, Wellenform = Square, Phase = 0, Rate = 64, BPM Sync = Off, Shape = 100, Depth = 100, Pan Select = PAN und Level = 0. Im selben Mitschnitt werden die Typwechsel 1, 2, 3 und 4 erfolgreich zurückgelesen. Timeouts und verworfene ältere Verify-Antworten fehlen im Log. Der letzte Versuch belegt die Abweichung auch mit einem einzelnen Write zwischen zwei Rücklesungen.
+
+```text
+13:41:25 OUT  Level 49   F0 41 10 00 00 7B 12 00 20 20 12 03 01 2A F7
+13:41:25 OUT  RQ1 #14    F0 41 10 00 00 7B 11 00 20 20 00 00 00 00 1A 26 F7
+13:41:26 IN   DT1 #14    F0 41 10 00 00 7B 12 00 20 20 00 04 00 00 01 00 04 00 00 04 00 00 00 06 04 06 04 00 01 00 00 00 00 00 00 00 00 1E F7
+```
+
+Zuordnung der unveränderten Originalexporte per SHA-256:
+
+- `session-log.txt`: `56bd946b34658de5a5a11580639541cdc295e72c37ca33590d48852f5dbefe97`
+- `capability-report.txt`: `3007892c634d328d7eff7b046991111fa4752fd8d20e4df4f4675e9e007e4a3d`
+
+#### Referenz und offene Ursachen
+
+Roland dokumentiert Level als Slot 9 mit 0–100 und Pan Select als Slot 8 mit TRE = 0 und PAN = 1. Die Tabelle nennt keine Schreibabhängigkeit von Pan Select oder Switch. Switch war im fehlgeschlagenen Lauf bereits On. Für die damaligen Vergleichstests an BPM Sync, Shape und Depth gibt es den Befund in Issue #1. Die neue Session enthält für diese drei Slots keine Writes. [Roland MIDI Implementation, S. 2–3](https://static.roland.com/assets/media/pdf/TB-3_MI_1.pdf)
+
+Dope Robot 2.21 verwendet im Originalpanel eine andere Endpoint-Familie. Die aktiven Ctrlr-Reglerformeln adressieren Level mit `10 00 10 20`, Switch mit `10 00 10 18` und Pan Select mit `10 00 10 1F`. BPM Sync, Shape und Depth verwenden dort `10 00 10 1C/1D/1E`. Level nutzt ein Datenbyte. Der EFX-1-Dump liest ab `10 00 10 00` 95 Bytes und der Parser liest Level bei Datenoffset `0x20` (Frame-Index 43). Die genannten Regler haben keinen Lua-Wert- oder Sende-Callback, der zwischen TRE und PAN umschaltet. Die dekomprimierte Datei wurde bytegleich zum lokalen Panel geprüft. Das Originalarchiv hat SHA-256 `65fe7f6a15b223dbe06451197026c8da44de346bd3cd3c6ca44b742709ed47c7`. Die Wirkung dieses Pfads und die Beziehung zum Roland-Block wurden im anschließenden Geräteversuch separat geprüft. [Dope-Robot-Panel 2.21](https://www.doperobot.com/TB-3%20Editor%202.21.bpanelz) · [Dope-Robot-SysEx-Tabelle 1.4.1](https://www.doperobot.com/TB-3%20Sysex%20Implementation%20v1.4.1%20by%20Dope%20Robot.txt)
+
+#### Hardware-Folgeprüfung vom 10.12.2026 · widersprüchliche Ausgangswerte
+
+Der lokale WinMM-Zugriff über **TB-3** bestätigte die Identity. Der USB-Audioeingang **IN (TB-3)** war sichtbar. Zwei Lesungen sicherten Patch (33 Bytes), Distortion (7), Roland EFX 1 (26), Roland EFX 2 (22), Dope Robot EFX 1 (95) und MIDI-Einstellungen (3) bytegleich. EFX 1 stand auf Bypass. Der offizielle Typ-DT1 an `00 20 20 00` aktivierte Tremolo. Im Dope-Robot-Block änderte sich nur das Typbyte.
+
+Zwei Abfragen nach dem Typwechsel bestätigten in beiden Sichten Typ 4, Switch = On, Pan Select = PAN und Depth = 100. **Bereits vor jedem Level-Write** meldete die gültige Roland-Antwort Level **0** (`00 00` an Datenoffset `0x12/0x13`). Der gültige Dope-Robot-Dump meldete Level **100** (`64` an Datenoffset `0x20`). Die unterschiedlichen Zahlen belegen eine Abweichung zwischen den Gerätesichten. Sie bestimmen weder den hörbar wirksamen Wert noch einen bestätigten Restore-Wert für einen offiziellen Level-Write.
+
+Der Messlauf stoppte an der Baseline-Sperre. Der einzige nachfolgende Write stellte Typ 0 wieder her. Alle sechs Blöcke waren anschließend bytegleich mit dem Original. Die beiden Typ-Writes waren die einzigen DT1-Ausgaben. Es gab keinen Level-, Switch-, Pan- oder Depth-Write und keine Audioaufnahme. Für den nachfolgenden autorisierten Versuch wurde ein separater Restore vorbereitet. [Issue #1](https://github.com/Andy-Post/TB-3-Editor/issues/1)
+
+- `preparation-20261210-181442324.jsonl`, SHA-256 `0cd2788354ba23a991115c68f8e1c68b3721efea4d009da50ef17e5d4e5efc66`
+- `live-20261210-181558041.jsonl`, SHA-256 `2cac5da121713efdef5df1f9053c3a548d18e7c85d63fae8113ca7fe6ccc1c91`
+
+#### Hardware-Nachweis des Dope-Robot-Level-Pfads
+
+Am 10.12.2026 bestätigte die Prüfung des Originalpanels 2.21 für den Regler eine Schrittweite von 1 im Bereich 0–100 und ein direktes 7-Bit-Datenbyte mit Roland-Prüfsumme. Der autorisierte Versuch nutzte einen temporären Tremolo-Klang mit Switch On und Pan Select PAN. Zwei Lesungen sicherten vor der ersten Änderung alle sechs Originalblöcke. Nach der bestätigten Typumschaltung wurden beide aktiven EFX-1-Sichten separat gesichert. Eine unabhängige PowerShell/WinMM-Implementierung sendete zuerst den bereits vorhandenen Level 100. Beide Sichten blieben bytegleich. Die unabhängige Implementierung stellte nach dem Experiment Level 100 wieder her.
+
+| Zustand | Offizieller Level, Offset `0x12/0x13` | Referenz-Level, Offset `0x20` |
+|---|---:|---:|
+| Aktive Ausgangslage | 0 (`00 00`) | 100 (`64`) |
+| Nach Write `F0 41 10 00 00 7B 12 10 00 10 20 40 00 F7` | 0 (`00 00`) | 64 (`40`) |
+| Nach Restore `F0 41 10 00 00 7B 12 10 00 10 20 64 5C F7` | 0 (`00 00`) | 100 (`64`) |
+
+Beim Write änderte sich nur das Level-Byte im Referenzdump. Nach Level-Restore waren die aktiven Blöcke bytegleich. Nach Rückkehr zu Bypass waren auch alle sechs ursprünglichen Blöcke bytegleich. Der USB-Stereoeingang wurde gefunden, aber das Öffnen des Streams schlug mit WinMM-Code 1 fehl. Auch bei einer vom MIDI-Lauf getrennten Prüfung ließ sich der Stream mit 44,1, 48 und 96 kHz nicht öffnen. Der Befund belegt die Gerätewertänderung und Rücksicherung. Eine hörbare Wirkung wurde nicht verifiziert.
+
+Ein weiterer Lauf verwendete `Tb3Engine` und echte MIDI-Antworten derselben TB-3 am USB-Port **TB-3**. Der Einzel-Edit 100 → 64 wurde als `OBSERVED` bestätigt und blieb nach Receive und Reconnect auf 64. Der Reconnect sendete ausschließlich Identity und RQ1. Die offiziellen Vergleichsparameter wurden ebenfalls erfolgreich geprüft und zurückgesetzt. BPM Sync 0 → 4 → 0, Shape 100 → 94 → 100 und Depth 100 → 92 → 100. Der ursprüngliche Bypass-Zustand und sämtliche sechs Blöcke wurden abschließend bytegleich verifiziert. Die Messungen betreffen den angeschlossenen Aufbau und PAN.
+
+- `reference-level-20261210-182319988.jsonl`, SHA-256 `e561dcf973e1083f2bf12877ad41408f09924ccb234ccd5a9021585c7bf069a7`
+- `engine-smoke-20261210-183149428.jsonl`, SHA-256 `edff66f22ce2fd21e6fffd4c0da3bcd08bbc859affbf13f6272caad750264cdb`
+
+Die unabhängige Anwenderabnahme bestätigte TRE und PAN, hörbare Level-Änderung, Werterhalt und Receive. Der Hörbefund stammt aus dieser Abnahme. Beim automatisierten Hardwarelauf war der USB-Audiostream in Windows nicht verfügbar.
+
+Der nachgezogene Timeout-Test simuliert eine verspätete Referenzantwort für Level 64, nachdem der Editor bereits 65 geschrieben hat. Vor der Korrektur überschrieb die Antwort den jüngeren Wert. Mit der Korrektur bleibt 65 unbestätigt, Receive meldet die unvollständige EFX-1-Rücklesung, und erst nach Neuverbinden wird der Level wieder ausgelesen. Der Test deckt auch eine Antwort ab, die nach der Frist und vor dem nächsten Timer-Tick eintrifft. Beide Fälle laufen mit Fake-MIDI.
+
+#### Diagnose des offiziellen Pfads · TRE/PAN und hörbare Wirkung
+
+Der Windows-Ablauf in [tools/bug001_probe.py](../tools/bug001_probe.py) nutzt WinMM aus der Python-Standardbibliothek. Er ergänzt das bestehende JUCE-Hardware-Harness, dessen T3 und DT1 getrennte Befehle ohne gemeinsamen Dope-Robot-Vergleich und Restore sind. Der Ablauf läuft unabhängig vom gebauten Editor. Die TB-3 muss für die kurze Sitzung im gestoppten Zustand mit einem temporären Tremolo-Testklang und Switch = On erreichbar sein. Bei belegtem MIDI-Port muss die Anwendung, die ihn hält, die Verbindung freigeben.
+
+```powershell
+python -B tools/bug001_probe.py ports
+python -B tools/bug001_probe.py read --report build/bug-001-probe/baseline.jsonl
+python -B tools/bug001_probe.py run --allow-write --report build/bug-001-probe/measurement.jsonl
+```
+
+Jeder Aufruf benötigt einen neuen Reportpfad in einem existierenden Ordner. `ports` enumeriert Geräte. `read` sendet nach Prüfung der TB-3-Identität ausschließlich das Roland-EFX-1-RQ1 und das aus Dope Robot belegte EFX-1-RQ1. Bei mehreren TB-3-Paaren wählen `--input` und `--output` die von `ports` angezeigten Indizes. Am 10.12.2026 meldeten weder Windows PnP noch WinMM einen TB-3-MIDI-Port in der lokalen Ausführungsumgebung. Die lokale Zugriffsprüfung endete vor dem Öffnen eines Ports.
+
+Der Messlauf sichert vor dem ersten Write zwei stabile Blocklesungen im JSONL. Typ, Switch, Pan Select, Level und Depth müssen zwischen den beiden Sichten übereinstimmen. Der MIDI-Eingangskanal für den Testton wird aus dem lesenden Dope-Robot-Settings-Dump ermittelt. Ist der Kanal nicht lesbar, läuft die MIDI-Messung ohne automatisch erzeugten Ton weiter. Der Ablauf wechselt nur die für BUG-001 benötigten offiziellen EFX-1-Slots Pan Select, Level und Depth und verwendet für jedes Klangfenster denselben Testton, sofern sein Kanal bestätigt ist.
+
+1. In beiden Pan-Modi jeweils einmal Level schreiben und Roland- und Dope-Robot-Block zurücklesen. Der Testton deckt den Ausgangswert, die Zeit zwischen Write und Readback, den Zeitraum danach und den zurückgesetzten Wert ab.
+2. In TRE Depth als Positivkontrolle deutlich ändern und beide Blöcke erneut lesen. Die Originalwerte werden zwischen den Messungen und beim Verlassen des Tests restauriert. Nach einem Timeout oder Abbruch versucht derselbe Lauf die Rücksicherung auf der verifizierten Verbindung. Erfolg setzt bytegleiche Endblöcke voraus. `restore-unverified` verlangt eine manuelle Prüfung des Testklangs vor einem weiteren Write.
+3. Das JSONL enthält Raw-Frames, Messwerte, Zeitpunkte und Restore-Vergleich. Falls ein eindeutiger TB-3-USB-Audioeingang verfügbar ist, schreibt der Ablauf außerdem ein Stereo-WAV, Kanalpegel in 100-ms-Fenstern und den Vergleich zur Ausgangs- und Rücksicherungsphase. Die Pegel sind Messdaten, keine automatische Beurteilung einer klanglichen Gleichheit. Nur bei fehlender oder unklarer Aufnahme genügt einmaliges Mithören der benannten Phasen. Der Ablauf verwendet keine Speicherbefehle und keinen Dope-Robot-Write.
+
+| Beobachtung | Folgerung für BUG-001 |
+|---|---|
+| Der frische Readback bestätigt den Level nur in TRE | Modusabhängigkeit für diese Konstellation nachgewiesen. Vor einer Schreibgrenze das PAN-Verhalten mit der Tonbeobachtung abgleichen. |
+| Der Ton ändert sich bei Level-Write, der Readback bleibt 0 | Schreibwirkung ist hörbar belegt. Dauer der Wirkung festhalten und den offiziellen Rückleseweg gegen den belegten Dope-Robot-Dump zunächst rein lesend vergleichen. |
+| Beide Modi lesen 0 und Level bleibt ohne erkennbare Tonwirkung, Depth wirkt | Der offizielle Level-Einzelwrite hat unter diesen Bedingungen keine beobachtbare Wirkung. Ein rein lesender Referenzvergleich hat Vorrang vor einem alternativen Write. |
+| Beide Modi bestätigen den neuen Level | Den Unterschied zum früheren Aufbau (z. B. Klang oder Port) anhand beider Logs eingrenzen und einen erneuten Abnahmelauf machen. |
+| Depth und Level bleiben akustisch unklar | Die Rücklesedaten bleiben auswertbar. Der Hörtest erlaubt keine Aussage über die Schreibwirkung. |
+
+Zeigt der Dope-Robot-Dump nach einem offiziellen Write den Sollwert bei Roland-Readback 0, ist die Abweichung zwischen den beiden Gerätesichten auch ohne Hörbefund messbar. Dann ist der getrennte Referenzlesepfad der nächste Kandidat für die Implementierung. Bleiben beide Sichten bei 0, helfen Audio und Depth-Kontrolle, die fehlende Beobachtung einzugrenzen. Ein Versuch mit alternativer Schreibadresse bleibt von einer gesicherten Rücksicherung und expliziter Freigabe abhängig.
+
+Hardwarefrei prüft `python -B tests/bug001_probe_tests.py` unter anderem die konkreten MIDI-Frames, die Trennung von PAN/TRE und beiden Gerätesichten, den Abbruch bei widersprüchlicher Baseline, den Restore nach einem Timeout und die Stereo-Auswertung.
+
 Manuelle UI-Abnahme: Größen 1280+, 900–1279 und 720×480 prüfen; UNKNOWN muss `–` ohne Zeiger zeigen, jedes Control besitzt eine Trust Line, Status- und Produktakzentfarben bleiben getrennt. Device/Diagnostics muss ohne Gerät bedienbar bleiben.
 
 `tb3_pattern_core_tests` prüft hardwarefrei außerdem die E3-Neufassung auf Engine-Ebene: Receive/Read-all und manuelle allgemeine Reads bleiben während Playback ohne neue RQ1-Ausgabe gesperrt; zwei bewusste Decay-DT1 (Änderung und Restore) erzeugen anschließend genau den zugehörigen Verify-RQ1, ohne Playback zu unterbrechen. Weitere Fälle sichern Stop/Panic, Disconnect ohne Replay, Shutdown ohne hängende Note und das Verbot von Pattern-Memory-Writes auf dem Playback-Nachrichtenpfad. Der separate direkte SysEx-Pfad wird anhand der Originalquelle auf fünf Frames mit 16/45/45/45/45 Bytes (196 gesamt), exakte RQ1 einschließlich Pitch-Requestgröße 50, Einzel-Step-Adressen und Gate-Polarität geprüft. Fake-Engine-Läufe belegen 5×RQ1 → genau 1×DT1 → 5×RQ1 sowie den verifizierten Fünfblocktransfer, Slot-/Identity-/Bestätigungssperren und getrennt fehlschlagende Live-/Persistenzauswertung.

@@ -28,6 +28,10 @@ Die Achsen sind absichtlich orthogonal:
 - abweichende Verifikation A→B → Working/Observed=B, Intended=A bleibt, Conflict=true.
 - erfolgreicher Send ohne Geräteantwort → bleibt `WRITTEN`; insbesondere erzeugt fehlendes CC-Echo niemals `OBSERVED`.
 - Disconnect → Werte, Herkunft und letzter beobachteter Wert bleiben erhalten, Confidence wird `ASSUMED`; lokale Änderungen bleiben Pending.
+
+Bei EFX 1 kann ein weiterer Live-Edit eintreffen, während ein Verify-RQ1 läuft. Die Antwort auf diese ältere Anfrage aktualisiert weder den Parameterzustand noch den gespeicherten Block. Die geplante Verifikation nach dem letzten Write entscheidet über `OBSERVED` oder einen Konflikt. Meldet sie einen anderen Wert, bleibt der Gerätewert sichtbar und der Tooltip am Regler nennt Sollwert und Gerätewert. Orange kennzeichnet dabei den Konflikt. Türkis kennzeichnet einen beobachteten Wert.
+
+Für EFX 1 Tremolo Level bestätigt der separate Referenzdump die Beobachtung. Der Wert aus dem offiziellen Slot 9 liefert für Tremolo keine Gerätebeobachtung. Vollständiges Receive wartet auf beide Antworten und speichert den bestätigten Wert konsistent in den logischen Daten und im Patch-Block. Der Rohdaten-Cache behält die tatsächliche offizielle Antwort für den byteweisen Vergleich. Nach Reconnect wird der Referenzwert neu gelesen. Ein jüngerer Edit macht einen bereits laufenden Referenz-Readback überholt.
 - Reconnect → nur Reads; Pending wird niemals automatisch gesendet.
 
 Controller-RQ1/DT1-Antworten werden nicht in den State übernommen, weil ihre semantische Lesbarkeit real widerlegt wurde. Die formale Antwortpräsenz bleibt separat im Capability Report dokumentiert.
