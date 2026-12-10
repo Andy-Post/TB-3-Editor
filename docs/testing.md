@@ -86,12 +86,21 @@ Dope Robot 2.21 verwendet im Originalpanel eine andere Endpoint-Familie. Die akt
 
 #### Nächster Hardwaretest · TRE/PAN und hörbare Wirkung
 
-Zweck ist derselbe dokumentierte Level-Write bei geprüftem Switch = On und gezielt verändertem Pan Select. Die hörbare Wirkung wird unabhängig vom gelesenen Zahlenwert erfasst.
+Der Windows-Ablauf in [tools/bug001_probe.py](../tools/bug001_probe.py) nutzt WinMM aus der Python-Standardbibliothek. Er ergänzt das bestehende JUCE-Hardware-Harness, dessen T3 und DT1 getrennte Befehle ohne gemeinsamen Dope-Robot-Vergleich und Restore sind. Der Ablauf läuft unabhängig vom gebauten Editor. Die TB-3 muss für die kurze Sitzung im gestoppten Zustand mit einem temporären Tremolo-Testklang und Switch = On erreichbar sein. Bei belegtem MIDI-Port muss die Anwendung, die ihn hält, die Verbindung freigeben.
 
-1. Denselben Build und getesteten MIDI-Port verwenden. Mit `--diagnostics` starten, in **Device** den **Raw expert mode** einschalten und die Ausgangswerte eines temporären Testklangs lesen. Pattern stoppen, EFX 1 = Tremolo und Switch = On bestätigen. Shape, Depth und Rate aus der Ausgangslage konstant lassen. Einen gehaltenen oder gleichmäßig wiederholten Ton der TB-3 über einen Stereoabhörweg als Referenz verwenden.
-2. **Pan Select = 0 (TRE)** einstellen und die Rücklesung abwarten. Level einmal deutlich auf ungefähr 64 ziehen, loslassen und auf die automatische Rücklesung warten. Den letzten gesendeten Wert, den Rücklesewert und eine hörbare Pegel- oder Modulationsänderung während und nach der Rücklesung notieren. Falls sich bei Rücklesewert 0 der Ton ändert, ist die Unterscheidung bereits gelungen. Andernfalls bei einem bestätigten Level-Wechsel den Level zuerst zurücksetzen. Dann denselben kurzen Vergleich bei bestätigtem **Pan Select = 1 (PAN)** ausführen und auf beiden Stereokanälen abhören.
-3. Wenn der Level-Versuch keine hörbare Wirkung zeigt, im selben Testklang **Depth** einmal deutlich absenken. Rücklesung und hörbare Änderung als Positivkontrolle notieren. Die geänderten Werte wiederherstellen und erneut rücklesen. Bei hörbarer Level-Wirkung trotz angezeigter 0 ist eine sichtbare 0 allein kein Restore-Nachweis. Den Ausgangsklang neu laden und die Ausgangsrücklesung und den Ton vergleichen. Den Testzustand nicht am Gerät speichern.
-4. **Export diagnostics** wählen und den neuen `session-log.txt` mit der Ergebniszeile je Modus an Issue #1 anhängen. Jeweils genügen Pan Select, letzter Sollwert, zurückgemeldeter Level und Tonänderung vor/nach der Rücklesung. Dazu das Ergebnis der Depth-Kontrolle, falls ausgeführt.
+```powershell
+python -B tools/bug001_probe.py ports
+python -B tools/bug001_probe.py read --report build/bug-001-probe/baseline.jsonl
+python -B tools/bug001_probe.py run --allow-write --report build/bug-001-probe/measurement.jsonl
+```
+
+Jeder Aufruf benötigt einen neuen Reportpfad in einem existierenden Ordner. `ports` enumeriert Geräte. `read` sendet nach Prüfung der TB-3-Identität ausschließlich das Roland-EFX-1-RQ1 und das aus Dope Robot belegte EFX-1-RQ1. Bei mehreren TB-3-Paaren wählen `--input` und `--output` die von `ports` angezeigten Indizes. Am 10.12.2026 meldeten weder Windows PnP noch WinMM einen TB-3-MIDI-Port in der lokalen Ausführungsumgebung. Die lokale Zugriffsprüfung endete vor dem Öffnen eines Ports.
+
+Der Messlauf sichert vor dem ersten Write zwei stabile Blocklesungen im JSONL. Typ, Switch, Pan Select, Level und Depth müssen zwischen den beiden Sichten übereinstimmen. Der MIDI-Eingangskanal für den Testton wird aus dem lesenden Dope-Robot-Settings-Dump ermittelt. Ist der Kanal nicht lesbar, läuft die MIDI-Messung ohne automatisch erzeugten Ton weiter. Der Ablauf wechselt nur die für BUG-001 benötigten offiziellen EFX-1-Slots Pan Select, Level und Depth und verwendet für jedes Klangfenster denselben Testton, sofern sein Kanal bestätigt ist.
+
+1. In beiden Pan-Modi jeweils einmal Level schreiben und Roland- und Dope-Robot-Block zurücklesen. Der Testton deckt den Ausgangswert, die Zeit zwischen Write und Readback, den Zeitraum danach und den zurückgesetzten Wert ab.
+2. In TRE Depth als Positivkontrolle deutlich ändern und beide Blöcke erneut lesen. Die Originalwerte werden zwischen den Messungen und beim Verlassen des Tests restauriert. Nach einem Timeout oder Abbruch versucht derselbe Lauf die Rücksicherung auf der verifizierten Verbindung. Erfolg setzt bytegleiche Endblöcke voraus. `restore-unverified` verlangt eine manuelle Prüfung des Testklangs vor einem weiteren Write.
+3. Das JSONL enthält Raw-Frames, Messwerte, Zeitpunkte und Restore-Vergleich. Falls ein eindeutiger TB-3-USB-Audioeingang verfügbar ist, schreibt der Ablauf außerdem ein Stereo-WAV, Kanalpegel in 100-ms-Fenstern und den Vergleich zur Ausgangs- und Rücksicherungsphase. Die Pegel sind Messdaten, keine automatische Beurteilung einer klanglichen Gleichheit. Nur bei fehlender oder unklarer Aufnahme genügt einmaliges Mithören der benannten Phasen. Der Ablauf verwendet keine Speicherbefehle und keinen Dope-Robot-Write.
 
 | Beobachtung | Folgerung für BUG-001 |
 |---|---|
@@ -100,6 +109,10 @@ Zweck ist derselbe dokumentierte Level-Write bei geprüftem Switch = On und gezi
 | Beide Modi lesen 0 und Level bleibt ohne erkennbare Tonwirkung, Depth wirkt | Der offizielle Level-Einzelwrite hat unter diesen Bedingungen keine beobachtbare Wirkung. Ein rein lesender Referenzvergleich hat Vorrang vor einem alternativen Write. |
 | Beide Modi bestätigen den neuen Level | Den Unterschied zum früheren Aufbau (z. B. Klang oder Port) anhand beider Logs eingrenzen und einen erneuten Abnahmelauf machen. |
 | Depth und Level bleiben akustisch unklar | Die Rücklesedaten bleiben auswertbar. Der Hörtest erlaubt keine Aussage über die Schreibwirkung. |
+
+Zeigt der Dope-Robot-Dump nach einem offiziellen Write den Sollwert bei Roland-Readback 0, ist die Abweichung zwischen den beiden Gerätesichten auch ohne Hörbefund messbar. Dann ist der getrennte Referenzlesepfad der nächste Kandidat für die Implementierung. Bleiben beide Sichten bei 0, helfen Audio und Depth-Kontrolle, die fehlende Beobachtung einzugrenzen. Ein Versuch mit alternativer Schreibadresse bleibt von einer gesicherten Rücksicherung und expliziter Freigabe abhängig.
+
+Hardwarefrei prüft `python -B tests/bug001_probe_tests.py` die konkreten MIDI-Frames, die Trennung von PAN/TRE und beiden Gerätesichten, die read-only Sperre, den Restore nach einem Timeout, die Meldung bei fehlgeschlagenem Restore und die Stereo-Auswertung.
 
 Manuelle UI-Abnahme: Größen 1280+, 900–1279 und 720×480 prüfen; UNKNOWN muss `–` ohne Zeiger zeigen, jedes Control besitzt eine Trust Line, Status- und Produktakzentfarben bleiben getrennt. Device/Diagnostics muss ohne Gerät bedienbar bleiben.
 
