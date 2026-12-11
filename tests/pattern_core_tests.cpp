@@ -833,7 +833,7 @@ void externalClockTests() {
         t += interval; send(0xf8);
         send(0xfb);
         t += interval; send(0xf8);
-        require(clock.snapshot(t).position == 25, "SPP 4 (=24 clocks) then one clock must give position 25");
+        require(clock.snapshot(t).position == 24, "SPP 4 (=24 clocks): the next running F8 lands on position 24");
         const std::uint8_t other[3] {0x90, 60, 100};
         const auto before = clock.snapshot(t).clocks;
         clock.onMessage(other, t);

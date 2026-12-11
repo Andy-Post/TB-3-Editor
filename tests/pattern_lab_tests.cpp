@@ -1644,6 +1644,7 @@ void externalClockTests() {
         require(pitchesSince(rig, base) == (std::vector<int> {40, 41, 42, 43}), "tempo change moved the step grid");
         sim.clocks(6);
         require(pitchesSince(rig, base) == (std::vector<int> {40, 41, 42, 43, 40}), "loop did not wrap on the grid");
+        sim.clocks(24); // one beat at the new tempo fills the tempo window
         const auto status = c.externalStatus(sim.t);
         require(status.signal && status.running && status.following && std::abs(status.bpm - 180.0) < 1.0, "status/tempo wrong");
         const auto all = rig.transport.sent();
