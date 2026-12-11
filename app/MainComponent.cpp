@@ -992,7 +992,7 @@ MainComponent::MainComponent(bool diagnosticsMode)
     inputPorts_.onChange = [this] { tb3::ui::rememberPortChoice(inputSelection_, inputPorts_); };
     outputPorts_.onChange = [this] { tb3::ui::rememberPortChoice(outputSelection_, outputPorts_); };
     connectButton_.onClick = [this] { connectOrDisconnect(); };
-    clockTitle_.setText(juce::String::fromUTF8("Clock-Quelle (Pattern Lab A/B) \xC2\xB7 unabh\xC3\xA4ngig von der TB-3-Verbindung"),
+    clockTitle_.setText(juce::String::fromUTF8("Clock-Quelle (Pattern Lab A/B)"),
                         juce::dontSendNotification);
     clockTitle_.setFont(juce::Font(juce::FontOptions(15.0f).withStyle("Bold")));
     clockSourceBox_.addItem(juce::String::fromUTF8("Clock-Quelle: Intern (eigene Zeitbasis)"), 1);
