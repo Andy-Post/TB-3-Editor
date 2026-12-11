@@ -2,6 +2,10 @@
 
 [English](CHANGELOG.md)
 
+## Unveröffentlicht
+
+- Performance kann das Ziel des physischen EFFECT-Reglers im aktiven Sound-Puffer neu zuweisen (Live-Edit, bekanntes Originalziel): Vorab-Lesung, Zwei-Byte-Write und Rücklesung des ganzen Blocks. Die Anwenderabnahme bestätigte, dass der Regler danach VCF Cutoff steuert und das Original wieder zuweisbar ist. Das Ziel wird als optionales Preset-Feld gespeichert (Receive liest es einmal) und von Save und Load mitgeführt. Die Wiederherstellung nach Send nutzt denselben verifizierten Pfad, ist aber mit dem gesperrten Gesamtpatch-Send inaktiv. Freigabe und Hardwareabnahme gehören zu [Issue #5](https://github.com/Andy-Post/TB-3-Editor/issues/5). Ältere Presets ohne Feld schreiben nie.
+
 ## 0.3.0 — R1+R2-Standalone-Release
 
 - Step-Anleitung unmittelbar aus dem aktuellen A oder B unabhängig von der Wiedergabe und ohne Backup: nur eine lokale Markdown-Datei, keine PRM-/Manifest-Ausgabe und keine MIDI-Ausgabe.

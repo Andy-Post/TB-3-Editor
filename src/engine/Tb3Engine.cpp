@@ -19,6 +19,18 @@ constexpr protocol::Address tremoloReferenceBlock {{0x10, 0x00, 0x10, 0x00}};
 constexpr protocol::Address tremoloReferenceLevel {{0x10, 0x00, 0x10, 0x20}};
 constexpr std::uint32_t tremoloReferenceSize = 0x5f;
 constexpr std::size_t tremoloReferenceOffset = 0x20;
+// UX-009: write only the two EFFECT assignment bytes. Verify with a full-block read
+// so the two-byte DT1 sent by the editor cannot satisfy the verification.
+constexpr protocol::Address effectAssignmentAddress {{0x10, 0x00, 0x14, 0x06}};
+constexpr std::uint32_t effectAssignmentSize = 2;
+constexpr protocol::Address effectAssignmentBlock {{0x10, 0x00, 0x14, 0x00}};
+constexpr std::uint32_t effectAssignmentBlockSize = 0x12;
+constexpr std::size_t effectAssignmentOffset = 6;
+
+bool isEffectAssignmentRequest(RequestKind kind) {
+    return kind == RequestKind::ReadEffectAssignment || kind == RequestKind::CheckEffectAssignment
+        || kind == RequestKind::VerifyEffectAssignment;
+}
 }
 
 void initializeTb3Capabilities(diagnostics::CapabilityReport& report) {
@@ -503,6 +515,11 @@ bool Tb3Engine::connect(const std::string& inputId, const std::string& outputId)
     tremoloReadConfirmed_ = false;
     tremoloReadForBlock_ = false;
     tremoloReadTimedOut_ = false;
+    if (pending_ && isEffectAssignmentRequest(pending_->kind)) pending_.reset();
+    effectAssignment_ = {};
+    effectAssignmentTarget_.reset();
+    workingEffectAssignment_.reset();
+    restoreEffectAssignment_.reset();
     clearPatternSession();
     recentDt1Writes_.clear();
     // R2 F10/R16: keep the interrupted working state as the comparison basis
@@ -578,9 +595,11 @@ void Tb3Engine::startInitialRead() {
         return;
     }
     // Let an outstanding reference RQ1 drain before issuing another read.
-    // Demoting the type below prevents its answer from supplying the new cycle.
-    if (!pending_ || pending_->kind != RequestKind::ReadTremoloLevel)
+    // Demoting the observations below prevents its answer from supplying the new cycle.
+    if (pending_ && pending_->kind != RequestKind::ReadTremoloLevel
+        && !isEffectAssignmentRequest(pending_->kind))
         pending_.reset();
+    invalidateEffectAssignment();
     readQueue_.clear();
     verifyDue_.clear();
     tremoloReadDue_.reset();
@@ -629,6 +648,66 @@ void Tb3Engine::readBlock(protocol::BlockId block, RequestKind kind) {
     }
 }
 
+bool Tb3Engine::canReadEffectAssignment() const {
+    return writesAllowed() && connectionState_ == core::ConnectionState::Connected
+        && !patternPlaybackActive_ && !largeTransferActive()
+        && effectAssignment_.status != EffectAssignmentStatus::TimedOut;
+}
+
+bool Tb3Engine::requestEffectAssignment() {
+    processInbound();
+    if (!canReadEffectAssignment()) return false;
+    return sendEffectAssignmentRead(RequestKind::ReadEffectAssignment);
+}
+
+bool Tb3Engine::canWriteEffectAssignment() const {
+    return canReadEffectAssignment() && effectAssignment_.status == EffectAssignmentStatus::Observed
+        && protocol::effectAssignmentTargetName(effectAssignment_.parameterId) != nullptr;
+}
+
+bool Tb3Engine::requestEffectAssignmentWrite(std::uint8_t target) {
+    processInbound();
+    if (!canWriteEffectAssignment() || !protocol::effectAssignmentTargetName(target)
+        || target == effectAssignment_.parameterId) return false;
+    effectAssignmentTarget_ = target;
+    return sendEffectAssignmentRead(RequestKind::CheckEffectAssignment);
+}
+
+void Tb3Engine::cancelUnsentEffectAssignmentWrite() {
+    if (effectAssignment_.status == EffectAssignmentStatus::Checking)
+        invalidateEffectAssignment();
+}
+
+bool Tb3Engine::sendEffectAssignmentRead(RequestKind kind) {
+    const bool verifying = kind == RequestKind::VerifyEffectAssignment;
+    const auto address = verifying ? effectAssignmentBlock : effectAssignmentAddress;
+    const auto size = verifying ? effectAssignmentBlockSize : effectAssignmentSize;
+    const auto frame = protocol::encodeRq1(protocol::defaultDeviceId, address, size);
+    const auto now = std::chrono::steady_clock::now();
+    const PendingRequest request {nextRequestId_++, kind, std::nullopt, address, size, now, now + policy_.requestTimeout, 0};
+    if (!transport_.send(frame)) {
+        effectAssignment_ = {EffectAssignmentStatus::Failed};
+        effectAssignmentTarget_.reset();
+        log_.add({core::Clock::now(), diagnostics::Direction::System, {}, "EFFECT assignment RQ1 could not be sent", request.id});
+        return false;
+    }
+    pending_ = request;
+    if (verifying) effectAssignment_.status = EffectAssignmentStatus::Verifying;
+    else if (kind == RequestKind::CheckEffectAssignment) effectAssignment_.status = EffectAssignmentStatus::Checking;
+    else effectAssignment_.status = EffectAssignmentStatus::Reading;
+    noteOutput(frame, "RQ1 EFFECT knob assignment " + address.hex(), request.id);
+    return true;
+}
+
+void Tb3Engine::invalidateEffectAssignment() {
+    // Keep the timeout lock until reconnect. DT1 carries no request ID.
+    if (effectAssignment_.status != EffectAssignmentStatus::TimedOut)
+        effectAssignment_ = {};
+    effectAssignmentTarget_.reset();
+    workingEffectAssignment_.reset();
+    restoreEffectAssignment_.reset();
+}
+
 bool Tb3Engine::userSet(const core::ParameterId& id, int value, core::ValueSource source) {
     processInbound();
     const auto& parameter = registry_.byId(id);
@@ -665,6 +744,9 @@ bool Tb3Engine::userSet(const core::ParameterId& id, int value, core::ValueSourc
 
 bool Tb3Engine::canUserSet(const core::ParameterId& id) const {
     const auto& parameter = registry_.byId(id);
+    if (id == "effect" && pending_ && (pending_->kind == RequestKind::CheckEffectAssignment
+                                       || pending_->kind == RequestKind::VerifyEffectAssignment))
+        return false;
     if (parameter.protocol != core::ProtocolClass::Official
         && registry_.presentation(parameter, extendedLayerEnabled_) != core::CapabilityPresentation::Normal)
         return false;
@@ -711,6 +793,8 @@ void Tb3Engine::loadPreset(const library::Patch& patch) {
         }
     }
     for (const auto& [id, value] : values) state_.setFromPreset(id, value);
+    // Older presets carry no assignment: nothing is intended and Send never touches the device target.
+    workingEffectAssignment_ = patch.deviceData.effectAssignment;
     // AC5/R08 (decision A): the load is the new comparison basis for every
     // parameter. Values outside the patch keep their working value (nothing is
     // invented) but are neither referenced nor dirty: no foreign dirty rest.
@@ -806,6 +890,10 @@ library::Patch Tb3Engine::captureCurrentPatch(std::string id, std::string name) 
         patch.deviceData.rawBlocks[blockId] = std::move(data);
         patch.deviceData.includedBlocks.insert(blockId);
     }
+    // EFFECT target: the loaded intent wins, otherwise a target read from the active sound.
+    if (workingEffectAssignment_) patch.deviceData.effectAssignment = workingEffectAssignment_;
+    else if (effectAssignment_.status == EffectAssignmentStatus::Observed)
+        patch.deviceData.effectAssignment = effectAssignment_.parameterId;
     return patch;
 }
 
@@ -990,6 +1078,16 @@ SendProgress Tb3Engine::sendToDevice(const library::Patch& patch) {
     }
 
     sendProgress_.complete = !sendProgress_.incomplete;
+    restoreEffectAssignment_.reset();
+    if (sendProgress_.complete && patch.deviceData.effectAssignment) {
+        const auto target = *patch.deviceData.effectAssignment;
+        if (protocol::effectAssignmentTargetName(target)) {
+            restoreEffectAssignment_ = target;
+        } else {
+            log_.add({core::Clock::now(), diagnostics::Direction::System, {},
+                      "Preset EFFECT target is not a verified ID; device assignment left unchanged", std::nullopt});
+        }
+    }
     connectionState_ = transport_.isOpen() ? core::ConnectionState::Connected : core::ConnectionState::Disconnected;
     if (sendProgress_.complete) {
         for (const auto block : sendProgress_.sentBlocks) readBlock(block, RequestKind::VerifyBlock);
@@ -1016,6 +1114,8 @@ library::Patch Tb3Engine::receiveAsPatch(std::string name) const {
         patch.deviceData.rawBlocks[id] = std::move(stored);
         patch.deviceData.includedBlocks.insert(id);
     }
+    if (effectAssignment_.status == EffectAssignmentStatus::Observed)
+        patch.deviceData.effectAssignment = effectAssignment_.parameterId;
     patch.completeness = library::Completeness::Partial;
     patch.metadata.origin = "Received from device; performance values may be unreadable";
     return patch;
@@ -1035,6 +1135,10 @@ void Tb3Engine::advanceRequests(std::chrono::steady_clock::time_point now) {
                   "Timeout request=" + std::to_string(expired.id) + " address=" + expired.address.hex(), expired.id});
         if (expired.kind == RequestKind::ReadTremoloLevel)
             expireTremoloLevelRead(expired);
+        else if (isEffectAssignmentRequest(expired.kind)) {
+            effectAssignment_ = {EffectAssignmentStatus::TimedOut};
+            effectAssignmentTarget_.reset();
+        }
         else if (!expired.supersededByWrite && failRequest(expired, "timeout"))
             return;
     }
@@ -1068,10 +1172,51 @@ void Tb3Engine::advanceRequests(std::chrono::steady_clock::time_point now) {
         if (sendTremoloLevelRead()) return;
     }
 
+    if (restoreEffectAssignment_) advanceEffectAssignmentRestore();
     if (!pending_ && readQueue_.empty() && !tremoloReadDue_) reconnectDiff_.collecting = false;
     if (!pending_ && readQueue_.empty() && verifyDue_.empty() && !tremoloReadDue_
         && connectionState_ == core::ConnectionState::Reading)
         connectionState_ = core::ConnectionState::Connected;
+}
+
+// Preset restore of the EFFECT target after a completed Send. It only chains the
+// confirmed paths: read the active target, then the verified write (which re-reads
+// first and refuses to write on any disagreement). It never writes on its own.
+void Tb3Engine::advanceEffectAssignmentRestore() {
+    const auto drop = [&](const std::string& reason) {
+        restoreEffectAssignment_.reset();
+        log_.add({core::Clock::now(), diagnostics::Direction::System, {},
+                  "Preset EFFECT target not restored: " + reason, std::nullopt});
+    };
+    if (pending_ || !readQueue_.empty() || !verifyDue_.empty() || tremoloReadDue_) return;
+    if (connectionState_ != core::ConnectionState::Connected) return;
+    if (!canReadEffectAssignment()) return drop("device not ready");
+    const auto target = *restoreEffectAssignment_;
+    switch (effectAssignment_.status) {
+        case EffectAssignmentStatus::NotRead:
+            if (!requestEffectAssignment()) drop("read could not be sent");
+            return;
+        case EffectAssignmentStatus::Reading:
+        case EffectAssignmentStatus::Checking:
+        case EffectAssignmentStatus::Verifying:
+            return;
+        case EffectAssignmentStatus::Observed:
+            if (effectAssignment_.parameterId == target) {
+                restoreEffectAssignment_.reset();
+                log_.add({core::Clock::now(), diagnostics::Direction::System, {},
+                          "Preset EFFECT target already assigned", std::nullopt});
+                return;
+            }
+            restoreEffectAssignment_.reset();
+            if (!requestEffectAssignmentWrite(target))
+                log_.add({core::Clock::now(), diagnostics::Direction::System, {},
+                          "Preset EFFECT target not restored: current target unknown or write blocked", std::nullopt});
+            return;
+        case EffectAssignmentStatus::Mismatch:
+        case EffectAssignmentStatus::Failed:
+        case EffectAssignmentStatus::TimedOut:
+            return drop("assignment unconfirmed");
+    }
 }
 
 std::optional<PendingRequest> Tb3Engine::pendingRequest() const { return pending_; }
@@ -1161,6 +1306,11 @@ void Tb3Engine::onMessage(std::span<const std::uint8_t> bytes) {
         noteInput(bytes, "MIDI Realtime");
         return;
     }
+    if (routed.kind == protocol::MidiMessageKind::ProgramChange) {
+        invalidateEffectAssignment();
+        noteInput(bytes, "Program Change; EFFECT assignment must be read for the active sound");
+        return;
+    }
     if (routed.kind == protocol::MidiMessageKind::ControlChange) {
         const auto* parameter = registry_.byLiveCc(routed.channel, routed.number);
         if (!parameter) {
@@ -1205,6 +1355,7 @@ void Tb3Engine::onMessage(std::span<const std::uint8_t> bytes) {
                 tremoloReadDue_ = std::chrono::steady_clock::now();
         } else {
             identityStatus_ = IdentityStatus::Rejected;
+            invalidateEffectAssignment();
             noteInput(bytes, "Identity reply: " + identity->deviceName + "; writes stay blocked");
         }
         return;
@@ -1213,6 +1364,18 @@ void Tb3Engine::onMessage(std::span<const std::uint8_t> bytes) {
     const auto decoded = protocol::decodeRawDt1(bytes, protocol::defaultDeviceId);
     if (decoded.error != protocol::DecodeError::None) {
         noteInput(bytes, "SysEx rejected: " + protocol::toString(decoded.error));
+        return;
+    }
+
+    if (decoded.message->address == effectAssignmentAddress || decoded.message->address == effectAssignmentBlock) {
+        if (pending_ && isEffectAssignmentRequest(pending_->kind)
+            && pending_->address == decoded.message->address
+            && decoded.message->data.size() == pending_->size) {
+            applyEffectAssignment(bytes, *decoded.message);
+            advanceRequests(std::chrono::steady_clock::now());
+        } else {
+            noteInput(bytes, "Unexpected EFFECT assignment DT1 ignored");
+        }
         return;
     }
 
@@ -1307,6 +1470,10 @@ void Tb3Engine::onDisconnect() {
     tremoloReadDue_.reset();
     tremoloReadConfirmed_ = false;
     tremoloReadForBlock_ = false;
+    effectAssignment_ = {};
+    effectAssignmentTarget_.reset();
+    workingEffectAssignment_.reset();
+    restoreEffectAssignment_.reset();
     identityStatus_ = IdentityStatus::Unconfirmed;
     patternPlaybackActive_ = false; // I1: no replay after a reconnect
     reconnectDiff_.collecting = false;
@@ -1364,6 +1531,51 @@ bool Tb3Engine::sendRead(protocol::BlockId blockId, RequestKind kind, int attemp
 bool Tb3Engine::deviceTremoloActive() const {
     const auto type = state_.get(efx1TypeId);
     return type.workingValue == tremoloType && type.confidence == core::Confidence::Observed;
+}
+
+void Tb3Engine::applyEffectAssignment(std::span<const std::uint8_t> bytes, const protocol::Dt1Message& message) {
+    const auto request = *pending_;
+    if (std::chrono::steady_clock::now() >= request.deadline) {
+        pending_.reset();
+        effectAssignment_ = {EffectAssignmentStatus::TimedOut};
+        effectAssignmentTarget_.reset();
+        noteInput(bytes, "Late EFFECT assignment DT1 ignored", request.id);
+        return;
+    }
+    const auto& data = message.data;
+    const bool verifying = request.kind == RequestKind::VerifyEffectAssignment;
+    const auto offset = verifying ? effectAssignmentOffset : 0;
+    if (data[offset] > 0x0f || data[offset + 1] > 0x0f) {
+        noteInput(bytes, "Invalid EFFECT assignment nibbles; request remains pending", request.id);
+        return;
+    }
+    pending_.reset();
+    if (effectAssignment_.status == EffectAssignmentStatus::NotRead || !writesAllowed()) {
+        noteInput(bytes, "EFFECT assignment DT1 ignored after observation was invalidated", request.id);
+        return;
+    }
+    const auto observed = static_cast<std::uint8_t>((data[offset] << 4) | data[offset + 1]);
+    const auto target = effectAssignmentTarget_;
+    if (request.kind == RequestKind::CheckEffectAssignment && target && observed == effectAssignment_.parameterId) {
+        noteInput(bytes, "EFFECT assignment preflight DT1", request.id);
+        const std::array<std::uint8_t, 2> payload {static_cast<std::uint8_t>(*target >> 4),
+                                                   static_cast<std::uint8_t>(*target & 0x0f)};
+        const auto write = protocol::encodeDt1(protocol::defaultDeviceId, effectAssignmentAddress, payload);
+        if (!transport_.send(write)) {
+            effectAssignment_ = {EffectAssignmentStatus::Failed};
+            effectAssignmentTarget_.reset();
+            log_.add({core::Clock::now(), diagnostics::Direction::System, {}, "EFFECT assignment DT1 could not be sent", request.id});
+            return;
+        }
+        noteOutput(write, "DT1 EFFECT knob assignment", request.id);
+        sendEffectAssignmentRead(RequestKind::VerifyEffectAssignment);
+        return;
+    }
+    const bool mismatch = request.kind == RequestKind::CheckEffectAssignment || (verifying && observed != target);
+    effectAssignment_ = {mismatch ? EffectAssignmentStatus::Mismatch : EffectAssignmentStatus::Observed, observed};
+    if (verifying && !mismatch) workingEffectAssignment_ = observed;
+    effectAssignmentTarget_.reset();
+    noteInput(bytes, mismatch ? "EFFECT assignment changed unexpectedly" : "EFFECT assignment DT1", request.id);
 }
 
 bool Tb3Engine::sendTremoloLevelRead(int attempt) {

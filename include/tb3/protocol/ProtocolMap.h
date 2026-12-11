@@ -25,6 +25,9 @@ enum class ReadCapability { Supported, Unsupported };
 enum class WriteCapability { Unsupported, Cc, Dt1, CcAndDt1 };
 enum class BlockId { Patch, Distortion, Efx1, Efx2, ExtendedLfo, ExtendedVcf };
 
+// Documented names are display references, never write permissions.
+[[nodiscard]] const char* effectAssignmentTargetName(std::uint8_t id);
+
 struct LiveControlEndpoint {
     std::uint8_t channel { 2 }; // one-based MIDI channel
     std::uint8_t controller {};

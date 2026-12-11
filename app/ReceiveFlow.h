@@ -11,6 +11,8 @@
 // exactly once, waits for it to finish and only then stores exactly one Library patch from the
 // freshly read device state. There is no second read implementation and no write: the engine
 // sends the RQ1s of startInitialRead, including the Tremolo Level reference when applicable.
+// After a complete read it also reads the EFFECT knob target once (RQ1 only) so the patch can
+// carry it; if that read is unavailable or unanswered, the patch is saved without it.
 // An incomplete or aborted read stores
 // nothing. Values that are not readable via official RQ1 (CC-only performance values) may stay
 // unknown, exactly as for "Read all readable".
@@ -46,6 +48,7 @@ public:
     bool start(engine::Tb3Engine& engine, bool connected) {
         if (active_ || !canStart(engine, connected)) return false;
         startedAt_ = studio::core::Clock::now();
+        assignmentPhase_ = false;
         generation_ = engine.connectionGeneration();
         engine.startInitialRead();
         active_ = engine.connectionState() == studio::core::ConnectionState::Reading;
@@ -54,7 +57,7 @@ public:
 
     // Call once per UI tick. Returns an outcome only on the tick the receive ends; the patch is
     // saved to the library only then, and only when the read completed.
-    std::optional<ReceiveOutcome> poll(const engine::Tb3Engine& engine, const studio::core::StateStore& state,
+    std::optional<ReceiveOutcome> poll(engine::Tb3Engine& engine, const studio::core::StateStore& state,
                                        library::PatchLibrary& library, bool connected,
                                        const std::string& patchName, const std::string& patchId) {
         if (!active_) return std::nullopt;
@@ -65,6 +68,8 @@ public:
             return outcome;
         }
         if (engine.connectionState() == studio::core::ConnectionState::Reading) return std::nullopt;
+        if (assignmentPhase_ && engine.effectAssignment().status == engine::EffectAssignmentStatus::Reading)
+            return std::nullopt;
         active_ = false;
         outcome.summary = summarizeReadAll(engine.registry(), state, engine.extendedLayerEnabled(), startedAt_);
         // R2 F05: completeness is bound to this read cycle. Every official block
@@ -76,6 +81,14 @@ public:
             outcome.result = ReceiveResult::Incomplete;
             return outcome;
         }
+        if (!assignmentPhase_) {
+            assignmentPhase_ = true;
+            if (engine.requestEffectAssignment()) {
+                active_ = true;
+                return std::nullopt;
+            }
+        }
+        assignmentPhase_ = false;
         auto patch = engine.receiveAsPatch(patchName);
         (void)patchId;
         try {
@@ -93,6 +106,7 @@ public:
 
 private:
     bool active_ { false };
+    bool assignmentPhase_ { false };
     studio::core::TimePoint startedAt_ {};
     std::uint64_t generation_ { 0 };
 };

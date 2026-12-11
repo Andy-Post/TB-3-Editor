@@ -570,7 +570,7 @@ ParameterGrid::ParameterGrid(tb3::protocol::PresentationSection section,
                              studio::core::StateStore& state,
                              ParameterControl::SelectionCallback selection,
                              ParameterControl::EditGate editGate)
-    : groupedEffects_(section == tb3::protocol::PresentationSection::Effects) {
+    : engine_(engine), editGate_(editGate), groupedEffects_(section == tb3::protocol::PresentationSection::Effects) {
     const auto pairedSwitchFor = [](const std::string& id) -> const char* {
         if (id == "patch-mixer-saw") return "patch-sw-saw";
         if (id == "patch-mixer-sqr") return "patch-sw-sqr";
@@ -604,7 +604,73 @@ ParameterGrid::ParameterGrid(tb3::protocol::PresentationSection section,
     if (section == tb3::protocol::PresentationSection::Performance) {
         xyPad_ = std::make_unique<XYPad>(engine, state, selection, editGate);
         addAndMakeVisible(*xyPad_);
+        effectAssignmentLabel_.setComponentID("effect-assignment-status");
+        effectAssignmentHint_.setColour(juce::Label::textColourId, juce::Colour(textMuted));
+        effectAssignmentRead_.setComponentID("effect-assignment-read");
+        effectAssignmentRead_.setTooltip("Liest das Ziel des physischen EFFECT-Reglers für den aktiven Sound. CC17 steuert den Reglerwert.");
+        effectAssignmentRead_.onClick = [this] {
+            engine_.requestEffectAssignment();
+            refreshEffectAssignment();
+        };
+        effectAssignmentTargets_.setComponentID("effect-assignment-targets");
+        effectAssignmentTargets_.setTextWhenNothingSelected("Zielparameter wählen");
+        for (int id = 0; id < 256; ++id)
+            if (const auto* name = tb3::protocol::effectAssignmentTargetName(static_cast<std::uint8_t>(id)))
+                effectAssignmentTargets_.addItem(name, id + 1);
+        effectAssignmentTargets_.onChange = [this] { refreshEffectAssignment(); };
+        effectAssignmentApply_.setComponentID("effect-assignment-apply");
+        effectAssignmentApply_.setTooltip("Ändert das Ziel im aktiven Sound-Puffer und liest es zur Prüfung zurück.");
+        effectAssignmentApply_.onClick = [this] {
+            const auto selected = effectAssignmentTargets_.getSelectedId();
+            if (editGate_() && selected > 0)
+                engine_.requestEffectAssignmentWrite(static_cast<std::uint8_t>(selected - 1));
+            refreshEffectAssignment();
+        };
+        addAndMakeVisible(effectAssignmentLabel_);
+        addAndMakeVisible(effectAssignmentHint_);
+        addAndMakeVisible(effectAssignmentRead_);
+        addAndMakeVisible(effectAssignmentTargets_);
+        addAndMakeVisible(effectAssignmentApply_);
+        refreshEffectAssignment();
     }
+}
+
+void ParameterGrid::refreshEffectAssignment() {
+    using tb3::engine::EffectAssignmentStatus;
+    const auto assignment = engine_.effectAssignment();
+    const auto* name = tb3::protocol::effectAssignmentTargetName(assignment.parameterId);
+    if (assignment != displayedEffectAssignment_) {
+        if (assignment.status == EffectAssignmentStatus::Observed)
+            effectAssignmentTargets_.setSelectedId(name ? assignment.parameterId + 1 : 0, juce::dontSendNotification);
+        else if (assignment.status == EffectAssignmentStatus::NotRead || assignment.status == EffectAssignmentStatus::Mismatch)
+            effectAssignmentTargets_.setSelectedId(0, juce::dontSendNotification);
+        displayedEffectAssignment_ = assignment;
+    }
+    const auto id = "0x" + juce::String::toHexString(static_cast<int>(assignment.parameterId)).toUpperCase().paddedLeft('0', 2);
+    juce::String status;
+    switch (assignment.status) {
+        case EffectAssignmentStatus::NotRead: status = "EFFECT-Ziel noch nicht gelesen"; break;
+        case EffectAssignmentStatus::Reading: status = "Lese EFFECT-Ziel …"; break;
+        case EffectAssignmentStatus::Checking: status = "Prüfe aktuelles EFFECT-Ziel …"; break;
+        case EffectAssignmentStatus::Verifying: status = "Prüfe neues EFFECT-Ziel …"; break;
+        case EffectAssignmentStatus::Mismatch: status = "EFFECT-Ziel weicht ab (ID " + id + "). Bitte neu lesen."; break;
+        case EffectAssignmentStatus::Failed: status = "EFFECT-Ziel unbestätigt. Bitte neu lesen."; break;
+        case EffectAssignmentStatus::TimedOut: status = "EFFECT-Ziel unbestätigt. Bitte neu verbinden."; break;
+        case EffectAssignmentStatus::Observed:
+            status = "EFFECT-Ziel beim letzten Lesen · "
+                + (name ? juce::String(name) + " (" + id + ", laut Dope Robot)" : "unbekannt (ID " + id + ")");
+            break;
+    }
+    effectAssignmentLabel_.setText(status, juce::dontSendNotification);
+    effectAssignmentLabel_.setTooltip(status);
+    effectAssignmentRead_.setEnabled(engine_.canReadEffectAssignment());
+    const bool editing = editGate_() && engine_.canWriteEffectAssignment();
+    effectAssignmentTargets_.setEnabled(editing);
+    const auto selected = effectAssignmentTargets_.getSelectedId();
+    effectAssignmentApply_.setEnabled(editing && selected > 0 && selected != assignment.parameterId + 1);
+    effectAssignmentHint_.setText(assignment.status == EffectAssignmentStatus::Observed && !name
+        ? "Unbekanntes Originalziel. Zuweisung gesperrt."
+        : "Nach Soundwechsel neu lesen. Zuweisung mit Live-Edit.", juce::dontSendNotification);
 }
 
 void ParameterGrid::refresh(double nowMs) {
@@ -612,7 +678,10 @@ void ParameterGrid::refresh(double nowMs) {
         control->refresh(nowMs);
         control->setVisible(control->valueVisible());
     }
-    if (xyPad_) xyPad_->refresh(nowMs);
+    if (xyPad_) {
+        xyPad_->refresh(nowMs);
+        refreshEffectAssignment();
+    }
     if (getWidth() > 0) {
         const int height = layoutForWidth(getWidth());
         if (getHeight() != height) setSize(getWidth(), height);
@@ -652,7 +721,7 @@ int ParameterGrid::layoutForWidth(int width) {
     if (groupedEffects_) return layoutEffects(width, false);
     const auto slots = controls_.size() + (xyPad_ ? 2u : 0u);
     const int rows = static_cast<int>((slots + columns_ - 1) / columns_);
-    return rows * 118 + 16;
+    return rows * 118 + 16 + (xyPad_ ? 88 : 0);
 }
 
 void ParameterGrid::resized() {
@@ -661,17 +730,27 @@ void ParameterGrid::resized() {
         return;
     }
     const int cell = std::max(cellWidth, getWidth() / columns_);
+    const int controlsTop = xyPad_ ? 96 : 8;
     for (std::size_t i = 0; i < controls_.size(); ++i) {
         const int row = static_cast<int>(i) / columns_;
         const int column = static_cast<int>(i) % columns_;
-        controls_[i]->setBounds(column * cell + cellGap / 2, row * 118 + 8, cell - cellGap, 108);
+        controls_[i]->setBounds(column * cell + cellGap / 2, row * 118 + controlsTop, cell - cellGap, 108);
     }
     if (xyPad_) {
+        auto header = getLocalBounds().removeFromTop(88).reduced(8, 4);
+        auto rowBounds = header.removeFromTop(28);
+        effectAssignmentRead_.setBounds(rowBounds.removeFromRight(126));
+        effectAssignmentLabel_.setBounds(rowBounds);
+        auto selectionBounds = header.removeFromTop(28).reduced(0, 2);
+        effectAssignmentApply_.setBounds(selectionBounds.removeFromRight(126));
+        selectionBounds.removeFromRight(6);
+        effectAssignmentTargets_.setBounds(selectionBounds);
+        effectAssignmentHint_.setBounds(header);
         const auto slot = controls_.size();
         const int row = static_cast<int>(slot) / columns_;
         const int column = static_cast<int>(slot) % columns_;
         const int span = std::min(2, columns_ - column);
-        xyPad_->setBounds(column * cell + cellGap / 2, row * 118 + 8, span * cell - cellGap, 108);
+        xyPad_->setBounds(column * cell + cellGap / 2, row * 118 + controlsTop, span * cell - cellGap, 108);
     }
 }
 

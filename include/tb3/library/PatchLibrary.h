@@ -38,6 +38,9 @@ struct DeviceData {
     std::map<core::ParameterId, int> performanceSnapshot;
     std::set<protocol::BlockId> includedBlocks;
     std::map<protocol::BlockId, std::vector<std::uint8_t>> rawBlocks;
+    // Optional EFFECT knob target (8-bit ID of 10 00 14 06). Absent in older presets;
+    // absent means "do not touch the device assignment".
+    std::optional<std::uint8_t> effectAssignment;
 };
 
 inline constexpr int extendedProtocolVersion = 1;
