@@ -37,6 +37,7 @@ add_library(tb3_core STATIC
     src/protocol/RolandCodec.cpp
     src/engine/Tb3Engine.cpp
     src/library/PatchLibrary.cpp
+    src/pattern/ExternalClock.cpp
     src/pattern/PatternModel.cpp
     src/pattern/PatternPlayer.cpp
     src/pattern/PrmFile.cpp

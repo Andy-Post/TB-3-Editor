@@ -3,6 +3,7 @@
 #include "studio/midi/FakeMidiTransport.h"
 #include "tb3/engine/Tb3Engine.h"
 #include "tb3/library/PatchLibrary.h"
+#include "tb3/pattern/ExternalClock.h"
 #include "tb3/pattern/PatternModel.h"
 #include "tb3/pattern/PatternPlayer.h"
 #include "tb3/pattern/PrmFile.h"
@@ -800,6 +801,50 @@ void playbackTests() {
     });
 }
 
+
+void externalClockTests() {
+    run("UX-007/ExternalClock: edges, position, tempo window, signal timeout, SPP, reset", [] {
+        ExternalClock clock;
+        const auto t0 = Clock::now();
+        const auto interval = std::chrono::microseconds(20833); // 120 BPM
+        auto t = t0;
+        const auto send = [&](std::uint8_t byte) { const std::uint8_t b[1] {byte}; clock.onMessage(b, t); };
+        for (int i = 0; i < 30; ++i) { t += interval; send(0xf8); }
+        auto s = clock.snapshot(t);
+        require(s.signal && !s.running && s.position == -1 && std::abs(s.bpm - 120.0) < 0.5, "idle clock: signal and tempo only");
+        send(0xfa);
+        for (int i = 0; i < 6; ++i) { t += interval; send(0xf8); }
+        s = clock.snapshot(t);
+        require(s.running && s.position == 5 && s.startCount == 1, "first F8 after FA must be position 0");
+        send(0xfc);
+        for (int i = 0; i < 6; ++i) { t += interval; send(0xf8); }
+        s = clock.snapshot(t);
+        require(!s.running && s.position == 5 && s.stopCount == 1, "F8 while stopped moved the position");
+        send(0xfb);
+        t += interval; send(0xf8);
+        require(clock.snapshot(t).position == 6 && clock.snapshot(t).continueCount == 1, "continue did not resume");
+        // tempo change is followed within one beat
+        for (int i = 0; i < 25; ++i) { t += interval * 2; send(0xf8); }
+        require(std::abs(clock.snapshot(t).bpm - 60.0) < 0.5, "tempo change not followed");
+        // Song Position Pointer only while stopped
+        send(0xfc);
+        const std::uint8_t spp[3] {0xf2, 4, 0};
+        clock.onMessage(spp, t);
+        t += interval; send(0xf8);
+        send(0xfb);
+        t += interval; send(0xf8);
+        require(clock.snapshot(t).position == 25, "SPP 4 (=24 clocks) then one clock must give position 25");
+        const std::uint8_t other[3] {0x90, 60, 100};
+        const auto before = clock.snapshot(t).clocks;
+        clock.onMessage(other, t);
+        require(clock.snapshot(t).clocks == before, "non-realtime message counted");
+        require(!clock.snapshot(t + std::chrono::milliseconds(600)).signal, "signal did not time out");
+        clock.reset();
+        s = clock.snapshot(t);
+        require(!s.signal && !s.running && s.position == -1 && s.bpm == 0.0, "reset left stale state");
+    });
+}
+
 } // namespace
 
 int main() {
@@ -808,6 +853,7 @@ int main() {
         prmTests();
         sysexTests();
         playbackTests();
+        externalClockTests();
         std::cout << "PASS pattern core tests (" << passed << ")\n";
         return 0;
     } catch (const std::exception& error) {

@@ -50,7 +50,7 @@ Controller::Controller(engine::Tb3Engine& engine, studio::midi::IMidiTransport& 
     playbackSlot_ = startupLoad_.playbackSlot;
     playbackSource_ = startupLoad_.playbackSource;
     playbackDto_ = playbackSlot_ == "B" && hasCandidate() ? candidateDto_ : dto_;
-    if (hasPattern()) player_.updatePattern(toPatternData(playbackDto_));
+    if (hasPattern()) player_.updatePattern(playerPattern());
     switch (startupLoad_.status) {
         case LoadStatus::None:
         case LoadStatus::Loaded: break;
@@ -158,7 +158,7 @@ juce::var Controller::handle(const juce::String& type, const juce::var& payload)
         playbackSlot_ = slot;
         playbackSource_ = nextPlaybackSource;
         stateDelivered_ = true;
-        player_.updatePattern(toPatternData(playbackDto_));
+        player_.updatePattern(playerPattern());
         if (hardwarePlaying_) hardwareClock_.setTempo(transportTempo());
         if (removedSelectedCandidate) report(u8("Kandidat B entfernt \xC2\xB7 Wiedergabequelle A"), false);
         emitPlaybackState();
@@ -206,12 +206,13 @@ void Controller::setPlaybackSource(const juce::String& source) {
     }
     if (source == playbackSource_) return;
     const bool crossHardwareBoundary = source == "TB3" || playbackSource_ == "TB3";
+    if (armed_ && crossHardwareBoundary) stop(tb3::pattern::StopReason::User);
     if (playing() && crossHardwareBoundary) stop(tb3::pattern::StopReason::User);
     playbackSource_ = source;
     if (source != "TB3") {
         playbackSlot_ = source;
         playbackDto_ = selectedPattern();
-        player_.updatePattern(toPatternData(playbackDto_));
+        player_.updatePattern(playerPattern());
     }
     try {
         if (hasPattern()) store_.save(dto_, candidateDto_, playbackSlot_, playbackSource_);
@@ -243,6 +244,10 @@ void Controller::play(Clock::time_point now) {
     if (!engine_.writesAllowed()) {
         report(u8("Wiedergabe nicht m\xC3\xB6glich: TB-3 nicht verbunden oder Identity noch nicht best\xC3\xA4tigt"), true);
         emitPlaybackState();
+        return;
+    }
+    if (clockSource_ == ClockSource::External) {
+        playExternal(now);
         return;
     }
     if (!diagnosticsMode_) player_.setHardwarePlaybackReleased(true);
@@ -278,7 +283,7 @@ void Controller::play(Clock::time_point now) {
         return;
     }
     playbackDto_ = selectedPattern();
-    const auto outcome = player_.play(toPatternData(playbackDto_), now);
+    const auto outcome = player_.play(playerPattern(), now);
     if (!diagnosticsMode_ && !outcome.started && !player_.cleanupPending()) player_.setHardwarePlaybackReleased(false);
     if (outcome.started)
         report(diagnosticsMode_
@@ -293,6 +298,10 @@ void Controller::play(Clock::time_point now) {
 void Controller::startRecordingTest(Clock::time_point now) {
     if (!diagnosticsMode_) {
         report(u8("MIDI-Aufnahmetest ist nur im Diagnosemodus verfügbar"), true);
+        return;
+    }
+    if (clockSource_ == ClockSource::External) {
+        report(u8("MIDI-Aufnahmetest abgelehnt: Clock-Quelle ist Extern, der Editor sendet dann keine eigene Clock"), true);
         return;
     }
     if (playing() || recordingTestActive_) {
@@ -385,6 +394,13 @@ void Controller::stop(tb3::pattern::StopReason reason) {
         finishRecordingTest(reason, true);
         return;
     }
+    if (armed_) {
+        disarmExternal();
+        if (!diagnosticsMode_ && !player_.cleanupPending()) player_.setHardwarePlaybackReleased(false);
+        report(u8("Externe Synchronisation beendet \xC2\xB7 Pattern gestoppt, kein automatischer Neustart"), false);
+        emitPlaybackState();
+        return;
+    }
     const bool was = playing();
     if (hardwarePlaying_ || hardwareClock_.running()) stopHardware(reason);
     else player_.stop(reason);
@@ -401,6 +417,10 @@ void Controller::panic() {
         finishRecordingTest(tb3::pattern::StopReason::Panic, true);
         return;
     }
+    armed_ = false;
+    following_ = false;
+    joinPending_ = false;
+    pendingStartAtZero_ = false;
     if (!diagnosticsMode_ && engine_.writesAllowed()) player_.setHardwarePlaybackReleased(true);
     if (hardwarePlaying_ || hardwareClock_.running()) {
         stopHardware(tb3::pattern::StopReason::Panic, true);
@@ -540,7 +560,7 @@ bool Controller::importPrm(const std::filesystem::path& source, const juce::Stri
         candidateDto_ = nextB;
         playbackSlot_ = target;
         if (playbackSource_ == target) playbackDto_ = imported;
-        if (playbackSource_ == target) player_.updatePattern(tb3::patternlab::toPatternData(playbackDto_));
+        if (playbackSource_ == target) player_.updatePattern(playerPattern());
         stateDelivered_ = false;
         pushStateToView();
         report(u8("PRM nach ") + target + u8(" importiert · Gegenpattern und Wiedergabequelle erhalten · keine MIDI-Nachrichten"), false);
@@ -713,7 +733,7 @@ void Controller::importSmf(const juce::File& source, std::function<void(bool)> d
         playbackDto_ = pattern;
         playbackSlot_ = "A";
         playbackSource_ = "A";
-        player_.updatePattern(toPatternData(playbackDto_));
+        player_.updatePattern(playerPattern());
         const auto losses = result.getProperty("losses", juce::var(juce::Array<juce::var>()));
         stateDelivered_ = false;
         std::weak_ptr<bool> again = alive_;
@@ -727,6 +747,191 @@ void Controller::importSmf(const juce::File& source, std::function<void(bool)> d
                    + juce::String(losses.isArray() ? losses.size() : 0) + u8(" Verlust-/Annahmehinweise)"), false);
         finish(true);
     });
+}
+
+// ---------------------------------------------------------------- UX-007 external clock
+
+tb3::pattern::PatternData Controller::playerPattern() const {
+    auto pattern = toPatternData(playbackDto_);
+    // Under external sync the grid is the clock tick, not milliseconds: the player runs on a
+    // virtual time of one fixed reference tempo, so A and B (and a loop-boundary swap) stay
+    // phase-locked whatever their stored tempo is. The external tempo only moves the ticks.
+    if (clockSource_ == ClockSource::External) pattern.tempoBpm = 120.0;
+    return pattern;
+}
+
+Controller::Clock::time_point Controller::virtualTime(std::int64_t ticks) const {
+    constexpr double msPerTick = 60000.0 / (24.0 * 120.0);
+    return epoch_ + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double, std::milli>(
+                        static_cast<double>(ticks) * msPerTick));
+}
+
+void Controller::setClockSource(ClockSource source) {
+    if (source == clockSource_) return;
+    if (playing()) stop(tb3::pattern::StopReason::User);
+    clockSource_ = source;
+    if (hasPattern()) player_.updatePattern(playerPattern());
+    report(source == ClockSource::External
+               ? u8("Clock-Quelle Extern \xC2\xB7 der Editor sendet keine eigene Clock; Pattern Lab A/B folgt F8/Start/Stop vom Clock-Eingang")
+               : u8("Clock-Quelle Intern \xC2\xB7 Pattern Lab nutzt die eigene Zeitbasis"), false);
+    emitPlaybackState();
+}
+
+void Controller::playExternal(Clock::time_point now) {
+    if (playbackSource_ == "TB3") {
+        if (!diagnosticsMode_) player_.setHardwarePlaybackReleased(false);
+        report(u8("TB-3-Transport nicht m\xC3\xB6glich: Clock-Quelle ist Extern. Der Editor sendet dann keine eigene Clock "
+                  "(sonst zwei konkurrierende Takte) \xC2\xB7 Quelle A/B w\xC3\xA4hlen oder Clock-Quelle Intern"), true);
+        emitPlaybackState();
+        return;
+    }
+    if (!clockPortOpen_) {
+        if (!diagnosticsMode_) player_.setHardwarePlaybackReleased(false);
+        report(u8("Externe Clock: kein Clock-Eingang ge\xC3\xB6" "ffnet (Device \xE2\x86\x92 Clock-Eingang w\xC3\xA4hlen)"), true);
+        emitPlaybackState();
+        return;
+    }
+    const auto snap = externalClock_.snapshot(now);
+    armed_ = true;
+    armedGeneration_ = engine_.connectionGeneration();
+    pendingStartAtZero_ = false;
+    seenStarts_ = snap.startCount;
+    seenContinues_ = snap.continueCount;
+    seenStops_ = snap.stopCount;
+    heldAfterLoss_ = false;
+    // A transport that already runs is joined at the next loop boundary, never mid-pattern.
+    joinPending_ = snap.signal && snap.running && snap.position >= 0;
+    report(joinPending_ ? u8("Pattern Lab ") + playbackSource_ + u8(" wartet auf die n\xC3\xA4" "chste Loop-Grenze der laufenden externen Clock")
+                        : u8("Pattern Lab ") + playbackSource_ + u8(" bereit \xC2\xB7 wartet auf externen Start (FA/FB)"), false);
+    emitPlaybackState();
+}
+
+void Controller::startFollowing(std::int64_t originTicks, std::int64_t position) {
+    if (!diagnosticsMode_) player_.setHardwarePlaybackReleased(true);
+    playbackDto_ = selectedPattern();
+    const auto outcome = player_.play(playerPattern(), virtualTime(originTicks));
+    if (!outcome.started) {
+        armed_ = false;
+        joinPending_ = false;
+        if (!diagnosticsMode_ && !player_.cleanupPending()) player_.setHardwarePlaybackReleased(false);
+        report(u8("Externer Start abgelehnt, nichts gesendet: ") + u8(outcome.message), true);
+        emitPlaybackState();
+        return;
+    }
+    following_ = true;
+    joinPending_ = false;
+    player_.tick(virtualTime(position));
+    report(u8("Pattern Lab ") + playbackSource_ + u8(" folgt der externen Clock"), false);
+    emitPlaybackState();
+}
+
+void Controller::stopFollowing(const juce::String& message) {
+    following_ = false;
+    joinPending_ = false;
+    if (player_.playing()) player_.stop(tb3::pattern::StopReason::User);
+    if (!diagnosticsMode_ && !player_.cleanupPending()) player_.setHardwarePlaybackReleased(false);
+    report(message, false);
+    emitPlaybackState();
+}
+
+void Controller::disarmExternal() {
+    armed_ = false;
+    pendingStartAtZero_ = false;
+    joinPending_ = false;
+    heldAfterLoss_ = false;
+    following_ = false;
+    if (player_.playing()) player_.stop(tb3::pattern::StopReason::User);
+}
+
+void Controller::tickExternal(Clock::time_point now) {
+    if (!armed_) return;
+    if (engine_.connectionGeneration() != armedGeneration_ || !engine_.writesAllowed()) {
+        disarmExternal();
+        if (!diagnosticsMode_ && !player_.cleanupPending()) player_.setHardwarePlaybackReleased(false);
+        report(u8("Externe Synchronisation beendet \xC2\xB7 TB-3-Verbindung verloren, kein automatischer Neustart"), true);
+        emitPlaybackState();
+        return;
+    }
+    if (!clockPortOpen_) {
+        if (following_) stopFollowing(u8("Clock-Eingang geschlossen \xC2\xB7 Pattern gestoppt, wartet auf externen Start"));
+        joinPending_ = false;
+        return;
+    }
+    const auto snap = externalClock_.snapshot(now);
+    const bool newStart = snap.startCount != seenStarts_;
+    const bool newContinue = snap.continueCount != seenContinues_;
+    const bool newStop = snap.stopCount != seenStops_;
+    seenStarts_ = snap.startCount;
+    seenContinues_ = snap.continueCount;
+    seenStops_ = snap.stopCount;
+    if (newStart || newContinue) heldAfterLoss_ = false;
+    if (following_ && !player_.playing()) { // the player ended itself (e.g. lost TB-3 session)
+        following_ = false;
+        joinPending_ = false;
+        return;
+    }
+    if (newStop && !snap.running) pendingStartAtZero_ = false;
+    if (following_) {
+        if (!snap.signal) {
+            externalClock_.holdTransport();
+            heldAfterLoss_ = true;
+            stopFollowing(u8("Externe Clock verloren \xC2\xB7 Pattern gestoppt, wartet auf neuen Start (FA/FB)"));
+            return;
+        }
+        if (newStart) {
+            player_.stop(tb3::pattern::StopReason::User); // restart from step 1 on the new Start
+            following_ = false;
+        } else if (newStop && !snap.running) {
+            stopFollowing(u8("Externer Stop (FC) \xC2\xB7 Pattern gestoppt, wartet auf n\xC3\xA4" "chsten Start"));
+            return;
+        } else {
+            if (snap.position >= 0) player_.tick(virtualTime(snap.position));
+            return;
+        }
+    }
+    if (heldAfterLoss_ || !snap.signal || !snap.running) return;
+    if (newStart) {
+        joinPending_ = false;
+        if (snap.position >= 0) startFollowing(0, snap.position);
+        else pendingStartAtZero_ = true; // the first F8 after FA is the step-1 downbeat
+        return;
+    }
+    if (newContinue) joinPending_ = true;
+    if (pendingStartAtZero_ && snap.position >= 0) {
+        pendingStartAtZero_ = false;
+        startFollowing(0, snap.position);
+        return;
+    }
+    if (joinPending_ && snap.position >= 0) {
+        const auto data = playerPattern();
+        const std::int64_t loopTicks = static_cast<std::int64_t>(data.steps.size()) * (24 / data.stepsPerBeat);
+        if (loopTicks > 0 && snap.position % loopTicks == 0) startFollowing(snap.position, snap.position);
+    }
+}
+
+Controller::ExternalStatus Controller::externalStatus(Clock::time_point now) const {
+    ExternalStatus status;
+    if (clockSource_ == ClockSource::Internal) {
+        status.text = u8("Clock: intern");
+        return status;
+    }
+    const auto snap = externalClock_.snapshot(now);
+    status.signal = snap.signal;
+    status.running = snap.running;
+    status.bpm = snap.bpm;
+    status.following = following_;
+    if (!clockPortOpen_) {
+        status.text = u8("Clock: extern \xC2\xB7 kein Eingang ge\xC3\xB6" "ffnet");
+        return status;
+    }
+    if (!snap.signal) {
+        status.text = u8("Clock: extern \xC2\xB7 kein Signal") + (heldAfterLoss_ ? u8(" (Pattern gehalten)") : juce::String());
+        return status;
+    }
+    status.text = u8("Clock: extern \xC2\xB7 ") + (snap.bpm > 0.0 ? juce::String(snap.bpm, 1) + u8(" BPM") : u8("Tempo wird ermittelt"))
+                + u8(" \xC2\xB7 Transport ") + (snap.running ? u8("l\xC3\xA4uft") : u8("steht"))
+                + (following_ ? u8(" \xC2\xB7 Pattern folgt") : armed_ ? u8(" \xC2\xB7 wartet auf Start") : juce::String());
+    return status;
 }
 
 void Controller::tick(Clock::time_point now) {
@@ -774,7 +979,8 @@ void Controller::tick(Clock::time_point now) {
         stopHardware(tb3::pattern::StopReason::Disconnected);
         report(u8("TB-3-Transport beendet \xC2\xB7 Verbindung oder Clock-Ausgabe verloren, kein automatischer Neustart"), true);
     }
-    player_.tick(now);
+    tickExternal(now);
+    if (!following_) player_.tick(now);
     if (recordingTestActive_) {
         const bool lostConnection = engine_.connectionGeneration() != hardwareGeneration_ || !engine_.writesAllowed();
         const bool clockFailed = !hardwareClock_.running();
