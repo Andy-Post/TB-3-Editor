@@ -225,7 +225,7 @@ Extended VCF Cutoff/Resonance sind gespeicherte Patchwerte und nicht dieselben B
 
 - `Receive` führt einen vollständigen Read der offiziellen Blöcke aus, liest danach einmal das EFFECT-Ziel (nur RQ1, bei bestätigter Identity) und übernimmt den Hardware-Sound als Arbeitsstand in den Editor. Es schreibt keine Library-Datei.
 - Der empfangene Sound erhält den Namensvorschlag `TB-3 Receive <Datum Uhrzeit>` (eindeutig gemacht) statt des Namens im Arbeitsstand und keine gespeicherte Referenz; er gilt als ungespeichert (Dirty-Punkt). Erst `Save` oder `Save As` legt ein Preset mit neuer unabhängiger `patch-…`-ID an; dieses neue Preset ist danach Ziel weiterer `Save`. Ein zuvor geladenes Preset wird nie ersetzt (UX-002, [Ursache](state-model.md#ux-002--doppelte-presetnamen)).
-- Bei ungespeicherten Änderungen fragt Receive vorher.
+- Receive fragt vorher, wenn lokale Änderungen oder ein noch nicht gespeicherter empfangener Sound verloren gingen. Am Gerät gedrehte Regler und die Pattern-Slide/Accent-Meldungen des laufenden Sequencers übernimmt Receive ohnehin; sie lösen keine Rückfrage aus. Pattern Slide/Accent sind Geräteausgaben, keine Klangwerte: Sie zählen nie als ungespeichert, werden nicht in neue Presets geschrieben und beim Transfer übersprungen.
 - Timeout, ungültige Daten, Disconnect oder unvollständiges Lesen speichern nichts; bereits gelesene Werte stehen wie bei `Read all readable` im Editor.
 - Nur per CC verfügbare Live-Werte, die nicht per RQ1 lesbar sind, können unbekannt bleiben; ein gespeicherter empfangener Patch kann deshalb Partial sein.
 
@@ -380,7 +380,7 @@ Sofern nicht anders angegeben, nur mit `--diagnostics` verfügbar:
 - MIDI Monitor mit begrenzter Ausgabe; `Raw expert mode` zeigt ansonsten gekürzte Protokolldetails.
 - `Read timeout` von 100 bis 5000 ms in 50-ms-Schritten (Standard 750 ms).
 - `Read all readable` ist auch im Normalmodus verfügbar, aber während Playback/Leseaktivität gesperrt.
-- `Export diagnostics` schreibt `capability-report.txt` und `session-log.txt` in den Anwendungsdatenordner.
+- `Export diagnostics` schreibt `capability-report.txt` und `session-log.txt` in den Anwendungsdatenordner. Der Abschlussdialog zeigt den vollständigen Ordnerpfad zum Markieren und Kopieren und bietet `Pfad kopieren` und `Ordner öffnen`. Receive, Load und Save stehen als `Workflow:`-Zeilen im Session-Log.
 - Der Diagnosemodus schreibt `session-log.txt` automatisch im Leerlauf und nach dem Shutdown-Aufräumen; während Playback wird das Log nicht geschrieben und der MIDI-Sendepfad bleibt frei von Dateizugriffen. Das Speicher-Log ist auf 20.000 Ereignisse begrenzt und meldet verworfene ältere Ereignisse.
 - `Test Host: Cutoff` ist ein Entwicklungstest der Host-Automation, keine DAW-Integrationsfunktion.
 - Pattern Lab ergänzt Hardware-Freigabe und Neu laden der Ansicht im Diagnosemodus.

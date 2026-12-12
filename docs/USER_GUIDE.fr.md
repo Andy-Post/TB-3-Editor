@@ -128,7 +128,7 @@ Enregistrez un son réussi sous forme de patch, c’est-à-dire de preset sonore
 Si le son actuel de votre TB-3 vous plaît, utilisez Receive pour l’amener dans l’éditeur. Receive lit les blocs officiels et reprend les réglages lisibles comme état de travail, sans encore créer de fichier. Le nom du patch propose `TB-3 Receive <date heure>`, jamais le nom d’un preset chargé auparavant. Seul Save ou Save As enregistre le son comme nouveau preset ; un preset chargé auparavant n’est pas écrasé.
 
 1. Connectez la TB-3, attendez la confirmation de son identité et arrêtez la lecture.
-2. Cliquez sur Receive pour récupérer les réglages sonores de la TB-3 sur l’ordinateur. En cas de modifications non enregistrées, l’éditeur demande d’abord confirmation. Attendez le message de fin `Receive OK … im Editor, noch nicht gespeichert`.
+2. Cliquez sur Receive pour récupérer les réglages sonores de la TB-3 sur l’ordinateur. En cas de modifications locales non enregistrées, l’éditeur demande d’abord confirmation ; les changements faits sur l’appareil lui-même sont repris sans question. Attendez le message de fin `Receive OK … im Editor, noch nicht gespeichert`.
 3. Cliquez sur Save ou Save As pour enregistrer le son comme nouveau preset dans Library. D’ici là, le point de modification signale des changements non enregistrés et Load demande confirmation avant de les remplacer. Un patch reçu et enregistré peut être Partial.
 
 <a id="task-patch-find"></a>
@@ -448,7 +448,7 @@ Si un problème se reproduit, rassemblez des informations pour le diagnostic plu
 
 1. Lancez l’EXE avec --diagnostics et reproduisez le problème en un minimum d’étapes. La lecture matérielle demande une autorisation explicite.
 2. Dans Inspector, examinez confiance, origine, valeurs en attente, référence et conflits. Dans MIDI Monitor, utilisez Raw expert mode au besoin pour les détails du protocole.
-3. Choisissez Export diagnostics pour enregistrer capability-report.txt et session-log.txt dans le dossier de données de l’application. Le support pourra comprendre les fonctions disponibles et le déroulement. En cas de délais dépassés répétés, le réglage de diagnostic Read timeout peut être pertinent.
+3. Choisissez Export diagnostics pour enregistrer capability-report.txt et session-log.txt dans le dossier de données de l’application. La boîte de dialogue affiche le dossier complet ; Pfad kopieren (copier le chemin) ou Ordner öffnen (ouvrir le dossier) mène directement aux fichiers. Le support pourra comprendre les fonctions disponibles et le déroulement. En cas de délais dépassés répétés, le réglage de diagnostic Read timeout peut être pertinent.
 4. Notez versions de l’application et de Windows, branchements, étapes et état. Vérifiez les données privées du journal avant de le partager.
 
 <a id="task-transfer-help"></a>

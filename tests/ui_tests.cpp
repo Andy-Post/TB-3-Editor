@@ -422,6 +422,18 @@ void ux001LoadTransferModes() {
     require(tb3::ui::loadEffectTargetText(withTarget, engine, false) == "EFFECT-Ziel folgt"
                 && tb3::ui::loadEffectTargetText(withTarget, engine, true).find("NICHT") != std::string::npos,
             "unconfirmed EFFECT target looks confirmed");
+    // Hardware acceptance 12.12.2026: the device already reported 0x36 earlier; a transfer that ends
+    // incomplete restores nothing, so that old observation must not read as "bestätigt".
+    require(engine.requestEffectAssignment(), "EFFECT assignment read not sent");
+    transport.inject(tb3::protocol::encodeDt1(tb3::protocol::defaultDeviceId, {{0x10, 0x00, 0x14, 0x06}},
+                                              std::vector<std::uint8_t>{3, 6}));
+    engine.tick();
+    require(engine.effectAssignment().status == tb3::engine::EffectAssignmentStatus::Observed, "EFFECT assignment not observed");
+    require(tb3::ui::loadEffectTargetText(withTarget, engine, true) == "EFFECT-Ziel best\xC3\xA4tigt",
+            "matching observation without a transfer is no longer confirmed");
+    require(engine.sendToDevice(withTarget).incomplete, "locked transfer did not end incomplete");
+    require(tb3::ui::loadEffectTargetText(withTarget, engine, true).find("NICHT \xC3\xBC" "bertragen") != std::string::npos,
+            "incomplete transfer reported the EFFECT target as confirmed");
     require(tb3::ui::loadLocalStatusText(LoadTransfer::Locked, "Old").find("TB-3 unver\xC3\xA4ndert") != std::string::npos
                 && tb3::ui::loadLocalStatusText(LoadTransfer::Locked, "Old").find("Hardware-Abnahme") != std::string::npos,
             "locked Load does not say that the TB-3 is unchanged");

@@ -1073,6 +1073,7 @@ Patch capturePatch(const std::string& id, const std::string& name,
             }
             continue;
         }
+        if (protocol::deviceOutputOnly(parameter)) continue; // sequencer output, not part of the sound
         const auto value = state.get(parameter.id).workingValue;
         if (!value) { complete = false; continue; }
         if (parameter.cc) patch.deviceData.performanceSnapshot[parameter.id] = *value;

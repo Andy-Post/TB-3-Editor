@@ -231,6 +231,9 @@ private:
     void adoptPatchReference(const tb3::library::LibraryEntry& entry);
     // Unsaved = a dirty value or a received sound not yet stored (same rule as the dirty dot).
     [[nodiscard]] bool workingStateUnsaved() const;
+    // Receive keeps everything the TB-3 itself changed; only local edits and an unsaved received sound are lost.
+    [[nodiscard]] bool localChangesUnsaved() const;
+    void logWorkflow(const std::string& text);
     [[nodiscard]] tb3::library::PatchMetadata metadataFromEditors() const;
     void showLibraryStatus(const juce::String& message, const juce::String& detail = {}, bool error = false);
     void restoreRecoveryAtStartup();
@@ -245,6 +248,8 @@ private:
     void startReadAll();
     void refreshReadAllStatus(bool connected);
     void exportDiagnostics();
+    void showExportDialog(bool ok, const juce::File& folder, const juce::String& message);
+    static void exportDialogAction(int choice, const juce::File& folder);
     bool writeSessionLogAutomatically();
     void refreshInspector();
     void refreshStatus();
@@ -400,6 +405,8 @@ private:
     std::function<bool(const juce::String&)> confirmLoadTransfer_;      // UX-001
     std::function<bool(const juce::String&)> confirmLoadReplaces_;      // UX-001: Load over unsaved changes
     std::function<void(bool, const juce::String&)> showReceiveResult_; // completion dialog (tests replace it)
+    // Diagnostics export result: full folder path, copyable, with "open folder" (tests replace it).
+    std::function<void(bool, const juce::File&, const juce::String&)> showExportResult_;
     tb3::ui::AutoReconnectPolicy reconnectPolicy_;
     bool sheetVisible_ {false};
     double testHostPhase_ {0.0};

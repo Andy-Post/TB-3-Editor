@@ -62,6 +62,10 @@ struct MainComponentProbe {
     static juce::Component& exportStatusComponent(MainComponent& c) { return c.exportStatus_; }
     static juce::Label& connectionTitle(MainComponent& c) { return c.connectionTitle_; }
     static void exportDiagnostics(MainComponent& c) { c.exportDiagnostics(); }
+    static void setExportResult(MainComponent& c, std::function<void(bool, const juce::File&, const juce::String&)> show) {
+        c.showExportResult_ = std::move(show);
+    }
+    static void exportDialogAction(int choice, const juce::File& folder) { MainComponent::exportDialogAction(choice, folder); }
     static bool diagnostics(MainComponent& c) { return c.diagnosticsMode_; }
     static juce::TextEditor& patchName(MainComponent& c) { return c.patchName_; }
     static juce::Component& inspectorPanel(MainComponent& c) { return c.inspector_; }
@@ -1640,6 +1644,160 @@ void ux001ux002PresetWorkflow(const std::filesystem::path& dir) {
     std::cout << "PASS UX-001/UX-002 combined preset workflow (local Load, Receive without file, protected Load, Save, duplicate, Load transfer, EFFECT restore)\n";
 }
 
+// Hardware acceptance 12.12.2026 (build ebcb303), replayed with the preset saved in that session
+// (unchanged file) and the MIDI the TB-3 sent while its sequencer ran. Before the fix the transfer
+// stopped at 9/15 on Pattern Accent, no block was verified, "EFFECT-Ziel bestätigt" came from an old
+// read, and the sequencer's Pattern Slide/Accent CCs made the working state "unsaved".
+void ux001HardwareAcceptanceReplay(const std::filesystem::path& dir) {
+    std::vector<Bytes> sent;
+    FakeTb3Memory device;
+    device.write({{0x10, 0x00, 0x14, 0x06}}, {3, 6}); // EFFECT knob -> VCF Cutoff, differs from the preset (0x45)
+    MainComponent c;
+    c.setSize(1280, 760);
+    auto& transport = MainComponentProbe::transport(c);
+    auto& engine = MainComponentProbe::engine(c);
+    auto& log = MainComponentProbe::log(c);
+    const auto pump = [&](int rounds, const std::function<bool()>& done) {
+        for (int round = 0; round < rounds; ++round) {
+            require(transport.flush(), "UX-001 replay: fake transport did not flush");
+            device.absorb(sent);
+            for (int guard = 0; guard < 64; ++guard) {
+                const auto pending = engine.pendingRequest();
+                if (!pending) break;
+                transport.injectForTesting(tb3::protocol::encodeDt1(0x10, pending->address, device.read(pending->address, pending->size)));
+                require(transport.flush(), "UX-001 replay: fake transport did not flush");
+                device.absorb(sent);
+            }
+            MainComponentProbe::tick(c);
+            if (done && done()) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        return false;
+    };
+    // The running TB-3 sequencer: Pattern Accent/Slide on (CC 103/102 = 127), as logged at 20:53:00.
+    const auto sequencerStep = [&](std::uint8_t value) {
+        transport.injectForTesting(Bytes{0xb1, 0x67, value});
+        transport.injectForTesting(Bytes{0xb1, 0x66, value});
+        pump(1, {});
+    };
+    const auto logText = [&] { return log.exportText(true); };
+    require(transport.openWithSendFunctionForTesting([&](const Bytes& message) { sent.push_back(message); }),
+            "UX-001 replay: fake transport did not open");
+    transport.injectForTesting(Bytes{0xf0, 0x7e, 0x10, 0x06, 0x02, 0x41, 0x7b, 0x02, 0x00, 0x00, 0x00, 0x03, 0x01, 0x00, 0xf7});
+    engine.startInitialRead();
+    pump(5, {});
+    require(engine.writesAllowed(), "UX-001 replay: fake TB-3 not ready");
+
+    const auto library = dir / "Library";
+    const auto presetPath = library / "ux001-acceptance-20261212.tb3patch";
+    std::filesystem::copy_file(std::filesystem::path(TB3_TEST_FIXTURE_DIR) / "ux001-acceptance-20261212.tb3patch", presetPath,
+                               std::filesystem::copy_options::overwrite_existing);
+    tb3::library::PatchLibrary files {library};
+    const auto preset = files.verify(presetPath, {});
+    require(preset.patch.deviceData.performanceSnapshot.contains("pattern-accent")
+                && preset.patch.deviceData.effectAssignment == std::optional<std::uint8_t>(0x45),
+            "UX-001 replay: fixture is not the preset from the acceptance session");
+    int receiveAsked = 0, loadAsked = 0, replaceAsked = 0;
+    juce::String replaceQuestion;
+    MainComponentProbe::setConfirms(c,
+        [&](const juce::String& q) { ++replaceAsked; replaceQuestion = q; return true; },
+        [&](const juce::String&) { return true; },
+        [&](const juce::String&) { ++receiveAsked; return true; },
+        [&](const juce::String&) { return true; });
+    c.releasePatchTransferForAcceptance();
+    MainComponentProbe::refreshLibrary(c);
+    sequencerStep(127);
+
+    // 1. Load -> transfer: every sendable value goes out, all four blocks verify, and the differing
+    //    EFFECT target 0x36 is restored to 0x45 with exactly one assignment write.
+    require(MainComponentProbe::selectLibraryPath(c, presetPath), "UX-001 replay: preset not listed");
+    const auto firstSent = sent.size();
+    MainComponentProbe::clickLoadAsking(c, [&](const juce::String&) { ++loadAsked; return true; });
+    const auto settled = [&] {
+        const auto text = MainComponentProbe::transferStatus(c).getText();
+        return text.contains(juce::String::fromUTF8("EFFECT-Ziel bestätigt")) || text.contains("NICHT");
+    };
+    pump(300, settled);
+    auto progress = engine.sendProgress();
+    auto status = MainComponentProbe::transferStatus(c).getText();
+    const int askedAfterFirstLoad = loadAsked; // the connect read before had no saved reference
+    require(!progress.incomplete && progress.complete && progress.sentMessages == 13 && progress.totalMessages == 13,
+            "UX-001 replay: transfer not complete (" + std::to_string(progress.sentMessages) + "/"
+                + std::to_string(progress.totalMessages) + "): " + status.toStdString());
+    require(progress.verifiedBlocks.size() == 4 && status.contains("4/4 blocks verified identical") && !status.contains("DIFFERENT"),
+            "UX-001 replay: blocks not verified: " + status.toStdString());
+    require(status.contains(juce::String::fromUTF8("EFFECT-Ziel bestätigt"))
+                && device.read({{0x10, 0x00, 0x14, 0x06}}, 2) == Bytes({4, 5}) && device.writesTo(0x14) == 1,
+            "UX-001 replay: differing EFFECT target not restored: " + status.toStdString());
+    for (std::size_t i = firstSent; i < sent.size(); ++i)
+        require(!(sent[i].size() == 3 && sent[i][0] == 0xb1 && (sent[i][1] == 0x66 || sent[i][1] == 0x67)),
+                "UX-001 replay: a sequencer output value was sent to the TB-3");
+    require(logText().find("pattern-accent is TB-3 sequencer output") != std::string::npos
+                && logText().find("Workflow: Load 'TB-3 Receive 2026-12-12 20:47'") != std::string::npos,
+            "UX-001 replay: skipped sequencer values or the Load are missing from the session log");
+
+    // 2. Another sound chosen on the device changes the target behind the editor's back. The next
+    //    transfer reads it again instead of trusting the earlier observation, and restores it.
+    device.write({{0x10, 0x00, 0x14, 0x06}}, {3, 6});
+    sequencerStep(0);
+    MainComponentProbe::clickLoadAsking(c, [&](const juce::String&) { ++loadAsked; return true; });
+    pump(300, settled);
+    status = MainComponentProbe::transferStatus(c).getText();
+    require(loadAsked == askedAfterFirstLoad && status.contains(juce::String::fromUTF8("EFFECT-Ziel bestätigt"))
+                && device.read({{0x10, 0x00, 0x14, 0x06}}, 2) == Bytes({4, 5}) && device.writesTo(0x14) == 2,
+            "UX-001 replay: stale EFFECT observation hid a changed assignment: " + status.toStdString());
+
+    // 3. Sequencer output is no unsaved change: no dirty dot, Receive does not ask.
+    sequencerStep(127);
+    require(MainComponentProbe::dirty(c).getText().isEmpty(), "UX-001 replay: sequencer CCs show a dirty dot");
+    // A knob turned on the TB-3 is a real difference to the preset (dirty dot), but Receive takes it over.
+    transport.injectForTesting(Bytes{0xb1, 0x11, 0x40}); // EFFECT knob CC 17 = 64
+    pump(1, {});
+    require(MainComponentProbe::dirty(c).getText().isNotEmpty(), "UX-001 replay: device knob change shows no dirty dot");
+    MainComponentProbe::receiveButton(c).onClick();
+    pump(60, [&] { return !MainComponentProbe::receiveActive(c); });
+    const auto receivedName = MainComponentProbe::patchName(c).getText();
+    require(receiveAsked == 0 && MainComponentProbe::receivedUnsaved(c) && receivedName != "TB-3 Receive 2026-12-12 20:47",
+            "UX-001 replay: Receive asked about device-side changes or kept the loaded name");
+    require(logText().find("Workflow: Receive took the TB-3 sound into the editor") != std::string::npos,
+            "UX-001 replay: Receive result missing from the session log");
+
+    // 4. Load over the received sound asks; Cancel keeps it. Save then creates a new preset without
+    //    sequencer values and never asks to replace the preset loaded before.
+    MainComponentProbe::clickLoadAsking(c, [&](const juce::String&) { ++loadAsked; return false; });
+    require(loadAsked == askedAfterFirstLoad + 1 && MainComponentProbe::patchName(c).getText() == receivedName,
+            "UX-001 replay: Load over the received sound did not ask or did not keep it");
+    const auto before = files.searchReport("").entries.size();
+    MainComponentProbe::clickSave(c);
+    auto entries = files.searchReport("").entries;
+    const auto saved = std::find_if(entries.begin(), entries.end(),
+        [&](const auto& e) { return e.patch.metadata.name == receivedName.toStdString(); });
+    require(replaceAsked == 0 && entries.size() == before + 1 && saved != entries.end()
+                && !saved->patch.deviceData.performanceSnapshot.contains("pattern-accent")
+                && !saved->patch.deviceData.performanceSnapshot.contains("pattern-slide")
+                && saved->patch.deviceData.performanceSnapshot.contains("effect"),
+            "UX-001 replay: Save after Receive did not create a clean new preset");
+    require(logText().find("cancelled at the unsaved-changes question") != std::string::npos
+                && logText().find("Workflow: Save created the new preset") != std::string::npos,
+            "UX-001 replay: Load cancel or Save missing from the session log");
+
+    // 5. A confirmed Load of the old preset makes it the Save target again; the log names that Load.
+    require(MainComponentProbe::selectLibraryPath(c, presetPath), "UX-001 replay: preset not listed again");
+    MainComponentProbe::clickLoadAsking(c, [&](const juce::String&) { ++loadAsked; return true; });
+    pump(300, settled);
+    MainComponentProbe::clickSave(c);
+    require(replaceAsked == 1 && replaceQuestion.contains("TB-3 Receive 2026-12-12 20:47")
+                && logText().find("Workflow: Save replaced 'TB-3 Receive 2026-12-12 20:47'") != std::string::npos,
+            "UX-001 replay: Save after Load did not target the loaded preset: " + replaceQuestion.toStdString());
+
+    engine.setPatchSendReleased(false);
+    transport.close();
+    for (const auto& entry : files.searchReport("").entries) std::filesystem::remove(entry.sourcePath);
+    std::filesystem::remove_all(library / "Trash");
+    std::cout << "PASS UX-001 hardware acceptance replay (13/13 sent with sequencer values skipped, 4/4 verified, differing and stale "
+                 "EFFECT target restored, no unsaved state from sequencer CCs, Receive keeps device changes, workflow logged)\n";
+}
+
 // ------------------------------------------------------------------ I1 Pattern Lab
 
 juce::var i1Object(std::initializer_list<std::pair<const char*, juce::var>> properties) {
@@ -2144,6 +2302,23 @@ void productAndDiagnosticsModes(const std::filesystem::path& dir) {
         require(idle.find("automatic idle log marker") != std::string::npos
                     && idle.find("raw=[91 24 40]") != std::string::npos,
                 "diagnostics idle logging did not write the full raw event");
+        // Hardware acceptance 12.12.2026: the export dialog cut the folder path off. It now hands over the
+        // complete folder (shown in a read-only, copyable field) and offers to copy it or open the folder.
+        bool exportOk = false;
+        juce::File exportFolder;
+        MainComponentProbe::setExportResult(c, [&](bool ok, const juce::File& folder, const juce::String&) {
+            exportOk = ok;
+            exportFolder = folder;
+        });
+        MainComponentProbe::exportDiagnostics(c);
+        require(exportOk && exportFolder == juce::File(diagnosticsDir.wstring().c_str())
+                    && exportFolder.getChildFile("session-log.txt").existsAsFile()
+                    && MainComponentProbe::exportStatus(c).getTooltip() == exportFolder.getFullPathName(),
+                "export dialog did not receive the complete export folder: " + exportFolder.getFullPathName().toStdString());
+        MainComponentProbe::exportDialogAction(2, exportFolder);
+        require(juce::SystemClipboard::getTextFromClipboard() == exportFolder.getFullPathName(),
+                "\"Pfad kopieren\" did not copy the complete export folder");
+        std::cout << "PASS diagnostics export names the complete folder, copyable to the clipboard\n";
         MainComponentProbe::log(c).add({studio::core::Clock::now(), studio::diagnostics::Direction::Output,
                                        {0x81, 36, 0}, "shutdown MIDI log marker", std::nullopt});
     }
@@ -2208,6 +2383,7 @@ int main() {
         i1CloseAndReopenRestoresPattern(dir);
         g2SaveThenLoadLocallyThroughTheUi(dir);
         ux001ux002PresetWorkflow(dir);
+        ux001HardwareAcceptanceReplay(dir);
         productAndDiagnosticsModes(dir);
         require(std::filesystem::exists(dir / "Library" / "working-state.tb3recovery"),
                 "shutdown autosave did not go to the isolated data folder");

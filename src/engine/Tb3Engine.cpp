@@ -27,6 +27,11 @@ constexpr protocol::Address effectAssignmentBlock {{0x10, 0x00, 0x14, 0x00}};
 constexpr std::uint32_t effectAssignmentBlockSize = 0x12;
 constexpr std::size_t effectAssignmentOffset = 6;
 
+std::string effectTargetHex(std::uint8_t target) {
+    constexpr char digits[] = "0123456789ABCDEF";
+    return std::string("0x") + digits[target >> 4] + digits[target & 0x0f];
+}
+
 bool isEffectAssignmentRequest(RequestKind kind) {
     return kind == RequestKind::ReadEffectAssignment || kind == RequestKind::CheckEffectAssignment
         || kind == RequestKind::VerifyEffectAssignment;
@@ -944,9 +949,18 @@ SendProgress Tb3Engine::sendToDevice(const library::Patch& patch) {
     for (const auto& [blockId, _] : patch.deviceData.rawBlocks)
         if (registry_.block(blockId).protocol == core::ProtocolClass::Official)
             ++sendProgress_.totalMessages;
+    // UX-001 hardware acceptance 12.12.2026: presets saved while the TB-3 sequencer ran carry its
+    // Pattern Slide/Accent output. The device does not accept these values; they are not sent and
+    // not counted, instead of ending the transfer after the first of them.
+    const auto sendablePerformance = [&](const core::ParameterId& id) {
+        return state_.contains(id) && registry_.byId(id).protocol == core::ProtocolClass::Official
+            && !protocol::deviceOutputOnly(registry_.byId(id));
+    };
     for (const auto& [id, _] : patch.deviceData.performanceSnapshot) {
-        if (state_.contains(id) && registry_.byId(id).protocol == core::ProtocolClass::Official)
-            ++sendProgress_.totalMessages;
+        if (sendablePerformance(id)) ++sendProgress_.totalMessages;
+        else if (state_.contains(id) && protocol::deviceOutputOnly(registry_.byId(id)))
+            log_.add({core::Clock::now(), diagnostics::Direction::System, {},
+                      "Preset send: " + id + " is TB-3 sequencer output, not a sound setting; not sent", std::nullopt});
     }
     // G2 3.4: a logical value for an EFX slot the patch's type does not use is a
     // leftover byte. It is never written as a single value; inside a raw block it
@@ -1064,8 +1078,7 @@ SendProgress Tb3Engine::sendToDevice(const library::Patch& patch) {
 
     if (!sendProgress_.incomplete) {
         for (const auto& [id, value] : patch.deviceData.performanceSnapshot) {
-            if (!state_.contains(id) || registry_.byId(id).protocol != core::ProtocolClass::Official)
-                continue;
+            if (!sendablePerformance(id)) continue;
             try {
                 if (sendParameter(registry_.byId(id), value, core::ValueSource::Preset)) {
                     ++sendProgress_.sentMessages;
@@ -1088,6 +1101,12 @@ SendProgress Tb3Engine::sendToDevice(const library::Patch& patch) {
         const auto target = *patch.deviceData.effectAssignment;
         if (protocol::effectAssignmentTargetName(target)) {
             restoreEffectAssignment_ = target;
+            // The target counts as confirmed only after a fresh read in this transfer: an earlier
+            // observation may belong to another sound selected on the device since then.
+            if (effectAssignment_.status != EffectAssignmentStatus::TimedOut) {
+                effectAssignment_ = {};
+                effectAssignmentTarget_.reset();
+            }
         } else {
             log_.add({core::Clock::now(), diagnostics::Direction::System, {},
                       "Preset EFFECT target is not a verified ID; device assignment left unchanged", std::nullopt});
@@ -1209,7 +1228,8 @@ void Tb3Engine::advanceEffectAssignmentRestore() {
             if (effectAssignment_.parameterId == target) {
                 restoreEffectAssignment_.reset();
                 log_.add({core::Clock::now(), diagnostics::Direction::System, {},
-                          "Preset EFFECT target already assigned", std::nullopt});
+                          "Preset EFFECT target already assigned (read after the transfer): "
+                              + effectTargetHex(target), std::nullopt});
                 return;
             }
             restoreEffectAssignment_.reset();

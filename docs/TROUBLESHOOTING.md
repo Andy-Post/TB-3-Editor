@@ -143,6 +143,14 @@ Before UX-002, `Receive` stored the device sound under the name of the preset th
 
 That is correct. Receive takes the hardware sound into the editor only. Click **Save** or **Save As** to store it as a new preset. Until then the dirty dot is shown, and Load or another Receive asks before replacing it.
 
+### Save asks whether to replace an existing preset
+
+`Save` replaces the preset that was last loaded or saved; the dialog names it. After Receive there is no such target until `Save` creates a new preset. A confirmed Load afterwards makes the loaded preset the target again. In diagnostics mode the session log shows `Workflow:` lines for Receive, Load and Save. For a new preset, choose **Save As**.
+
+### Load transfer reports `Transfer incomplete` or `EFFECT-Ziel NICHT übertragen`
+
+Part of the preset was not sent; read-back and the EFFECT target are then skipped. Until the fix of 12 Dec 2026, presets saved while the TB-3 sequencer ran (Pattern Slide/Accent) stopped the transfer. These values are now skipped. If the message persists, export diagnostics; the session log names the rejected value.
+
 ### Extended values cannot be edited
 
 Only **LFO Retrigger** has a verified write path. All other Extended controls are read-only. `Extended lesen` requires the layer enabled, an active connection and no pattern playback.

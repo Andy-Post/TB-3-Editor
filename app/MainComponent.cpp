@@ -908,6 +908,9 @@ MainComponent::MainComponent(bool diagnosticsMode)
         return juce::AlertWindow::showOkCancelBox(juce::MessageBoxIconType::WarningIcon, juce::String::fromUTF8("Ungespeicherte Änderungen"),
                                                   message, juce::String::fromUTF8("Verwerfen und laden"), "Abbrechen", this, nullptr);
     };
+    showExportResult_ = [this](bool ok, const juce::File& folder, const juce::String& message) {
+        showExportDialog(ok, folder, message);
+    };
     showReceiveResult_ = [this](bool saved, const juce::String& detail) {
         juce::AlertWindow::showMessageBoxAsync(
             saved ? juce::MessageBoxIconType::InfoIcon : juce::MessageBoxIconType::WarningIcon,
@@ -1520,8 +1523,27 @@ void MainComponent::adoptPatchReference(const tb3::library::LibraryEntry& entry)
 
 bool MainComponent::workingStateUnsaved() const {
     if (receivedUnsaved_) return true;
-    for (const auto& [_, value] : state_.snapshot()) if (value.dirty) return true;
+    // Hardware acceptance 12.12.2026: the running TB-3 sequencer reports Pattern Slide/Accent on every
+    // step. Such device output is no sound setting and never an unsaved change.
+    for (const auto& [id, value] : state_.snapshot())
+        if (value.dirty && !tb3::protocol::deviceOutputOnly(engine_.registry().byId(id))) return true;
     return false;
+}
+
+bool MainComponent::localChangesUnsaved() const {
+    if (receivedUnsaved_) return true;
+    // A value the TB-3 reported itself (knob turned on the device) is taken over again by Receive.
+    for (const auto& [id, value] : state_.snapshot())
+        if (value.dirty && value.confidence != studio::core::Confidence::Observed
+            && !tb3::protocol::deviceOutputOnly(engine_.registry().byId(id)))
+            return true;
+    return false;
+}
+
+void MainComponent::logWorkflow(const std::string& text) {
+    // Hardware acceptance 12.12.2026: Receive, Load and Save decisions belong in the session log,
+    // otherwise a later Save target cannot be traced back to the action that set it.
+    log_.add({studio::core::Clock::now(), studio::diagnostics::Direction::System, {}, "Workflow: " + text, std::nullopt});
 }
 
 tb3::library::PatchMetadata MainComponent::metadataFromEditors() const {
@@ -1558,6 +1580,7 @@ void MainComponent::savePatch() {
     if (!confirmReplace_ || !confirmReplace_("Replace '" + target + "' with the current working state?\n\n"
             "The previous file version will be kept in Trash. Selecting another library entry does not change this target.")) {
         showLibraryStatus("Save abgebrochen · Arbeitsstand und Datei unverändert", {}, true);
+        logWorkflow("Save cancelled at the replace question for '" + expected->patch.metadata.name + "'; nothing written");
         return;
     }
     auto patch = engine_.captureCurrentPatch(expected->patch.metadata.id, name.toStdString());
@@ -1575,6 +1598,8 @@ void MainComponent::savePatch() {
     receivedUnsaved_ = false;
     selectedEntry_ = *outcome.entry;
     currentPatch_ = outcome.entry->patch;
+    logWorkflow("Save replaced '" + expected->patch.metadata.name + "' (reference set by an earlier Load or Save) -> "
+                + outcome.entry->sourcePath.filename().string());
     showLibraryStatus("Saved · " + target, juce::File(outcome.entry->sourcePath.wstring().c_str()).getFullPathName());
     refreshLibrary();
 }
@@ -1586,6 +1611,7 @@ void MainComponent::savePatchAs() {
         if (tb3::ui::patchNameTaken(name.toStdString(), library_.searchReport("").entries)
             && (!confirmDuplicateName_
                 || !confirmDuplicateName_(juce::String::fromUTF8(tb3::ui::duplicateNameQuestion(name.toStdString()).c_str())))) {
+            logWorkflow("Save As cancelled: name '" + name.toStdString() + "' already exists; nothing written");
             showLibraryStatus(juce::String::fromUTF8("Save abgebrochen · Name schon vorhanden, nichts gespeichert"),
                               juce::String::fromUTF8("Gib dem Preset einen anderen Namen oder bestätige das gleichnamige Speichern."), true);
             return;
@@ -1610,6 +1636,7 @@ void MainComponent::savePatchAs() {
     receivedUnsaved_ = false;
     selectedEntry_ = *outcome.entry;
     currentPatch_ = outcome.entry->patch;
+    logWorkflow("Save created the new preset '" + name.toStdString() + "' -> " + outcome.entry->sourcePath.filename().string());
     showLibraryStatus("Saved as new · " + name,
                       juce::String::fromUTF8(outcome.entry->patch.metadata.id.c_str()) + " · "
                           + juce::File(outcome.entry->sourcePath.wstring().c_str()).getFullPathName());
@@ -1783,8 +1810,12 @@ void MainComponent::loadPatch() {
                    patchName_.getText().toStdString(), currentPatch_->metadata.name).c_str())))) {
         showLibraryStatus(juce::String::fromUTF8("Load abgebrochen · Arbeitsstand unverändert"),
                           juce::String::fromUTF8("Ungespeicherte Änderungen vorher mit Save oder Save As sichern."));
+        logWorkflow("Load of '" + currentPatch_->metadata.name + "' cancelled at the unsaved-changes question; working state '"
+                    + patchName_.getText().toStdString() + "' kept");
         return;
     }
+    const auto replacedName = patchName_.getText().toStdString();
+    const bool replacedUnsaved = workingStateUnsaved();
     try {
         std::optional<tb3::library::LibraryEntry> verified;
         if (selectedEntry_) verified = library_.verify(selectedEntry_->sourcePath, selectedEntry_->digest);
@@ -1800,6 +1831,9 @@ void MainComponent::loadPatch() {
             workingMetadata_ = currentPatch_->metadata;
         }
         receivedUnsaved_ = false;
+        logWorkflow("Load '" + currentPatch_->metadata.name + "' replaced the working state '" + replacedName + "'"
+                    + (replacedUnsaved ? " (unsaved changes discarded after confirmation)" : "")
+                    + "; Save now targets this preset");
     } catch (const std::exception& error) {
         transferStatus_.setColour(juce::Label::textColourId, juce::Colour(hardError));
         transferStatus_.setText("Load rejected \xC2\xB7 nothing changed", juce::dontSendNotification);
@@ -1899,10 +1933,11 @@ void MainComponent::receivePatch() {
     // Receive = the existing "Read all readable" path; the result is the working state, not a file.
     if (receiveFlow_.active() || !tb3::ui::ReceiveFlow::canStart(engine_, transport_.isOpen())) return;
     // UX-001: Receive replaces the working state; ask only when unsaved edits would be lost.
-    if (workingStateUnsaved() && (!confirmReceiveReplaces_
+    if (localChangesUnsaved() && (!confirmReceiveReplaces_
                   || !confirmReceiveReplaces_(juce::String::fromUTF8(
                       tb3::ui::receiveReplacesWorkingQuestion(patchName_.getText().toStdString()).c_str())))) {
         showLibraryStatus(juce::String::fromUTF8("Receive abgebrochen · Arbeitsstand unverändert"));
+        logWorkflow("Receive cancelled at the unsaved-changes question");
         return;
     }
     if (!receiveFlow_.start(engine_, transport_.isOpen())) return;
@@ -1933,6 +1968,10 @@ void MainComponent::refreshReceiveStatus(bool connected) {
             workingMetadata_.id.clear();
             receivedUnsaved_ = true;
             patchName_.setText(juce::String::fromUTF8(outcome->patch->metadata.name.c_str()), false);
+            logWorkflow("Receive took the TB-3 sound into the editor as '" + outcome->patch->metadata.name
+                        + "' (not saved; no Save target until Save creates a new preset)");
+        } else {
+            logWorkflow(tb3::ui::receiveStatusText(*outcome));
         }
         if (showReceiveResult_) showReceiveResult_(saved, detail);
     }
@@ -2026,15 +2065,43 @@ void MainComponent::exportDiagnostics() {
         exportStatus_.setColour(juce::Label::textColourId, juce::Colour(observed));
         exportStatus_.setText(juce::String("Exportiert ") + time + ": " + root.getFullPathName(),
                               juce::dontSendNotification);
-        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon, "Diagnose exportiert",
-            "capability-report.txt\nsession-log.txt\n\nGespeichert in:\n" + root.getFullPathName(), "OK", this);
+        exportStatus_.setTooltip(root.getFullPathName());
+        if (showExportResult_) showExportResult_(true, root, "capability-report.txt\nsession-log.txt\n\nGespeichert in:");
     } else {
         exportStatus_.setColour(juce::Label::textColourId, juce::Colour(hardError));
         exportStatus_.setText(juce::String("Export fehlgeschlagen ") + time + ": " + failed.joinIntoString(", "),
                               juce::dontSendNotification);
-        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Diagnose-Export fehlgeschlagen",
-            "Nicht geschrieben: " + failed.joinIntoString(", ") + "\n\nZielordner:\n" + root.getFullPathName(),
-            "OK", this);
+        exportStatus_.setTooltip(root.getFullPathName());
+        if (showExportResult_) showExportResult_(false, root, "Nicht geschrieben: " + failed.joinIntoString(", ") + "\n\nZielordner:");
+    }
+}
+
+// Hardware acceptance 12.12.2026: the folder path was cut off in a plain message box. It now sits in a
+// read-only text field (select and copy) next to "Pfad kopieren" and "Ordner öffnen".
+void MainComponent::showExportDialog(bool ok, const juce::File& folder, const juce::String& message) {
+    auto* window = new juce::AlertWindow(ok ? juce::String("Diagnose exportiert") : juce::String("Diagnose-Export fehlgeschlagen"),
+                                         message, ok ? juce::MessageBoxIconType::InfoIcon : juce::MessageBoxIconType::WarningIcon, this);
+    window->addTextEditor("path", folder.getFullPathName());
+    if (auto* path = window->getTextEditor("path")) {
+        path->setReadOnly(true);
+        path->setCaretVisible(true);
+        path->setSelectAllWhenFocused(true);
+    }
+    window->addButton(juce::String::fromUTF8("Ordner öffnen"), 1);
+    window->addButton("Pfad kopieren", 2);
+    window->addButton("OK", 0, juce::KeyPress(juce::KeyPress::returnKey), juce::KeyPress(juce::KeyPress::escapeKey));
+    window->enterModalState(true, juce::ModalCallbackFunction::create([folder](int choice) {
+        exportDialogAction(choice, folder);
+    }), true);
+}
+
+void MainComponent::exportDialogAction(int choice, const juce::File& folder) {
+    if (choice == 1) {
+        const auto log = folder.getChildFile("session-log.txt");
+        if (log.existsAsFile()) log.revealToUser(); // Explorer opens the folder with the log selected
+        else folder.startAsProcess();
+    } else if (choice == 2) {
+        juce::SystemClipboard::copyTextToClipboard(folder.getFullPathName());
     }
 }
 

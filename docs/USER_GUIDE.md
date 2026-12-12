@@ -128,7 +128,7 @@ Save a sound you like as a patch, a sound preset on your computer. Save As creat
 If you like the current sound of your TB-3, use Receive to bring it into the editor. Receive reads the official data blocks and adopts the readable settings as the working state, but creates no file yet. The patch name proposes `TB-3 Receive <date time>`, never the name of a preset loaded before. Only Save or Save As stores the sound as a new preset; a preset loaded before is not overwritten.
 
 1. Connect the TB-3, wait for identity confirmation and stop playback.
-2. Click Receive to bring the sound settings from the TB-3 to the computer. With unsaved changes the editor asks first. Wait for the completion message `Receive OK … im Editor, noch nicht gespeichert`.
+2. Click Receive to bring the sound settings from the TB-3 to the computer. With local edits not yet saved the editor asks first; changes made on the device itself are taken over without a question. Wait for the completion message `Receive OK … im Editor, noch nicht gespeichert`.
 3. Click Save or Save As to store the sound as a new preset in Library. Until then the dirty dot shows unsaved changes and Load asks before replacing them. A saved received patch can still be Partial.
 
 <a id="task-patch-find"></a>
@@ -448,7 +448,7 @@ If an issue is repeatable, collect information for troubleshooting rather than c
 
 1. Start the EXE with --diagnostics and reproduce the issue in as few steps as possible. Hardware playback requires explicit release.
 2. Inspect trust, origin, pending values, reference and conflicts in Inspector. Use Raw expert mode in MIDI Monitor if protocol details are needed.
-3. Choose Export diagnostics to save capability-report.txt and session-log.txt in the application data folder. This helps support understand available functions and what happened. For repeated timeouts, the diagnostic Read timeout setting may be relevant.
+3. Choose Export diagnostics to save capability-report.txt and session-log.txt in the application data folder. The dialog shows the complete folder; Pfad kopieren (copy path) or Ordner öffnen (open folder) takes you straight to the files. This helps support understand available functions and what happened. For repeated timeouts, the diagnostic Read timeout setting may be relevant.
 4. Record the app and Windows versions, wiring, steps and status. Review the log for private information before sharing.
 
 <a id="task-transfer-help"></a>
@@ -636,7 +636,7 @@ Saving is local only and sends nothing to the TB-3. New IDs are random and indep
 ### Receive a patch from the TB-3
 
 1. Stop Pattern Lab playback.
-2. With unsaved changes the editor asks first, because Receive replaces the working state.
+2. With local edits not yet saved the editor asks first, because Receive replaces the working state. Knobs turned on the device and the Pattern Slide/Accent messages of the running sequencer do not trigger the question.
 3. Choose **Receive** and wait for the completion dialog.
 4. After a complete read the hardware sound is in the editor, with the proposed name `TB-3 Receive <date time>` and the dirty dot. Receive creates no file; an incomplete read or disconnect reports an error.
 5. Choose **Save** or **Save As** to store it as a new preset. A preset loaded before is not replaced.
@@ -926,7 +926,7 @@ For normal music work, start without arguments. If support asks for diagnostics:
 
 This reveals Inspector, MIDI Monitor, Raw expert mode, Read timeout, Export diagnostics, capability details, Test Host and Pattern Lab release/reload controls for that process.
 
-`Export diagnostics` writes `capability-report.txt` and `session-log.txt` to the data root. Diagnostics mode also writes the session log automatically while idle and at shutdown. Before sharing logs, check port names, file paths and other local information you may not want to publish.
+`Export diagnostics` writes `capability-report.txt` and `session-log.txt` to the data root; the dialog shows the complete path with `Pfad kopieren` (copy path) and `Ordner öffnen` (open folder). Receive, Load and Save appear as `Workflow:` lines in the session log. Diagnostics mode also writes the session log automatically while idle and at shutdown. Before sharing logs, check port names, file paths and other local information you may not want to publish.
 
 Do not use `Test Host: Cutoff` as a music feature. It is a development automation test.
 

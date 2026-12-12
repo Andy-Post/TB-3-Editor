@@ -225,7 +225,7 @@ The Extended VCF Cutoff/Resonance values are stored patch values and are not the
 
 - `Receive` performs one complete official-block read, then reads the EFFECT target once (RQ1 only, with a confirmed identity) and takes the hardware sound into the editor as the working state. It writes no Library file.
 - The received sound is proposed as `TB-3 Receive <date time>` (made unique) instead of the working-state name and has no saved reference; it counts as unsaved (dirty dot). Only `Save` or `Save As` creates a preset with a new independent `patch-…` ID, and that new preset then becomes the target of further `Save`. A preset loaded before is never replaced (UX-002, [root cause](state-model.md#ux-002--doppelte-presetnamen)).
-- With unsaved changes Receive asks first.
+- Receive asks first when local edits or a received sound not yet saved would be lost. Knobs turned on the device and the Pattern Slide/Accent messages of the running sequencer are taken over by Receive anyway and never trigger the question. Pattern Slide/Accent are device output, not sound settings: they never count as unsaved, are not written into new presets and are skipped by a transfer.
 - Timeout, invalid data, disconnect or an incomplete read saves nothing; values already read stay in the editor as with `Read all readable`.
 - CC-only live values that cannot be read through RQ1 can remain unknown, so a saved received patch may be Partial.
 
@@ -380,7 +380,7 @@ Available only with `--diagnostics` unless noted:
 - MIDI Monitor with bounded output; `Raw expert mode` reveals protocol details otherwise redacted.
 - `Read timeout` from 100 to 5000 ms in 50 ms steps (default 750 ms).
 - `Read all readable` is available in normal mode too, but is locked during playback/read activity.
-- `Export diagnostics` writes `capability-report.txt` and `session-log.txt` to the application data root.
+- `Export diagnostics` writes `capability-report.txt` and `session-log.txt` to the application data root. The completion dialog shows the complete folder path for selecting and copying and offers `Pfad kopieren` (copy path) and `Ordner öffnen` (open folder). Receive, Load and Save appear as `Workflow:` lines in the session log.
 - Diagnostics mode writes `session-log.txt` automatically while idle and after shutdown cleanup; logging is avoided during playback and not placed in the MIDI send path. The in-memory log is bounded to 20,000 events and reports dropped older events.
 - `Test Host: Cutoff` is a development-only host-automation test, not a DAW integration feature.
 - Pattern Lab adds hardware-release and view-reload controls in diagnostics mode.

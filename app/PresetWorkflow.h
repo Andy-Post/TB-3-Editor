@@ -165,6 +165,9 @@ inline std::string loadConfirmText(const library::Patch& patch) {
 // EFFECT target after a Load transfer: confirmed by read-back, still open, or not part of the preset.
 inline std::string loadEffectTargetText(const library::Patch& patch, const engine::Tb3Engine& engine, bool transferDone) {
     if (!patch.deviceData.effectAssignment) return "EFFECT-Ziel unver\xC3\xA4ndert (nicht im Preset)";
+    // Hardware acceptance 12.12.2026: an incomplete transfer never restores the target, so an
+    // older matching observation must not read as "confirmed".
+    if (engine.sendProgress().incomplete) return "EFFECT-Ziel NICHT \xC3\xBC" "bertragen (Transfer unvollst\xC3\xA4ndig)";
     const auto target = *patch.deviceData.effectAssignment;
     const auto assignment = engine.effectAssignment();
     if (assignment.status == engine::EffectAssignmentStatus::Observed && assignment.parameterId == target)

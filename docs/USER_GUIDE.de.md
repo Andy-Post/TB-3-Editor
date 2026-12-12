@@ -128,7 +128,7 @@ Speichere einen gelungenen Sound als Patch, also als Klangvorgabe auf dem Rechne
 Wenn dir der aktuelle Klang deiner TB-3 gefällt, holst du ihn mit Receive in den Editor. Receive liest die offiziellen Datenblöcke und übernimmt die auslesbaren Einstellungen als Arbeitsstand, legt aber noch keine Datei an. Der Patch-Name schlägt `TB-3 Receive <Datum Uhrzeit>` vor, nie den Namen eines zuvor geladenen Presets. Erst Save oder Save As speichert den Sound als neues Preset; ein zuvor geladenes Preset wird dabei nicht überschrieben.
 
 1. Verbinde die TB-3, warte auf die bestätigte Identität und stoppe die Wiedergabe.
-2. Klicke Receive, um die Klangwerte von der TB-3 auf den Rechner zu holen. Bei ungespeicherten Änderungen fragt der Editor vorher. Warte auf die Abschlussmeldung `Receive OK … im Editor, noch nicht gespeichert`.
+2. Klicke Receive, um die Klangwerte von der TB-3 auf den Rechner zu holen. Bei lokalen Änderungen, die noch nicht gespeichert sind, fragt der Editor vorher; Änderungen am Gerät selbst übernimmt Receive ohne Rückfrage. Warte auf die Abschlussmeldung `Receive OK … im Editor, noch nicht gespeichert`.
 3. Klicke Save oder Save As, um den Sound als neues Preset in der Library zu speichern. Bis dahin zeigt der Dirty-Punkt ungespeicherte Änderungen, und Load fragt vor dem Ersetzen. Ein gespeicherter empfangener Patch kann Partial sein.
 
 <a id="task-patch-find"></a>
@@ -448,7 +448,7 @@ Wenn sich ein Fehler wiederholen lässt, sammle Informationen für die Fehlersuc
 
 1. Starte die EXE mit --diagnostics und stelle den Fehler mit möglichst wenigen Schritten nach. Hardware-Playback erfordert eine ausdrückliche Freigabe.
 2. Prüfe im Inspector Trust, Herkunft, Pending, Referenz und Konflikte. Lies MIDI Monitor bei Bedarf mit Raw expert mode für Protokolldetails.
-3. Wähle Export diagnostics, um capability-report.txt und session-log.txt im Anwendungsdatenordner zu speichern. Damit kann der Support die verfügbaren Funktionen und den Ablauf nachvollziehen. Bei wiederholter Zeitüberschreitung (Timeout) kann die Diagnose-Einstellung Read timeout relevant sein.
+3. Wähle Export diagnostics, um capability-report.txt und session-log.txt im Anwendungsdatenordner zu speichern. Der Dialog zeigt den vollständigen Ordner; mit Pfad kopieren oder Ordner öffnen gelangst du direkt zu den Dateien. Damit kann der Support die verfügbaren Funktionen und den Ablauf nachvollziehen. Bei wiederholter Zeitüberschreitung (Timeout) kann die Diagnose-Einstellung Read timeout relevant sein.
 4. Notiere Version, Windows-Version, Verkabelung, Schritte und Status. Prüfe das Log auf private Daten, bevor du es weitergibst.
 
 <a id="task-transfer-help"></a>
@@ -636,7 +636,7 @@ Das Speichern ist rein lokal und sendet nichts an die TB-3. Neue IDs werden zuf�
 ### Patch von der TB-3 empfangen
 
 1. Stoppe Pattern-Lab-Playback.
-2. Bei ungespeicherten Änderungen fragt der Editor zuerst, weil Receive den Arbeitsstand ersetzt.
+2. Bei lokalen, noch nicht gespeicherten Änderungen fragt der Editor zuerst, weil Receive den Arbeitsstand ersetzt. Am Gerät gedrehte Regler und die Pattern-Slide/Accent-Meldungen des laufenden Sequencers lösen keine Rückfrage aus.
 3. Wähle **Receive** und warte auf den Abschlussdialog.
 4. Nach vollständigem Read steht der Hardware-Sound im Editor, mit dem Namensvorschlag `TB-3 Receive <Datum Uhrzeit>` und Dirty-Punkt. Receive legt keine Datei an; unvollständiges Lesen oder Disconnect meldet einen Fehler.
 5. Wähle **Save** oder **Save As**, um ihn als neues Preset zu speichern. Ein zuvor geladenes Preset wird dabei nicht ersetzt.
@@ -926,7 +926,7 @@ Starte für normale musikalische Arbeit ohne Argumente. Falls Support Diagnoseda
 
 Dadurch erscheinen für diesen Prozess Inspector, MIDI Monitor, Raw expert mode, Read timeout, Export diagnostics, Capability-Details, Test Host sowie Pattern-Lab-Freigabe/Neu laden.
 
-`Export diagnostics` schreibt `capability-report.txt` und `session-log.txt` in den Datenordner. Der Diagnosemodus schreibt das Session-Log zusätzlich automatisch im Leerlauf und beim Schließen. Prüfe Logs vor dem Weitergeben auf Portnamen, Dateipfade und andere lokale Informationen, die du nicht veröffentlichen möchtest.
+`Export diagnostics` schreibt `capability-report.txt` und `session-log.txt` in den Datenordner; der Dialog zeigt den vollständigen Pfad mit `Pfad kopieren` und `Ordner öffnen`. Receive, Load und Save stehen als `Workflow:`-Zeilen im Session-Log. Der Diagnosemodus schreibt das Session-Log zusätzlich automatisch im Leerlauf und beim Schließen. Prüfe Logs vor dem Weitergeben auf Portnamen, Dateipfade und andere lokale Informationen, die du nicht veröffentlichen möchtest.
 
 Verwende `Test Host: Cutoff` nicht als Musikfunktion. Es ist ein Entwicklungstest der Automation.
 

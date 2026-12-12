@@ -174,7 +174,7 @@ Das Speichern ist rein lokal und sendet nichts an die TB-3. Neue IDs werden zuf�
 ### Patch von der TB-3 empfangen
 
 1. Stoppe Pattern-Lab-Playback.
-2. Bei ungespeicherten Änderungen fragt der Editor zuerst, weil Receive den Arbeitsstand ersetzt.
+2. Bei lokalen, noch nicht gespeicherten Änderungen fragt der Editor zuerst, weil Receive den Arbeitsstand ersetzt. Am Gerät gedrehte Regler und die Pattern-Slide/Accent-Meldungen des laufenden Sequencers lösen keine Rückfrage aus.
 3. Wähle **Receive** und warte auf den Abschlussdialog.
 4. Nach vollständigem Read steht der Hardware-Sound im Editor, mit dem Namensvorschlag `TB-3 Receive <Datum Uhrzeit>` und Dirty-Punkt. Receive legt keine Datei an; unvollständiges Lesen oder Disconnect meldet einen Fehler.
 5. Wähle **Save** oder **Save As**, um ihn als neues Preset zu speichern. Ein zuvor geladenes Preset wird dabei nicht ersetzt.
@@ -464,7 +464,7 @@ Starte für normale musikalische Arbeit ohne Argumente. Falls Support Diagnoseda
 
 Dadurch erscheinen für diesen Prozess Inspector, MIDI Monitor, Raw expert mode, Read timeout, Export diagnostics, Capability-Details, Test Host sowie Pattern-Lab-Freigabe/Neu laden.
 
-`Export diagnostics` schreibt `capability-report.txt` und `session-log.txt` in den Datenordner. Der Diagnosemodus schreibt das Session-Log zusätzlich automatisch im Leerlauf und beim Schließen. Prüfe Logs vor dem Weitergeben auf Portnamen, Dateipfade und andere lokale Informationen, die du nicht veröffentlichen möchtest.
+`Export diagnostics` schreibt `capability-report.txt` und `session-log.txt` in den Datenordner; der Dialog zeigt den vollständigen Pfad mit `Pfad kopieren` und `Ordner öffnen`. Receive, Load und Save stehen als `Workflow:`-Zeilen im Session-Log. Der Diagnosemodus schreibt das Session-Log zusätzlich automatisch im Leerlauf und beim Schließen. Prüfe Logs vor dem Weitergeben auf Portnamen, Dateipfade und andere lokale Informationen, die du nicht veröffentlichen möchtest.
 
 Verwende `Test Host: Cutoff` nicht als Musikfunktion. Es ist ein Entwicklungstest der Automation.
 

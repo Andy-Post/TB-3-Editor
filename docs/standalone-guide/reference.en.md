@@ -174,7 +174,7 @@ Saving is local only and sends nothing to the TB-3. New IDs are random and indep
 ### Receive a patch from the TB-3
 
 1. Stop Pattern Lab playback.
-2. With unsaved changes the editor asks first, because Receive replaces the working state.
+2. With local edits not yet saved the editor asks first, because Receive replaces the working state. Knobs turned on the device and the Pattern Slide/Accent messages of the running sequencer do not trigger the question.
 3. Choose **Receive** and wait for the completion dialog.
 4. After a complete read the hardware sound is in the editor, with the proposed name `TB-3 Receive <date time>` and the dirty dot. Receive creates no file; an incomplete read or disconnect reports an error.
 5. Choose **Save** or **Save As** to store it as a new preset. A preset loaded before is not replaced.
@@ -464,7 +464,7 @@ For normal music work, start without arguments. If support asks for diagnostics:
 
 This reveals Inspector, MIDI Monitor, Raw expert mode, Read timeout, Export diagnostics, capability details, Test Host and Pattern Lab release/reload controls for that process.
 
-`Export diagnostics` writes `capability-report.txt` and `session-log.txt` to the data root. Diagnostics mode also writes the session log automatically while idle and at shutdown. Before sharing logs, check port names, file paths and other local information you may not want to publish.
+`Export diagnostics` writes `capability-report.txt` and `session-log.txt` to the data root; the dialog shows the complete path with `Pfad kopieren` (copy path) and `Ordner öffnen` (open folder). Receive, Load and Save appear as `Workflow:` lines in the session log. Diagnostics mode also writes the session log automatically while idle and at shutdown. Before sharing logs, check port names, file paths and other local information you may not want to publish.
 
 Do not use `Test Host: Cutoff` as a music feature. It is a development automation test.
 

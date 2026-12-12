@@ -107,25 +107,35 @@ python -B -m unittest discover -s tests -p bug001_probe_tests.py
 
 Abnahmebuild aus `ebcb303` (ersetzt den Stand aus `d12ed745d833`): `build/ux-001-acceptance/TB-3 Standalone Editor.exe` neben dem Ordner `PatternLab`, SHA-256 `f4d48e529f2eb2c7ed6574ed37cb5b0ad57c7924d6b6ed4603421c8860ce7f6a`, Fenstertitel mit `ABNAHMEBUILD` (Starttest mit `--offline-data-dir`). Produktbuild aus demselben Stand: `build/public-v0.3.0/TB3Editor_artefacts/Release/TB-3 Standalone Editor.exe`, SHA-256 `8bdad5bb79ed059ee2f76cd6b2af84c8bcd3e4dd3a84d815a95e7bf67b4527b4`, Transfer gesperrt, Fenstertitel ohne Zusatz. Beide Builds sind lokale Artefakte. Umschalten: `cmake -S . -B build/public-v0.3.0 -DTB3_PATCH_TRANSFER_ACCEPTANCE=ON|OFF`, danach baut nur `app/Main.cpp` neu.
 
-**Anwenderabnahme (eine Sitzung, ca. 25 min).** Leise beginnen, TB-3-Sequencer gestoppt, keine andere MIDI-Anwendung. Am Gerät während der Abnahme nichts speichern: Load schreibt nur den aktiven Sound-Puffer, ein Soundwechsel am Gerät verwirft ihn wieder. Abnahmebuild mit `--diagnostics` starten.
+**Hardware-Abnahme vom 12.12.2026 (Build `ebcb303`) · fehlgeschlagen.** Vier Load-Transfers endeten bei 9/15, ohne Rücklesung und ohne EFFECT-Wiederherstellung, meldeten aber „EFFECT-Ziel bestätigt“. Dazu kamen eine unerwartete Dirty-Rückfrage vor Receive (Schritt 07), ein Replace-Dialog bei Schritt 09 und ein abgeschnittener Pfad im Exportdialog. Ursachen und Korrektur: [Zustandsmodell](state-model.md#ux-002--doppelte-presetnamen). Bereits belegt hat die Sitzung: Receive schreibt keine Datei (aus der Sitzung liegt nur die Datei des Save von 20:49 vor), Save legt ein neues Preset an, und das ältere Preset ohne EFFECT-Ziel überträgt vollständig (39/39, `EFFECT-Ziel unverändert (nicht im Preset)`, Rücklesung der Blöcke identisch).
 
-1. Verbinden, bis der Chip `TB-3` zeigt. Am Gerät Sound A wählen, möglichst mit EFX1 Tremolo. **Performance → EFFECT-Ziel lesen** und die ID notieren.
-2. **Receive**. Erwartet: Statuszeile `Receive OK · 4/4 · im Editor, noch nicht gespeichert`, oben im Patch-Feld der Vorschlag `TB-3 Receive <Datum Uhrzeit>`, Dirty-Punkt sichtbar. In Library **kein** neuer Eintrag.
-3. **Save**. Erwartet: keine Replace-Rückfrage, genau ein neuer Library-Eintrag `TB-3 Receive <Datum Uhrzeit>`, Dirty-Punkt weg. Kein anderer Eintrag ändert sich, insbesondere kein zuvor geladenes Preset.
-4. Am Gerät auf einen deutlich anderen Sound B wechseln (z. B. EFX1 Bypass, anderer Distortion Type).
-5. In Library den Eintrag aus Schritt 3 wählen, **Load → Übertragen**. Erwartet: Statuszeile `Load „…“ · …/… sent · 4/4 blocks verified identical · … · EFFECT-Ziel bestätigt` (alle gesendeten Blöcke identisch, kein `DIFFERENT`). Hörprobe: Sound A ist wieder zu hören (Tremolo, Distortion).
-6. EFFECT-Regler am Gerät drehen: Er wirkt wie in Sound A. **EFFECT-Ziel lesen** zeigt die ID aus Schritt 1.
-7. **Receive** erneut. Erwartet: neuer Namensvorschlag im Patch-Feld, Dirty-Punkt, Library unverändert.
-8. Ohne zu speichern ein anderes Preset wählen und **Load**. Erwartet: Rückfrage `Ungespeicherte Änderungen` mit beiden Namen. **Abbrechen**. Erwartet: Statuszeile `Load abgebrochen · Arbeitsstand unverändert`, Patch-Feld unverändert, Klang unverändert, keine Übertragungsfrage.
-9. **Save**. Erwartet: ein weiterer neuer Eintrag. Ihn mit dem Eintrag aus Schritt 3 vergleichen: keine Unterschiede in den lesbaren Werten.
-10. Ein älteres Preset ohne EFFECT-Ziel (vor UX-009 gespeichert) wählen, **Load → Übertragen**. Erwartet: `EFFECT-Ziel unverändert (nicht im Preset)`; **EFFECT-Ziel lesen** zeigt dieselbe ID wie vorher.
-11. Ein Preset wählen, **Load → Nur lokal laden**. Erwartet: `… TB-3 unverändert (Übertragung abgebrochen)`, Klang unverändert.
-12. USB-Kabel ziehen und wieder stecken. Erwartet: Nach dem Reconnect wird nichts übertragen; Klang und Statuszeile zeigen keinen neuen Transfer.
-13. Am Gerät einen Soundwechsel hin und zurück ausführen, um den Puffer zu verwerfen. Dann **Export diagnostics**.
+Ausgewertete Dateien (SHA-256): `session-log.txt` mit Stand 21:01:35 (automatische Log-Sicherung des noch laufenden Editors) `d48dc872649907252dbb2b4316cbb4a7006941e122a7356c91a3c9347f7aac0a`, `capability-report.txt` (Export 20:56:13) `fa34b66f012e6c201f4d3ff45bde4a04362f6db67a9d9bb09f0aa5f1beaa3b40`.
 
-Erscheint die Frage zu ungespeicherten Änderungen außerhalb von Schritt 8, bitte notieren und mit **Verwerfen und laden** fortfahren.
+**Automatisierte Prüfungen nach der Korrektur.**
 
-Rückmeldung: je Schritt OK oder Abweichung, die Statustexte aus 2, 5, 8 und 10 sowie den Diagnoseordner. Erst nach bestandener Abnahme wird der Transfer im Produktbuild freigegeben.
+- `tb3_main_component_tests` · `ux001HardwareAcceptanceReplay`: echte `MainComponent` mit der unveränderten Preset-Datei aus der Sitzung (`tests/fixtures/ux001-acceptance-20261212.tb3patch`) und den Sequencer-CCs aus dem Log. Prüft 13/13 gesendet (Pattern Slide/Accent übersprungen und geloggt, nie gesendet), 4/4 Blöcke identisch zurückgelesen, Wiederherstellung eines abweichenden EFFECT-Ziels (`0x36` → `0x45`, genau ein Write), erneute Lesung statt veralteter Beobachtung nach Soundwechsel am Gerät, kein Dirty-Punkt durch Sequencer-CCs, Dirty-Punkt bei Reglerbewegung am Gerät ohne Receive-Rückfrage, Load-Abbruch über den empfangenen Sound, Save als neues Preset ohne Pattern-Werte, Save nach bestätigtem Load als Replace des geladenen Presets sowie die `Workflow:`-Zeilen im Log.
+- `tb3_ui_tests` · `ux001LoadTransferModes`: ein unvollständiger Transfer meldet `EFFECT-Ziel NICHT übertragen`, auch wenn eine frühere Lesung zum Preset passt.
+- `tb3_main_component_tests` · Diagnosemodus: der Export übergibt den vollständigen Zielordner; `Pfad kopieren` legt ihn vollständig in die Zwischenablage.
+- `tests/ux001_probe_tests.py`: die Hardware-Probe gegen einen simulierten TB-3-Speicher (Transfer, Rücklesung, abweichendes EFFECT-Ziel, Rücksicherung auch nach einem verlorenen Block-Write, Ablehnung ohne EFFECT-Ziel vor dem ersten Write).
+
+**Hardware-Probe (automatisiert, ca. 2 min).** [tools/ux001_probe.py](../tools/ux001_probe.py) führt die Geräteoperationen des Load-Transfers ohne Editor aus: Sicherung des aktiven Sounds (zweimal gelesen), abweichendes Ausgangs-Ziel setzen, die vier Preset-Blöcke schreiben und zurücklesen, EFFECT-Ziel wie der Editor wiederherstellen (Lesen, Zwei-Byte-Write, Block-Verify), danach Sicherung zurückschreiben und alle Blöcke bytegleich prüfen. Controller-Werte sind nicht rücklesbar und werden nicht gesendet. Voraussetzungen: Editor geschlossen (er belegt den MIDI-Port), TB-3-Sequencer gestoppt; jede Note oder ein Start bricht vor dem ersten Write ab.
+
+```powershell
+python -B tools/ux001_probe.py prepare --baseline build/ux-001-probe/baseline.json --report build/ux-001-probe/prepare.jsonl
+python -B tools/ux001_probe.py run --allow-write --baseline build/ux-001-probe/baseline.json --backup-sha256 <SHA aus prepare> --preset tests/fixtures/ux001-acceptance-20261212.tb3patch --report build/ux-001-probe/run.jsonl
+```
+
+Erwartet: `"status": "transfer verified, original restored"`, `blocks_verified_identical: 4`, `effect_target: "restored and verified"`. Bei `stopped` nennt `error` den Grund; die Rücksicherung läuft trotzdem, sonst am Gerät den Sound hin und zurück wechseln.
+
+**Anwenderabnahme (Rest, ca. 10 min).** Nach der Probe den Abnahmebuild mit `--diagnostics` starten. Leise beginnen; am Gerät nichts speichern.
+
+1. Verbinden, am Gerät einen Sound A mit hörbarem Effekt wählen, Sequencer **laufen lassen**. Erwartet: kein Dirty-Punkt, der nur durch das laufende Pattern entsteht.
+2. **Receive**. Erwartet: keine Rückfrage, Statuszeile `Receive OK · 4/4 · im Editor, noch nicht gespeichert`. Dann **Save**: genau ein neuer Library-Eintrag, keine Replace-Rückfrage.
+3. Am Gerät Sound B wählen. In Library den Eintrag aus Schritt 2 wählen, **Load → Übertragen**. Erwartet: Statuszeile `… x/x sent · 4/4 blocks verified identical · … · EFFECT-Ziel bestätigt`, ohne `incomplete`/`NICHT`. Hörprobe: Sound A ist wieder zu hören, der EFFECT-Regler wirkt wie in A.
+4. **Receive**, dann ein anderes Preset wählen und **Load**. Erwartet: Rückfrage `Ungespeicherte Änderungen`. **Abbrechen**, danach **Save**: ein weiterer neuer Eintrag, kein Replace-Dialog.
+5. **Export diagnostics**. Erwartet: der Dialog zeigt den vollständigen Ordner; `Pfad kopieren` und `Ordner öffnen` funktionieren.
+
+Rückmeldung: je Schritt OK oder Abweichung, die Statuszeile aus Schritt 3, die Ausgabe der Probe und den Diagnoseordner. Das Session-Log enthält jetzt die `Workflow:`-Zeilen zu Receive, Load und Save. Nicht mehr Teil der Anwenderabnahme, weil die Sitzung vom 12.12.2026 oder die Regressionstests sie belegen: älteres Preset ohne EFFECT-Ziel, `Nur lokal laden`, kein Transfer nach Reconnect.
 
 ### BUG-001 · EFX 1 Tremolo Level
 

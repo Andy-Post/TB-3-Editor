@@ -143,6 +143,14 @@ Bis zu UX-002 speicherte `Receive` den Gerätesound unter dem Namen des zuvor nu
 
 Das ist korrekt. Receive übernimmt den Hardware-Sound nur in den Editor. Mit **Save** oder **Save As** speicherst du ihn als neues Preset. Bis dahin ist der Dirty-Punkt sichtbar, und Load oder ein weiteres Receive fragen vor dem Ersetzen.
 
+### Save fragt, ob ein vorhandenes Preset ersetzt werden soll
+
+`Save` ersetzt das Preset, das zuletzt geladen oder gespeichert wurde; der Dialog nennt es. Nach einem Receive gibt es dieses Ziel nicht, bis `Save` ein neues Preset anlegt. Ein bestätigtes Load danach macht wieder das geladene Preset zum Ziel. Im Diagnosemodus zeigt das Session-Log die `Workflow:`-Zeilen zu Receive, Load und Save. Willst du ein neues Preset, wähle **Save As**.
+
+### Load-Transfer meldet `Transfer incomplete` oder `EFFECT-Ziel NICHT übertragen`
+
+Ein Teil des Presets wurde nicht gesendet; Rücklesung und EFFECT-Ziel entfallen dann. Bis zur Korrektur vom 12.12.2026 brachen Presets ab, die bei laufendem TB-3-Sequencer gespeichert wurden (Pattern Slide/Accent). Diese Werte werden jetzt übersprungen. Tritt die Meldung weiter auf, exportiere die Diagnose; das Session-Log nennt den abgelehnten Wert.
+
 ### Extended-Werte lassen sich nicht bearbeiten
 
 Nur **LFO Retrigger** besitzt einen bestätigten Schreibpfad. Alle anderen Extended-Controls sind schreibgeschützt. `Extended lesen` verlangt aktivierte Layer, aktive Verbindung und kein Pattern-Playback.

@@ -267,7 +267,7 @@ Wenn dir der aktuelle Klang deiner TB-3 gefällt, holst du ihn mit Receive in de
 ### steps
 
 1. Verbinde die TB-3, warte auf die bestätigte Identität und stoppe die Wiedergabe.
-2. Klicke Receive, um die Klangwerte von der TB-3 auf den Rechner zu holen. Bei ungespeicherten Änderungen fragt der Editor vorher. Warte auf die Abschlussmeldung `Receive OK … im Editor, noch nicht gespeichert`.
+2. Klicke Receive, um die Klangwerte von der TB-3 auf den Rechner zu holen. Bei lokalen Änderungen, die noch nicht gespeichert sind, fragt der Editor vorher; Änderungen am Gerät selbst übernimmt Receive ohne Rückfrage. Warte auf die Abschlussmeldung `Receive OK … im Editor, noch nicht gespeichert`.
 3. Klicke Save oder Save As, um den Sound als neues Preset in der Library zu speichern. Bis dahin zeigt der Dirty-Punkt ungespeicherte Änderungen, und Load fragt vor dem Ersetzen. Ein gespeicherter empfangener Patch kann Partial sein.
 
 ## patch-find
@@ -728,7 +728,7 @@ Wenn sich ein Fehler wiederholen lässt, sammle Informationen für die Fehlersuc
 
 1. Starte die EXE mit --diagnostics und stelle den Fehler mit möglichst wenigen Schritten nach. Hardware-Playback erfordert eine ausdrückliche Freigabe.
 2. Prüfe im Inspector Trust, Herkunft, Pending, Referenz und Konflikte. Lies MIDI Monitor bei Bedarf mit Raw expert mode für Protokolldetails.
-3. Wähle Export diagnostics, um capability-report.txt und session-log.txt im Anwendungsdatenordner zu speichern. Damit kann der Support die verfügbaren Funktionen und den Ablauf nachvollziehen. Bei wiederholter Zeitüberschreitung (Timeout) kann die Diagnose-Einstellung Read timeout relevant sein.
+3. Wähle Export diagnostics, um capability-report.txt und session-log.txt im Anwendungsdatenordner zu speichern. Der Dialog zeigt den vollständigen Ordner; mit Pfad kopieren oder Ordner öffnen gelangst du direkt zu den Dateien. Damit kann der Support die verfügbaren Funktionen und den Ablauf nachvollziehen. Bei wiederholter Zeitüberschreitung (Timeout) kann die Diagnose-Einstellung Read timeout relevant sein.
 4. Notiere Version, Windows-Version, Verkabelung, Schritte und Status. Prüfe das Log auf private Daten, bevor du es weitergibst.
 
 ## transfer-help
