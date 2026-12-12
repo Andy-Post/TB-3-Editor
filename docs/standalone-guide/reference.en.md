@@ -59,12 +59,12 @@ Open ports alone are not a confirmed device. If the chip says `Not a TB-3` or id
 | `TB-3 EDITOR` | Product label. |
 | Device chip | `No device`, `Ports open · identity pending`, `TB-3` or `Not a TB-3`. Only confirmed `TB-3` authorizes writes. |
 | `Live-Edit` (`Live` in Mini) | Switches between view-only selection and deliberate individual parameter writes. Off at every startup. |
-| Patch name | Name used by `Save` and `Receive`. |
+| Patch name | Name used by `Save`. `Receive` proposes its own name (`TB-3 Receive <date time>`). |
 | Dirty dot | At least one value differs from the current saved reference. Hover for an explanation. |
 | `Save` | Saves the working state to its confirmed working reference; without a valid reference it behaves like `Save As`. Sends nothing. |
 | `Save As` (`As` in Mini) | Always creates a new file from the working state with a free, name-independent ID. |
 | `Send` | **Disabled in this build.** Whole-patch transfer is locked in both UI and engine. |
-| `Receive` | Reads all official readable blocks and saves one patch only after a complete read. |
+| `Receive` | Takes the hardware sound into the editor: reads all official readable blocks and sets them as the working state. No file is created; only `Save`/`Save As` creates a new preset. |
 | `Settings` | Opens Device; available in the Full layout. Device is always available in the navigation. |
 | Status pill | Synchronization/connection summary; a dot with tooltip in Mini. |
 | Global transport row | Start/Stop, playback status and source selection: `TB-3 · interner Sequencer`, `Pattern Lab · Quelle A` or `Pattern Lab · Kandidat B`. B is enabled only when it exists. |
@@ -174,17 +174,19 @@ Saving is local only and sends nothing to the TB-3. New IDs are random and indep
 ### Receive a patch from the TB-3
 
 1. Stop Pattern Lab playback.
-2. Enter a name for the received patch.
+2. With unsaved changes the editor asks first, because Receive replaces the working state.
 3. Choose **Receive** and wait for the completion dialog.
-4. Only a complete official-block read produces a new `patch-…` file. An incomplete read or disconnect saves nothing.
-5. The new patch appears selected in **Library**.
+4. After a complete read the hardware sound is in the editor, with the proposed name `TB-3 Receive <date time>` and the dirty dot. Receive creates no file; an incomplete read or disconnect reports an error.
+5. Choose **Save** or **Save As** to store it as a new preset. A preset loaded before is not replaced.
 
-Because some live CC values cannot be read through RQ1, the patch may be marked `Partial`. This is an information-completeness label, not a failed audio transfer.
+Because some live CC values cannot be read through RQ1, the saved patch may be marked `Partial`. This is an information-completeness label, not a failed audio transfer.
 
 ### Load and compare
 
 - Select a patch to see its `Complete`/`Partial` status and a read-only comparison: `patch / working / trust`.
-- **Load locally** validates and loads the patch into the editor without sending anything.
+- **Load** validates the patch and makes it the working state (target). With unsaved changes Load asks first; Cancel changes nothing. In the product build Load sends nothing; the status line reports `TB-3 unverändert`.
+- In the acceptance build ([Tests](testing.md#ux-001--ux-002--presetverwaltung)) Load asks once and then transfers with read-back verification. The result names verified blocks and the EFFECT target state. Older presets without an EFFECT target leave the device assignment unchanged.
+- A received and saved patch is named `TB-3 Receive <date time>` unless you change the proposal. Equally named presets are listed with origin, date and ID tail; `Save As` under an existing name asks first.
 - Values not present in the loaded patch remain as they are but have no patch reference. They are not replaced with invented defaults.
 - After loading, edit individual values through Live-Edit. Whole-patch Send remains unavailable.
 
@@ -476,7 +478,7 @@ Before editing or playing through hardware:
 - Wait for confirmed `TB-3` identity.
 - Keep Live-Edit off except for deliberate changes.
 - Treat Extended Layer as experimental.
-- Remember that Save and Load locally do not send, while Live-Edit writes individual values immediately.
+- Remember that Save never sends and Load sends nothing in the product build, while Live-Edit writes individual values immediately.
 - Do not rely on Send: it is locked.
 - Stop playback before Receive/Read all.
 - For TB-3 internal-sequencer transport, set the instrument to `MIDI Clock Source = AUTO` and make the editor the only clock master. Do not simultaneously drive the same notes/clock from a DAW.

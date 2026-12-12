@@ -8,6 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(TB3_BUILD_APP "Build the JUCE 9 standalone application" ON)
 option(TB3_FETCH_JUCE "Fetch JUCE 9.0.2 when no local JUCE package is available" ON)
+option(TB3_PATCH_TRANSFER_ACCEPTANCE "UX-001 acceptance build: release the whole-patch transfer (Load/Send). Never for releases." OFF)
 
 # Source commit as seen at configure time (reconfigure after a new commit).
 set(TB3_SOURCE_COMMIT "unknown")
@@ -134,6 +135,11 @@ if(TB3_BUILD_APP)
         app/PatternLabController.cpp
         app/PatternLabComponent.cpp)
     target_include_directories(TB3Editor PRIVATE include app)
+    # Only Main.cpp sees the switch, so toggling it rebuilds one file and relinks.
+    if(TB3_PATCH_TRANSFER_ACCEPTANCE)
+        set_source_files_properties(app/Main.cpp PROPERTIES COMPILE_DEFINITIONS TB3_PATCH_TRANSFER_ACCEPTANCE=1)
+        message(WARNING "TB3_PATCH_TRANSFER_ACCEPTANCE=ON: acceptance build with released whole-patch transfer")
+    endif()
     target_link_libraries(TB3Editor PRIVATE
         tb3_core
         juce::juce_audio_devices

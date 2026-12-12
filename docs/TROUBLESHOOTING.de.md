@@ -86,9 +86,9 @@ Die Identity-Antwort wurde nicht als unterstützte Roland AIRA TB-3 validiert. T
 
 Stoppe Playback und warte den aktuellen Verbindungs-/Lesevorgang ab. `Receive` verlangt zusätzlich den Zustand Connected.
 
-### Receive ist unvollständig und speichert keinen Patch
+### Receive ist unvollständig
 
-Das ist beabsichtigt. Ein neuer `patch-…`-Patch entsteht nur, wenn alle offiziellen Blöcke im selben Leseyklus gültig antworten.
+Das ist beabsichtigt. Receive speichert nie eine Datei; Erfolg meldet es nur, wenn alle offiziellen Blöcke im selben Lesezyklus gültig antworten. Bereits gelesene Werte stehen wie bei `Read all readable` im Editor.
 
 - Prüfe Status-/Detailtext auf den fehlgeschlagenen Block.
 - Halte die Verbindung stabil und versuche es erst nach Ende des vorherigen Versuchs erneut.
@@ -133,7 +133,15 @@ Lies zuerst das Gerät. Slotnamen/-bereiche können ohne bekannten Typ nicht sic
 
 ### Live-Edit änderte nur einen Wert statt des ganzen Patches
 
-Das ist korrekt. Live-Edit schreibt einzelne Parameter. `Load locally` sendet nichts, und Gesamtpatch-`Send` ist in diesem Build gesperrt.
+Das ist korrekt. Live-Edit schreibt einzelne Parameter. `Load` sendet im Produktbuild nichts, und Gesamtpatch-`Send` ist in diesem Build gesperrt.
+
+### Ein Sound steht zweimal mit gleichem Namen in der Library
+
+Bis zu UX-002 speicherte `Receive` den Gerätesound unter dem Namen des zuvor nur lokal geladenen Presets. Der zweite Eintrag zeigt deshalb den tatsächlichen Hardwarezustand (z. B. EFX1 Bypass statt Tremolo). Beide Dateien sind intakt. Vergleiche sie in der Library, benenne den Hardware-Eintrag um oder verschiebe ihn in den Papierkorb. Receive übernimmt den Sound jetzt nur in den Editor (Namensvorschlag `TB-3 Receive <Datum Uhrzeit>`); erst `Save`/`Save As` legt ein neues Preset an, nie über dem zuvor geladenen.
+
+### Receive hat keinen Library-Eintrag angelegt
+
+Das ist korrekt. Receive übernimmt den Hardware-Sound nur in den Editor. Mit **Save** oder **Save As** speicherst du ihn als neues Preset. Bis dahin ist der Dirty-Punkt sichtbar, und Load oder ein weiteres Receive fragen vor dem Ersetzen.
 
 ### Extended-Werte lassen sich nicht bearbeiten
 

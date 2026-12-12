@@ -7,6 +7,7 @@
 #include "MidiPortSelection.h"
 #include "PatternLabComponent.h"
 #include "PatternLabController.h"
+#include "PresetWorkflow.h"
 #include "ReceiveFlow.h"
 #include "SaveFlow.h"
 #include "studio/core/StateStore.h"
@@ -191,6 +192,9 @@ class MainComponent final : public juce::Component, private juce::Timer {
 public:
     explicit MainComponent(bool diagnosticsMode = false);
     ~MainComponent() override;
+    // UX-001 acceptance build only (CMake TB3_PATCH_TRANSFER_ACCEPTANCE): releases the
+    // whole-patch transfer used by Load and Send. The product build never calls it.
+    void releasePatchTransferForAcceptance();
     void paint(juce::Graphics& graphics) override;
     void resized() override;
 
@@ -225,11 +229,15 @@ private:
     void saveMetadata();
     void clearPatchReference();
     void adoptPatchReference(const tb3::library::LibraryEntry& entry);
+    // Unsaved = a dirty value or a received sound not yet stored (same rule as the dirty dot).
+    [[nodiscard]] bool workingStateUnsaved() const;
     [[nodiscard]] tb3::library::PatchMetadata metadataFromEditors() const;
     void showLibraryStatus(const juce::String& message, const juce::String& detail = {}, bool error = false);
     void restoreRecoveryAtStartup();
     void autosave();
     void sendPatch();
+    // Starts the verified whole-patch transfer of `patch` (Send and the transfer step of Load).
+    void transferPatch(const tb3::library::Patch& patch, const juce::String& label);
     void refreshSendFeedback();
     [[nodiscard]] static juce::String sendLockedTooltip();
     void receivePatch();
@@ -299,7 +307,7 @@ private:
     juce::TextEditor notes_;
     juce::ToggleButton favorite_ {"Favorite"};
     juce::ToggleButton favoritesOnly_ {"Favorites only"};
-    juce::TextButton loadButton_ {"Load locally"};
+    juce::TextButton loadButton_ {"Load"};
     juce::TextButton renameButton_ {"Rename"};
     juce::TextButton duplicateButton_ {"Duplicate"};
     juce::TextButton trashButton_ {"Trash"};
@@ -366,6 +374,11 @@ private:
     std::vector<studio::core::ParameterId> lastSendUnreadable_;
     bool sendFeedbackLogged_ {false};
     bool sendVerifyAborted_ {false}; // H4: connection lost while sent blocks waited for read-back
+    // UX-001: what the running transfer is ("Send" or "Load '<name>'") and, for Load, the preset
+    // whose EFFECT target is reported with the result.
+    juce::String transferLabel_;
+    std::optional<tb3::library::Patch> loadTransferPatch_;
+    bool patchTransferAcceptance_ {false};
     studio::core::TimePoint readAllStartedAt_ {};
     int autosaveTicks_ {0};
     bool autosaveFailing_ {false};
@@ -377,9 +390,16 @@ private:
     std::filesystem::path referencePatchPath_;
     std::string referencePatchDigest_;
     tb3::library::PatchMetadata workingMetadata_;
+    // UX-001: a received device sound lives only in the editor until Save / Save As stores it.
+    bool receivedUnsaved_ {false};
     std::function<bool(const juce::String&)> confirmReplace_;
     std::function<bool(const juce::String&)> confirmTrash_;
     std::function<bool(const juce::String&)> confirmRestoreKeepBoth_;
+    std::function<bool(const juce::String&)> confirmDuplicateName_;     // UX-002
+    std::function<bool(const juce::String&)> confirmReceiveReplaces_;   // UX-001
+    std::function<bool(const juce::String&)> confirmLoadTransfer_;      // UX-001
+    std::function<bool(const juce::String&)> confirmLoadReplaces_;      // UX-001: Load over unsaved changes
+    std::function<void(bool, const juce::String&)> showReceiveResult_; // completion dialog (tests replace it)
     tb3::ui::AutoReconnectPolicy reconnectPolicy_;
     bool sheetVisible_ {false};
     double testHostPhase_ {0.0};

@@ -863,6 +863,11 @@ std::size_t Tb3Engine::restoreRecovery(const library::RecoverySnapshot& snapshot
     return entries.size();
 }
 
+void Tb3Engine::adoptObservedEffectAssignment() {
+    workingEffectAssignment_.reset();
+    if (effectAssignment_.status == EffectAssignmentStatus::Observed) workingEffectAssignment_ = effectAssignment_.parameterId;
+}
+
 void Tb3Engine::adoptSavedReference(const library::Patch& patch) {
     processInbound();
     const auto adopt = [&](const std::map<core::ParameterId, int>& values) {

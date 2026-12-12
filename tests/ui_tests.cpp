@@ -5,6 +5,7 @@
 #include "MidiPortSelection.h"
 #include "ParameterEdit.h"
 #include "ReadAllFeedback.h"
+#include "PresetWorkflow.h"
 #include "ReceiveFlow.h"
 #include "SaveFlow.h"
 #include "SendFeedback.h"
@@ -18,6 +19,9 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <set>
+#include <iterator>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 
@@ -165,7 +169,7 @@ void readAllFeedbackReportsBlocksAndNonRq1Unknowns() {
 }
 
 
-void receiveRunsReadAllOnceThenSavesOnePatch() {
+void receiveRunsReadAllOnceWithoutFile() {
     studio::midi::FakeMidiTransport transport;
     studio::core::StateStore state;
     studio::diagnostics::SessionLog log;
@@ -205,14 +209,14 @@ void receiveRunsReadAllOnceThenSavesOnePatch() {
     engine.tick();
     require(engine.writesAllowed(), "identity was not confirmed");
 
-    // Successful receive: exactly one Read-all run, patch saved only after it finished.
+    // Successful receive: exactly one Read-all run; the result is the working state, never a file.
     const auto sentBefore = transport.sent().size();
     expectedRq1.clear();
     require(flow.start(engine, true) && flow.active(), "Receive did not start the read-all path");
     require(engine.connectionState() == studio::core::ConnectionState::Reading, "Receive did not use startInitialRead");
     require(!flow.start(engine, true), "Receive restarted while its own read was running");
-    require(!flow.poll(engine, state, library, true, "Untitled", "received-1") && patchCount() == 0,
-            "Receive saved a patch before the read finished");
+    require(!flow.poll(engine, state, library, true, "Untitled") && patchCount() == 0,
+            "Receive wrote a patch before the read finished");
     answer(100);
     const auto allSent = transport.sent();
     const auto sent = std::vector(allSent.begin() + static_cast<std::ptrdiff_t>(sentBefore), allSent.end());
@@ -220,29 +224,27 @@ void receiveRunsReadAllOnceThenSavesOnePatch() {
             "Receive did not send exactly the official Read-all RQ1s (or sent a write)");
 
     // The complete block read is followed by exactly one read-only EFFECT target RQ1.
-    require(!flow.poll(engine, state, library, true, "Untitled", "received-1") && flow.active() && patchCount() == 0,
+    require(!flow.poll(engine, state, library, true, "Untitled") && flow.active() && patchCount() == 0,
             "Receive did not wait for the EFFECT target read");
     require(transport.sent().size() == sentBefore + sent.size() + 1
                 && transport.sent().back() == tb3::protocol::encodeRq1(tb3::protocol::defaultDeviceId, {{0x10, 0x00, 0x14, 0x06}}, 2),
             "Receive did not send exactly one EFFECT target RQ1 after the block reads");
     answer(1);
-    const auto outcome = flow.poll(engine, state, library, true, "Untitled", "received-1");
-    require(outcome && outcome->patch && outcome->patch->deviceData.effectAssignment == std::optional<std::uint8_t>(0),
-            "Receive did not store the read EFFECT target");
-    require(outcome && outcome->result == tb3::ui::ReceiveResult::Saved && !flow.active(), "complete receive not saved");
+    const auto outcome = flow.poll(engine, state, library, true, "Untitled");
+    require(outcome && outcome->patch && outcome->patch->deviceData.effectAssignment == std::optional<std::uint8_t>(0)
+                && engine.workingEffectAssignment() == std::optional<std::uint8_t>(0),
+            "Receive did not take the read EFFECT target into the working state");
+    require(outcome && outcome->result == tb3::ui::ReceiveResult::Received && !flow.active(), "complete receive not reported");
     require(outcome->summary.blocksRead == 4 && outcome->summary.unknownRq1Readable == 0,
             "Receive summary does not reflect the complete read");
-    require(patchCount() == 1 && outcome->entry && outcome->patch
-                && library.verify(outcome->entry->sourcePath, outcome->entry->digest).patch.completeness == tb3::library::Completeness::Partial
-                && outcome->patch->metadata.id == outcome->entry->patch.metadata.id
-                && outcome->patch->metadata.id != "received-1",
-            "Receive did not store exactly one patch under a new independent id");
-    require(!flow.poll(engine, state, library, true, "Untitled", "received-2") && patchCount() == 1,
-            "Receive stored a second patch after completion");
-    require(tb3::ui::receiveStatusText(*outcome).find("gespeichert") != std::string::npos
-                && tb3::ui::receiveStatusText(*outcome).find("nicht") == std::string::npos
-                && tb3::ui::receiveDetailText(*outcome).find(outcome->patch->metadata.id) != std::string::npos,
-            "Receive success feedback is missing");
+    require(patchCount() == 0 && outcome->patch->completeness == tb3::library::Completeness::Partial
+                && outcome->patch->metadata.name == "Untitled",
+            "Receive wrote a library file (only Save / Save As may)");
+    require(!flow.poll(engine, state, library, true, "Untitled") && patchCount() == 0,
+            "Receive reported or stored twice");
+    require(tb3::ui::receiveStatusText(*outcome).find("noch nicht gespeichert") != std::string::npos
+                && tb3::ui::receiveDetailText(*outcome).find("Save oder Save As") != std::string::npos,
+            "Receive feedback does not say that nothing was saved yet");
     require(transport.sent().size() == sentBefore + sent.size() + 1, "Receive sent MIDI after completion");
 
     // Incomplete read: the last block times out, nothing is stored, no success message.
@@ -253,18 +255,18 @@ void receiveRunsReadAllOnceThenSavesOnePatch() {
         engine.tick(pending->deadline + std::chrono::milliseconds(1));
     }
     engine.tick();
-    const auto incomplete = flow.poll(engine, state, library, true, "Untitled", "received-3");
-    require(incomplete && incomplete->result == tb3::ui::ReceiveResult::Incomplete && patchCount() == 1,
+    const auto incomplete = flow.poll(engine, state, library, true, "Untitled");
+    require(incomplete && incomplete->result == tb3::ui::ReceiveResult::Incomplete && patchCount() == 0,
             "incomplete receive stored a patch");
-    require(tb3::ui::receiveStatusText(*incomplete).find("nicht gespeichert") != std::string::npos
+    require(tb3::ui::receiveStatusText(*incomplete).find("nichts gespeichert") != std::string::npos
                 && tb3::ui::receiveDetailText(*incomplete).find("unvollst") != std::string::npos,
             "incomplete receive reported success");
 
     // Connection loss while reading: aborted, nothing stored.
     require(flow.start(engine, true), "third Receive did not start");
     engine.disconnect();
-    const auto aborted = flow.poll(engine, state, library, false, "Untitled", "received-4");
-    require(aborted && aborted->result == tb3::ui::ReceiveResult::Aborted && patchCount() == 1 && !flow.active(),
+    const auto aborted = flow.poll(engine, state, library, false, "Untitled");
+    require(aborted && aborted->result == tb3::ui::ReceiveResult::Aborted && patchCount() == 0 && !flow.active(),
             "aborted receive stored a patch");
     require(tb3::ui::receiveStatusText(*aborted).find("abgebrochen") != std::string::npos,
             "aborted receive feedback is missing");
@@ -275,13 +277,156 @@ void receiveRunsReadAllOnceThenSavesOnePatch() {
     const auto readAllStartedAt = studio::core::Clock::now();
     engine.startInitialRead();
     answer(100);
-    require(tb3::ui::summarizeReadAll(registry, state, false, readAllStartedAt).blocksRead == 4 && patchCount() == 1,
+    require(tb3::ui::summarizeReadAll(registry, state, false, readAllStartedAt).blocksRead == 4 && patchCount() == 0,
             "Read all readable regressed or stored a patch");
 
     std::filesystem::remove_all(libraryRoot);
-    std::cout << "PASS Receive runs Read all once, then saves one patch\n";
+    std::cout << "PASS Receive runs Read all once and takes the sound into the editor without a file\n";
 }
 
+
+// UX-002 root cause (docs/state-model.md): Load only set the working state, Receive then read the
+// device into it and stored a new file under the loaded preset's name. Now Receive writes no file;
+// the received sound gets its own unique proposed name, no saved reference and the device's EFFECT
+// target, so Save creates a new preset and the loaded preset's file is never touched.
+void ux002ReceiveAfterLocalLoadKeepsPresetsApart() {
+    studio::midi::FakeMidiTransport transport;
+    studio::core::StateStore state;
+    studio::diagnostics::SessionLog log;
+    studio::diagnostics::CapabilityReport capabilities;
+    tb3::engine::Tb3Engine engine {transport, state, log, capabilities};
+    const auto libraryRoot = std::filesystem::temp_directory_path()
+        / ("tb3_ui_ux002_" + std::to_string(studio::core::Clock::now().time_since_epoch().count()));
+    std::filesystem::remove_all(libraryRoot);
+    tb3::library::PatchLibrary library {libraryRoot};
+    const auto answerAll = [&](std::uint8_t fill) {
+        for (int guard = 0; auto pending = engine.pendingRequest(); ++guard) {
+            require(guard < 40, "read queue did not drain");
+            std::vector<std::uint8_t> data(pending->size, fill);
+            transport.inject(tb3::protocol::encodeDt1(tb3::protocol::defaultDeviceId, pending->address, data));
+        }
+        engine.tick();
+    };
+    require(engine.connect("fake-in", "fake-out"), "fake connect failed");
+    answerAll(0);
+
+    // A saved preset with a value the device does not have (the TB-3 plays drive 0).
+    auto preset = engine.captureCurrentPatch({}, "Acid Bass");
+    preset.deviceData.officialValues["distortion-drive"] = 101;
+    preset.deviceData.rawBlocks.clear();
+    preset.deviceData.effectAssignment = 0x36; // the TB-3's target is not read in this test (no identity)
+    const auto saved = library.create(preset);
+    require(saved.patch.metadata.createdAt.size() == 20 && saved.patch.metadata.createdAt.back() == 'Z',
+            "UX-002: a new library file carries no creation time");
+    std::string fileBefore;
+    {
+        std::ifstream in(saved.sourcePath, std::ios::binary);
+        fileBefore.assign(std::istreambuf_iterator<char>(in), {});
+    }
+    engine.loadPreset(saved.patch); // local only: zero MIDI writes
+    require(state.get("distortion-drive").workingValue == std::optional(101), "local load did not set the target");
+
+    // Receive: the device value replaces the working value (StateStore::observe) ...
+    tb3::ui::ReceiveFlow flow;
+    require(flow.start(engine, true), "Receive did not start");
+    answerAll(0);
+    const auto outcome = flow.poll(engine, state, library, true, "TB-3 Receive 2026-12-12 15:03");
+    require(outcome && outcome->result == tb3::ui::ReceiveResult::Received, "Receive after local load failed");
+    require(state.get("distortion-drive").workingValue == std::optional(0),
+            "UX-002 data path: the read did not put the device value into the working state");
+    // ... but nothing is written, and the proposal is a name of its own, never a second "Acid Bass".
+    require(library.search("").size() == 1 && outcome->patch->metadata.name == "TB-3 Receive 2026-12-12 15:03"
+                && tb3::ui::receivedOrigin(outcome->patch->metadata),
+            "UX-002: Receive wrote a file or proposed the loaded preset's name");
+    require(state.get("distortion-drive").dirty, "UX-002: the received sound looks saved");
+    require(!engine.workingEffectAssignment(), "UX-002: the loaded preset's EFFECT target survived Receive");
+    {
+        std::ifstream in(saved.sourcePath, std::ios::binary);
+        require(std::string(std::istreambuf_iterator<char>(in), {}) == fileBefore, "UX-002: Receive changed the loaded preset file");
+    }
+    // Save (Save As path, no reference) creates the received preset; then it is the reference.
+    const auto stored = tb3::ui::createPatchAndAdoptReference(engine, library,
+                                                              engine.captureCurrentPatch({}, outcome->patch->metadata.name));
+    require(stored.saved && stored.entry->patch.metadata.id != saved.patch.metadata.id
+                && !stored.entry->patch.deviceData.effectAssignment && !state.get("distortion-drive").dirty,
+            "UX-002: saving the received sound did not create an independent preset");
+    {
+        std::ifstream in(saved.sourcePath, std::ios::binary);
+        require(std::string(std::istreambuf_iterator<char>(in), {}) == fileBefore, "UX-002: Save changed the loaded preset file");
+    }
+    // A second Receive in the same minute proposes "(2)".
+    require(flow.start(engine, true), "second Receive did not start");
+    answerAll(0);
+    const auto second = flow.poll(engine, state, library, true, "TB-3 Receive 2026-12-12 15:03");
+    require(second && second->patch && second->patch->metadata.name == "TB-3 Receive 2026-12-12 15:03 (2)",
+            "UX-002: equally timed Receives are not told apart");
+
+    // Deliberate duplicates stay distinguishable in the list; unique names stay bare.
+    const auto copy = library.duplicate(saved, "Acid Bass");
+    const auto entries = library.searchReport("").entries;
+    const auto names = tb3::ui::libraryDisplayNames(entries);
+    std::set<std::string> distinct(names.begin(), names.end());
+    require(distinct.size() == entries.size(), "UX-002: two library entries look identical");
+    int acid = 0;
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+        if (entries[i].patch.metadata.name != "Acid Bass") {
+            require(names[i] == entries[i].patch.metadata.name, "UX-002: a unique name was decorated");
+            continue;
+        }
+        ++acid;
+        const auto& id = entries[i].patch.metadata.id;
+        require(names[i].rfind("Acid Bass \xC2\xB7 Editor ", 0) == 0 && names[i].ends_with(id.substr(id.size() - 6)),
+                ("UX-002: duplicate entry without origin and id: " + names[i]).c_str());
+    }
+    require(acid == 2 && copy.patch.metadata.id != saved.patch.metadata.id, "duplicate fixture missing");
+    require(tb3::ui::patchNameTaken("Acid Bass", entries) && !tb3::ui::patchNameTaken("Acid Bass", {saved}, saved.sourcePath),
+            "patchNameTaken ignores the excluded file");
+    require(tb3::ui::receiveBaseName(0).rfind("TB-3 Receive 19", 0) == 0, "receive base name format");
+    std::filesystem::remove_all(libraryRoot);
+    std::cout << "PASS UX-002 Receive after a local Load proposes its own preset, Save keeps the loaded one, duplicates stay apart\n";
+}
+
+// UX-001: Load transfers only where the build released it, the TB-3 is confirmed and nothing else runs.
+void ux001LoadTransferModes() {
+    studio::midi::FakeMidiTransport transport;
+    studio::core::StateStore state;
+    studio::diagnostics::SessionLog log;
+    studio::diagnostics::CapabilityReport capabilities;
+    tb3::engine::Tb3Engine engine {transport, state, log, capabilities};
+    using tb3::ui::LoadTransfer;
+    require(tb3::ui::loadTransfer(engine, false) == LoadTransfer::Locked, "Load not locked in the product state");
+    engine.setPatchSendReleased(true);
+    require(tb3::ui::loadTransfer(engine, false) == LoadTransfer::Offline, "Load would transfer without a device");
+    require(engine.connect("fake-in", "fake-out"), "fake connect failed");
+    require(tb3::ui::loadTransfer(engine, true) == LoadTransfer::Offline, "Load would transfer to an unconfirmed device");
+    transport.inject(std::vector<std::uint8_t>{0xf0, 0x7e, 0x10, 0x06, 0x02, 0x41, 0x7b, 0x02, 0x00, 0x00, 0x00, 0x03, 0x01, 0x00, 0xf7});
+    engine.tick();
+    require(tb3::ui::loadTransfer(engine, true) == LoadTransfer::Busy, "Load would transfer during the connect read");
+    for (int guard = 0; auto pending = engine.pendingRequest(); ++guard) {
+        require(guard < 40, "read queue did not drain");
+        transport.inject(tb3::protocol::encodeDt1(tb3::protocol::defaultDeviceId, pending->address,
+                                                  std::vector<std::uint8_t>(pending->size, 0)));
+    }
+    engine.tick();
+    require(tb3::ui::loadTransfer(engine, true) == LoadTransfer::Transfer, "Load does not transfer to a ready TB-3");
+    engine.setPatchSendReleased(false);
+    require(tb3::ui::loadTransfer(engine, true) == LoadTransfer::Locked, "lock does not win over a ready TB-3");
+
+    tb3::library::Patch older;
+    older.metadata.name = "Old";
+    require(tb3::ui::loadEffectTargetText(older, engine, true).find("unver\xC3\xA4ndert") != std::string::npos
+                && tb3::ui::loadConfirmText(older).find("ohne EFFECT-Ziel") != std::string::npos,
+            "older preset without EFFECT target is not reported as leaving the assignment alone");
+    auto withTarget = older;
+    withTarget.deviceData.effectAssignment = 0x36;
+    require(tb3::ui::loadEffectTargetText(withTarget, engine, false) == "EFFECT-Ziel folgt"
+                && tb3::ui::loadEffectTargetText(withTarget, engine, true).find("NICHT") != std::string::npos,
+            "unconfirmed EFFECT target looks confirmed");
+    require(tb3::ui::loadLocalStatusText(LoadTransfer::Locked, "Old").find("TB-3 unver\xC3\xA4ndert") != std::string::npos
+                && tb3::ui::loadLocalStatusText(LoadTransfer::Locked, "Old").find("Hardware-Abnahme") != std::string::npos,
+            "locked Load does not say that the TB-3 is unchanged");
+    std::cout << "PASS UX-001 Load transfer modes and EFFECT target wording\n";
+}
 
 void receiveAndSaveNeverReportSavedOnFileErrors() {
     // R2 F07 / R11: a library write failure after a complete read is not "Saved".
@@ -309,16 +454,12 @@ void receiveAndSaveNeverReportSavedOnFileErrors() {
     library.setFaultInjectorForTesting([](tb3::library::SaveStage stage) { return stage != tb3::library::SaveStage::Write; });
     require(flow.start(engine, true), "Receive did not start");
     answerAll();
-    const auto outcome = flow.poll(engine, state, library, true, "Untitled", "received-fail");
-    require(outcome && outcome->result == tb3::ui::ReceiveResult::SaveFailed && !outcome->patch,
-            "R11: Receive reported Saved although the library write failed");
-    require(library.search("").empty() && !std::filesystem::exists(libraryRoot / "received-fail.tb3patch"),
-            "failed Receive save left a patch file");
-    const auto status = tb3::ui::receiveStatusText(*outcome);
-    require(status.find("nicht gespeichert") != std::string::npos && status.find("Receive OK") == std::string::npos,
-            "failed Receive save shows a success status");
-    require(tb3::ui::receiveDetailText(*outcome).find("Speicherfehler") != std::string::npos,
-            "failed Receive save does not explain the file error");
+    const auto outcome = flow.poll(engine, state, library, true, "Untitled");
+    // Receive itself never writes, so a failing library cannot make it report a saved file.
+    require(outcome && outcome->result == tb3::ui::ReceiveResult::Received && library.search("").empty(),
+            "R11: Receive touched the library");
+    require(tb3::ui::receiveStatusText(*outcome).find("noch nicht gespeichert") != std::string::npos,
+            "Receive claims a saved file");
 
     // Explicit Save: no "Saved" and no reference change on error; both only after commit.
     state.setIntended("cutoff", 99, studio::core::ValueSource::Application, true);
@@ -700,8 +841,10 @@ int main() {
         juce::ScopedJuceInitialiser_GUI juce;
         readAllFeedbackReportsBlocksAndNonRq1Unknowns();
         sendFeedbackNamesVerifiedBlocksAndUnreadableValuesSeparately();
-        receiveRunsReadAllOnceThenSavesOnePatch();
+        receiveRunsReadAllOnceWithoutFile();
         receiveAndSaveNeverReportSavedOnFileErrors();
+        ux002ReceiveAfterLocalLoadKeepsPresetsApart();
+        ux001LoadTransferModes();
         midiMonitorFollowsNewestEventsWithoutBacklog();
         portRefreshKeepsChosenPortByIdentifier();
         portRefreshKeepsOpenConnectionOnChosenPorts();

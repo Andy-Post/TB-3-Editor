@@ -104,7 +104,7 @@ Extended Layer zeigt zusätzliche Einstellungen für Filter (VCF) und automatisc
 
 - [Arbeitsstand als Patch speichern](#task-patch-save)
 - [Patch von der TB-3 übernehmen](#task-patch-receive)
-- [Patches finden, vergleichen und lokal laden](#task-patch-find)
+- [Patches finden, vergleichen und laden](#task-patch-find)
 - [Patches benennen, markieren und duplizieren](#task-patch-metadata)
 - [Patch in den Papierkorb legen und zurückholen](#task-patch-restore)
 - [Patch-Dateien sichern und Sitzung wiederherstellen](#task-data-recovery)
@@ -125,22 +125,22 @@ Speichere einen gelungenen Sound als Patch, also als Klangvorgabe auf dem Rechne
 
 #### Patch von der TB-3 übernehmen
 
-Wenn dir der aktuelle Klang deiner TB-3 gefällt, kannst du mit Receive die auslesbaren Einstellungen als neuen Patch auf dem Rechner festhalten. Erst nach vollständigem Lesen der offiziellen Datenblöcke wird eine Datei angelegt.
+Wenn dir der aktuelle Klang deiner TB-3 gefällt, holst du ihn mit Receive in den Editor. Receive liest die offiziellen Datenblöcke und übernimmt die auslesbaren Einstellungen als Arbeitsstand, legt aber noch keine Datei an. Der Patch-Name schlägt `TB-3 Receive <Datum Uhrzeit>` vor, nie den Namen eines zuvor geladenen Presets. Erst Save oder Save As speichert den Sound als neues Preset; ein zuvor geladenes Preset wird dabei nicht überschrieben.
 
 1. Verbinde die TB-3, warte auf die bestätigte Identität und stoppe die Wiedergabe.
-2. Klicke Receive, um die Klangwerte von der TB-3 auf den Rechner zu holen. Warte auf die Abschlussmeldung, bevor du nach dem neuen Patch suchst.
-3. Suche den neuen Eintrag in Library. Unvollständige Reads, ungültige Daten oder ein Timeout legen keine Datei an. Ein erfolgreicher Patch kann Partial sein.
+2. Klicke Receive, um die Klangwerte von der TB-3 auf den Rechner zu holen. Bei ungespeicherten Änderungen fragt der Editor vorher. Warte auf die Abschlussmeldung `Receive OK … im Editor, noch nicht gespeichert`.
+3. Klicke Save oder Save As, um den Sound als neues Preset in der Library zu speichern. Bis dahin zeigt der Dirty-Punkt ungespeicherte Änderungen, und Load fragt vor dem Ersetzen. Ein gespeicherter empfangener Patch kann Partial sein.
 
 <a id="task-patch-find"></a>
 
-#### Patches finden, vergleichen und lokal laden
+#### Patches finden, vergleichen und laden
 
-Finde beispielsweise deinen Lieblingsbass, vergleiche ihn mit den gerade angezeigten Einstellungen und lade ihn zur Vorbereitung in den Editor. Load locally verändert nicht den Klang am Instrument.
+Finde beispielsweise deinen Lieblingsbass, vergleiche ihn mit den gerade angezeigten Einstellungen und lade ihn mit Load. Load macht den Patch zum Arbeitsstand (Sollzustand). Solange der Gesamtpatch-Transfer nicht freigegeben ist, bleibt der Klang am Instrument unverändert, und die Statuszeile meldet `TB-3 unverändert`.
 
 1. Suche in Library nach Name, Kategorie, Tags oder Notes.
 2. Schränke die Treffer bei Bedarf mit Favorites only ein.
 3. Wähle einen Patch. Der Vergleich zeigt nur Unterschiede: Patch ist der gespeicherte Klangwert, Working der aktuell im Editor stehende Wert, Trust sein Bestätigungsstatus. So erkennst du beispielsweise einen anderen Cutoff-Wert.
-4. Wähle Load locally, um die bekannten Werte nach Validierung lokal zu übernehmen. Es wird kein MIDI gesendet. Fehlende Werte bleiben unverändert und ohne Patch-Referenz.
+4. Wähle Load, um die bekannten Werte nach Validierung zu übernehmen. Fehlende Werte bleiben unverändert und ohne Patch-Referenz. Bei ungespeicherten Änderungen fragt Load vorher; Abbrechen ändert nichts. Im Produktbuild wird kein MIDI gesendet. Nur ein Abnahmebuild fragt, ob der Patch auf die TB-3 übertragen werden soll, und prüft ihn danach per Rücklesung.
 
 <a id="task-patch-metadata"></a>
 
@@ -521,12 +521,12 @@ Geöffnete Ports allein bestätigen das Gerät nicht. Bei `Not a TB-3` oder auss
 | `TB-3 EDITOR` | Produktbezeichnung. |
 | Geräte-Chip | `No device`, `Ports open · identity pending`, `TB-3` oder `Not a TB-3`. Nur bestätigtes `TB-3` erlaubt Writes. |
 | `Live-Edit` (`Live` in Mini) | Wechselt zwischen Auswahl ohne Schreiben und bewussten Einzelparameter-Writes. Bei jedem Start aus. |
-| Patch-Name | Von `Save` und `Receive` verwendeter Name. |
+| Patch-Name | Von `Save` verwendeter Name. `Receive` schlägt einen eigenen Namen vor (`TB-3 Receive <Datum Uhrzeit>`). |
 | Dirty-Punkt | Mindestens ein Wert weicht von der aktuellen gespeicherten Referenz ab. Die Erläuterung erscheint per Tooltip. |
 | `Save` | Speichert den Arbeitszustand in der bestätigten Arbeitsreferenz; ohne gültige Referenz wie `Save As`. Sendet nichts. |
 | `Save As` (`As` in Mini) | Legt aus dem Arbeitszustand immer eine neue Datei mit freier, namensunabhängiger ID an. |
 | `Send` | **In diesem Build deaktiviert.** Gesamtpatch-Transfer ist in Oberfläche und Engine gesperrt. |
-| `Receive` | Liest alle offiziell lesbaren Blöcke und speichert erst nach vollständigem Lesen einen Patch. |
+| `Receive` | Übernimmt den Hardware-Sound in den Editor: liest alle offiziell lesbaren Blöcke und setzt sie als Arbeitsstand. Es entsteht keine Datei; erst `Save`/`Save As` legt ein neues Preset an. |
 | `Settings` | Öffnet Device; im Full-Layout verfügbar. Device ist immer in der Navigation erreichbar. |
 | Status-Pill | Synchronisations-/Verbindungsübersicht; in Mini ein Punkt mit Tooltip. |
 | Globale Transportzeile | Start/Stop, Wiedergabestatus und Quellenauswahl: `TB-3 · interner Sequencer`, `Pattern Lab · Quelle A` oder `Pattern Lab · Kandidat B`. B ist nur aktiv, wenn es existiert. |
@@ -636,17 +636,19 @@ Das Speichern ist rein lokal und sendet nichts an die TB-3. Neue IDs werden zuf�
 ### Patch von der TB-3 empfangen
 
 1. Stoppe Pattern-Lab-Playback.
-2. Gib einen Namen für den empfangenen Patch ein.
+2. Bei ungespeicherten Änderungen fragt der Editor zuerst, weil Receive den Arbeitsstand ersetzt.
 3. Wähle **Receive** und warte auf den Abschlussdialog.
-4. Nur ein vollständiger Read der offiziellen Blöcke erzeugt eine neue `patch-…`-Datei. Unvollständiges Lesen oder Disconnect speichert nichts.
-5. Der neue Patch erscheint ausgewählt in **Library**.
+4. Nach vollständigem Read steht der Hardware-Sound im Editor, mit dem Namensvorschlag `TB-3 Receive <Datum Uhrzeit>` und Dirty-Punkt. Receive legt keine Datei an; unvollständiges Lesen oder Disconnect meldet einen Fehler.
+5. Wähle **Save** oder **Save As**, um ihn als neues Preset zu speichern. Ein zuvor geladenes Preset wird dabei nicht ersetzt.
 
-Da einige Live-CC-Werte nicht per RQ1 gelesen werden können, kann der Patch als `Partial` erscheinen. Das ist eine Angabe zur Informationsvollständigkeit, keine fehlgeschlagene Audioübertragung.
+Da einige Live-CC-Werte nicht per RQ1 gelesen werden können, kann der gespeicherte Patch als `Partial` erscheinen. Das ist eine Angabe zur Informationsvollständigkeit, keine fehlgeschlagene Audioübertragung.
 
 ### Laden und vergleichen
 
 - Wähle einen Patch, um `Complete`/`Partial` und den read-only Vergleich `patch / working / trust` zu sehen.
-- **Load locally** validiert und lädt den Patch in den Editor, ohne etwas zu senden.
+- **Load** validiert den Patch und macht ihn zum Arbeitsstand (Sollzustand). Bei ungespeicherten Änderungen fragt Load vorher; Abbrechen ändert nichts. Im Produktbuild sendet Load nichts; die Statuszeile meldet `TB-3 unverändert`.
+- Im Abnahmebuild ([Tests](testing.md#ux-001--ux-002--presetverwaltung)) fragt Load einmal und überträgt dann mit Rücklese-Prüfung. Das Ergebnis nennt geprüfte Blöcke und den Zustand des EFFECT-Ziels. Ältere Presets ohne EFFECT-Ziel lassen die Zuordnung am Gerät unverändert.
+- Ein empfangener und gespeicherter Patch heißt `TB-3 Receive <Datum Uhrzeit>`, sofern du den Vorschlag nicht änderst. Gleichnamige Presets zeigt die Liste mit Herkunft, Datum und ID-Ende; `Save As` unter vorhandenem Namen fragt nach.
 - Im Patch fehlende Werte bleiben unverändert, besitzen aber keine Patch-Referenz. Sie werden nicht durch erfundene Defaults ersetzt.
 - Bearbeite danach einzelne Werte per Live-Edit. Gesamtpatch-Send bleibt nicht verfügbar.
 
@@ -938,7 +940,7 @@ Vor Bearbeitung oder Playback über Hardware:
 - Warte auf bestätigte `TB-3`-Identity.
 - Lasse Live-Edit außer bei bewussten Änderungen aus.
 - Behandle Extended Layer als experimentell.
-- Denke daran: Save und Load locally senden nichts, Live-Edit schreibt Einzelwerte sofort.
+- Denke daran: Save sendet nichts, Load sendet im Produktbuild nichts, Live-Edit schreibt Einzelwerte sofort.
 - Verlasse dich nicht auf Send: Es ist gesperrt.
 - Stoppe Playback vor Receive/Read all.
 - Stelle für TB-3-internen-Sequencer-Transport am Instrument `MIDI Clock Source = AUTO` ein und verwende den Editor als einzigen Clock-Master. Steuere dieselben Noten/Clock nicht gleichzeitig aus einer DAW.
