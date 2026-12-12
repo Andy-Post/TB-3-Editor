@@ -26,7 +26,7 @@ Compared with working only on the TB-3, the editor offers:
 - explicit `Receive`, local-only patch loading and recovery after an interrupted session;
 - Pattern Generator V5 for reproducible variations plus direct editing of both source A and candidate B;
 - persistent A/B patterns, Standard MIDI File import/export and three global playback sources;
-- deliberate safeguards: editing starts in view-only mode, whole-patch `Send` is disabled, and reconnects never replay old changes, notes or transport.
+- deliberate safeguards: editing starts in view-only mode, whole-patch transfers (`Load` with transfer, `Send`) ask first and verify by read-back, and reconnects never replay old changes, notes or transport.
 
 The application does not emulate a TB-3 and does not replace its audio engine. A real TB-3 is required for device editing and hardware playback. Most library and Pattern Lab work can be prepared offline.
 
@@ -92,7 +92,7 @@ macOS, Linux, other Windows/driver combinations, MX-1 AIRA Link and split audio/
 5. Open **Device**, choose the same TB-3 input/output port pair, and select **Connect**.
 6. Wait until the device chip reads **TB-3** and the initial official-block read has finished. Open ports alone do not authorize writes.
 7. Use **Receive** to read and save the current device patch, or open **Pattern Lab** and load an example/MIDI file.
-8. Leave **Live-Edit** off while inspecting. Enable it only for deliberate individual parameter changes. `Send` remains disabled in this build.
+8. Leave **Live-Edit** off while inspecting. Enable it only for deliberate individual parameter changes. `Load` with transfer and `Send` write whole patches into the active sound buffer.
 9. In Pattern Lab, edit A directly, create/mutate B and set **BPM**. In the global transport row, choose `Pattern Lab · Quelle A` or `Pattern Lab · Kandidat B`, then **Start**.
 10. To drive the TB-3's internal sequencer instead, set the instrument to `MIDI Clock Source = AUTO`, select `TB-3 · interner Sequencer` and consciously press **Start** again. Switching between TB-3 and Pattern Lab stops the old source first.
 
@@ -140,7 +140,7 @@ The documentation distinguishes four levels: **implemented**, **software-tested*
 
 ### Known limitations
 
-- Whole-patch `Send` is deliberately disabled. Individual supported parameters can be written only through conscious Live-Edit actions after TB-3 identity confirmation.
+- Whole-patch transfers (`Load` with transfer, `Send`) write only the TB-3's active sound buffer after TB-3 identity confirmation and verify every official block by read-back; stored sounds change only when you save on the device. Individual supported parameters are written only through conscious Live-Edit actions.
 - The direct five-block pattern transfer is released after SYSEX-P6 with confirmed target slot, live read-back and guided REALTIME REC/cold-start saving. Hardware acceptance used slot 34; other slots were not individually tested. There is no Program Change, pattern/tone selection, factory reset, firmware or bootloader control. Global TB-3 transport starts the pattern already selected on the instrument without writing pattern memory.
 - Live CC values are not all readable through RQ1. Missing device echoes are not simulated; a sent value can remain `WRITTEN` rather than becoming `OBSERVED`.
 - `Modulation`, `Expression` and outbound `Pattern Slide`/`Pattern Accent` are not enabled for output. Scatter has no meaningful inbound hardware-gesture mapping.

@@ -81,6 +81,183 @@ python -B -m unittest discover -s tests -p bug001_probe_tests.py
 
 **Anwenderabnahme am 10.12.2026 (bestanden).** Mit dem Abnahmebuild (SHA-256 `DD9DCDA4851A096E8137D24C7B3824251C1139FE6B549300AEDD18DA41BDD5AB`) bestätigte der Anwender: Das EFFECT-Ziel wurde korrekt ausgelesen. VCF Cutoff ließ sich zuweisen, und der physische EFFECT-Regler veränderte danach tatsächlich den VCF Cutoff (Klangwirkung am Gerät belegt). Das ursprüngliche Ziel wurde erfolgreich wieder zugewiesen. Nach einem Soundwechsel las die App das zugehörige Ziel korrekt aus. Soundnummern und IDs wurden vom Anwender nicht einzeln mitgeteilt. **Preset-Integration:** Die Zuordnung ist optionales Preset-Feld. Hardwarefrei geprüft in `tb3_core_tests` (Codec, Rückwärtskompatibilität, strenge Dekodierung, Restore mit exakt einem Write über Vorab-Lesung und Blocklesung, kein Write bei älterem Preset, gleichem, unbenanntem oder unbekanntem Original-Ziel) und `tb3_ui_tests` (Receive liest genau einen zusätzlichen RQ1). Die Preset-Wiederherstellung nach Send ist im Client nicht erreichbar, solange der Gesamtpatch-Send gesperrt ist, und wurde am Gerät nicht ausgeführt. Der Nachweis ist dem bestehenden [Issue #5](https://github.com/Andy-Post/TB-3-Editor/issues/5) zugeordnet. Die Anwenderabnahme der EFFECT-Zuweisung selbst ist davon unabhängig bestanden. [Quellen und Schreibsperre](protocol.md#effect-regler-zuordnung-ux-009)
 
+### UX-001 · UX-002 · Presetverwaltung
+
+Bezug: [#4](https://github.com/Andy-Post/TB-3-Editor/issues/4), [#5](https://github.com/Andy-Post/TB-3-Editor/issues/5). Ursache und Korrektur: [Zustandsmodell](state-model.md#ux-002--doppelte-presetnamen).
+
+**Hardwarefreie Regressionstests.**
+
+- `tb3_ui_tests` · `ux002ReceiveAfterLocalLoadKeepsPresetsApart`: Preset mit `distortion-drive 101` lokal laden, Receive gegen ein Gerät mit `0`. Belegt den Datenpfad (Arbeitswert vorher 101, nach dem Read 0), dass Receive keine Datei schreibt, den eigenen Namensvorschlag `TB-3 Receive …`, Herkunft `Received…`, den Zustand „ungespeichert“ (Dirty), dass das EFFECT-Ziel des geladenen Presets nicht übernommen wird, die bytegleiche Preset-Datei nach Receive und Save, ein unabhängiges neues Preset beim Speichern, ` (2)` bei gleicher Minute, `createdAt` in neuen Dateien sowie unterscheidbare Listeneinträge bei gleichem Namen.
+- `tb3_ui_tests` · `receiveRunsReadAllOnceWithoutFile` und `receiveAndSaveNeverReportSavedOnFileErrors`: Receive schreibt auch bei vollständigem Read oder defekter Library keine Datei und meldet `noch nicht gespeichert`.
+- `tb3_ui_tests` · `ux001LoadTransferModes`: Load überträgt nur bei freigegebenem Transfer, bestätigter TB-3 und ohne laufenden Read; Sperre gewinnt immer. Texte für älteres Preset ohne EFFECT-Ziel und unbestätigtes Ziel.
+- `tb3_main_component_tests` · `ux001ux002PresetWorkflow`: echte `MainComponent`, Fake-Transport und simulierter TB-3-Speicher (DT1 schreibt, RQ1 liest daraus). Ablauf: gesperrtes Load sendet 0 Bytes und meldet `TB-3 unverändert`; Receive danach schreibt keine Datei, setzt den Namensvorschlag, löst die Referenz und zeigt den Dirty-Punkt; Load über diesen ungespeicherten Sound fragt, Abbrechen ändert nichts und sendet nichts; Save legt genau ein neues Preset mit dem gelesenen EFFECT-Ziel an, ein zweites Save fragt nach dem empfangenen, nie nach dem geladenen Preset; Load ohne ungespeicherte Änderungen fragt nicht, nach einer lokalen Änderung schon; `Save As` unter vorhandenem Namen wird ohne Bestätigung abgelehnt, mit Bestätigung gespeichert und unterscheidbar gelistet; im Abnahmezustand überträgt Load nach einer Rückfrage, alle Blöcke werden identisch zurückgelesen und das EFFECT-Ziel `0x36` mit genau einem Zuweisungs-Write wiederhergestellt; ein älteres Preset ohne Ziel ändert die Zuordnung nicht; abgelehnter Transfer sendet nichts.
+- Bestehende Regressionen bleiben unverändert aktiv, u. a. null Writes bei Connect/Reconnect/Load, kein Auto-Send nach Reconnect, Replace mit Papierkorb, Restore, Recovery, Identitäts- und Schreibschutz sowie die gesperrte Send-Taste im Produktbuild (`g2SendIsLocked`).
+
+**Ergebnis vom 12.12.2026.** Windows Release x64, inkrementell in `build/public-v0.3.0` (zwei MSBuild-Jobs, ein Compiler-Job je Projekt). Alle 18 CTest-Fälle bestanden (18,9 s), ebenso die 9 hardwarefreien Diagnose-Tests aus #1. `TEMP`/`TMP` zeigten wie bei UX-009 auf einen beschreibbaren Ordner im Workspace. Während der Entwicklung hingen zwei Läufe an nativen Dialogen ohne Message-Loop (Duplikat-Rückfrage in einem veralteten R1-Objekt, Receive-Abschlussdialog); der Abschlussdialog ist seither wie die Rückfragen injizierbar, das Produktverhalten ist unverändert.
+
+**Nach der unabhängigen Prüfung (12.12.2026, Commit `ebcb303`).** Receive schreibt keine Datei mehr, Load schützt ungespeicherte Änderungen. Erneut alle 18 CTest-Fälle bestanden (9,1 s) und die 9 Diagnose-Tests aus #1; die vier betroffenen Tests melden ihre PASS-Zeilen. Ein Zwischenlauf schlug fehl, weil der Test den Dirty-Punkt vor dem nächsten UI-Tick prüfte; der Test wartet seither einen Tick.
+
+**Nach der fehlgeschlagenen Hardware-Abnahme (12.12.2026, Commit `5c8f4f0`).** Inkrementell gebaut wie oben. Alle 18 CTest-Fälle bestanden (20,0 s) im ersten Lauf, ebenso die 14 Python-Tests (9 aus #1, 5 für die neue Probe). PASS-Zeilen: `UX-001 hardware acceptance replay`, `diagnostics export names the complete folder`, `UX-001 Load transfer modes and EFFECT target wording` sowie der bisherige kombinierte Workflow. Vor der Korrektur hätte der Replay-Test schon an der ersten Prüfung gestoppt: Der Transfer endet dort mit dem Log bei 9/15. Das ist aus dem Code abgeleitet, ein Lauf gegen den alten Stand wurde nicht gemacht.
+
+```powershell
+cmake --build build/public-v0.3.0 --config Release --parallel 2 -- /p:CL_MPCount=1 /p:MultiProcessorCompilation=false /nr:false
+ctest --test-dir build/public-v0.3.0 -C Release --output-on-failure --timeout 120
+python -B -m unittest discover -s tests -p bug001_probe_tests.py
+```
+
+**Abnahmebuild (historisch).** Bis zur bestandenen Abnahme vom 12.12.2026 hielt der Produktbuild den Gesamtpatch-Transfer gesperrt. Für die Hardware-Abnahmen wurde derselbe Quellstand mit `-DTB3_PATCH_TRANSFER_ACCEPTANCE=ON` gebaut (Fenstertitel `ABNAHMEBUILD Gesamtpatch-Transfer`). Seit der Freigabe gibt es den Schalter nicht mehr; die Abschnitte unten beschreiben den damaligen Stand.
+
+Abnahmebuild aus `5c8f4f0` (ersetzt `ebcb303`): `build/ux-001-acceptance-5c8f4f0/TB-3 Standalone Editor.exe` neben dem Ordner `PatternLab`, SHA-256 `c9223b61927218caca8760627052773012ce6c105c140b95e5af16384c691bfb`, Fenstertitel mit `ABNAHMEBUILD` (Starttest mit `--offline-data-dir`). Er liegt in einem eigenen Ordner, weil der fehlgeschlagene Abnahmebuild aus `build/ux-001-acceptance/` beim Bauen noch lief; jenen Ordner nicht mehr verwenden. Produktbuild aus demselben Stand: `build/public-v0.3.0/TB3Editor_artefacts/Release/TB-3 Standalone Editor.exe`, SHA-256 `312e77e13a4dcccd668989929c1029fc4f5981b92764515d842b3504f9e07345`, Transfer gesperrt, Fenstertitel ohne Zusatz. Beide Builds sind lokale Artefakte. Umschalten: `cmake -S . -B build/public-v0.3.0 -DTB3_PATCH_TRANSFER_ACCEPTANCE=ON|OFF`, danach baut nur `app/Main.cpp` neu.
+
+**Hardware-Abnahme vom 12.12.2026 (Build `ebcb303`) · fehlgeschlagen.** Vier Load-Transfers endeten bei 9/15, ohne Rücklesung und ohne EFFECT-Wiederherstellung, meldeten aber „EFFECT-Ziel bestätigt“. Dazu kamen eine unerwartete Dirty-Rückfrage vor Receive (Schritt 07), ein Replace-Dialog bei Schritt 09 und ein abgeschnittener Pfad im Exportdialog. Ursachen und Korrektur: [Zustandsmodell](state-model.md#ux-002--doppelte-presetnamen). Bereits belegt hat die Sitzung: Receive schreibt keine Datei (aus der Sitzung liegt nur die Datei des Save von 20:49 vor), Save legt ein neues Preset an, und das ältere Preset ohne EFFECT-Ziel überträgt vollständig (39/39, `EFFECT-Ziel unverändert (nicht im Preset)`, Rücklesung der Blöcke identisch).
+
+Ausgewertete Dateien (SHA-256): `session-log.txt` mit Stand 21:01:35 (automatische Log-Sicherung des noch laufenden Editors) `d48dc872649907252dbb2b4316cbb4a7006941e122a7356c91a3c9347f7aac0a`, `capability-report.txt` (Export 20:56:13) `fa34b66f012e6c201f4d3ff45bde4a04362f6db67a9d9bb09f0aa5f1beaa3b40`.
+
+**Automatisierte Prüfungen nach der Korrektur.**
+
+- `tb3_main_component_tests` · `ux001HardwareAcceptanceReplay`: echte `MainComponent` mit der unveränderten Preset-Datei aus der Sitzung (`tests/fixtures/ux001-acceptance-20261212.tb3patch`) und den Sequencer-CCs aus dem Log. Prüft 13/13 gesendet (Pattern Slide/Accent übersprungen und geloggt, nie gesendet), 4/4 Blöcke identisch zurückgelesen, Wiederherstellung eines abweichenden EFFECT-Ziels (`0x36` → `0x45`, genau ein Write), erneute Lesung statt veralteter Beobachtung nach Soundwechsel am Gerät, kein Dirty-Punkt durch Sequencer-CCs, Dirty-Punkt bei Reglerbewegung am Gerät ohne Receive-Rückfrage, Load-Abbruch über den empfangenen Sound, Save als neues Preset ohne Pattern-Werte, Save nach bestätigtem Load als Replace des geladenen Presets sowie die `Workflow:`-Zeilen im Log.
+- `tb3_ui_tests` · `ux001LoadTransferModes`: ein unvollständiger Transfer meldet `EFFECT-Ziel NICHT übertragen`, auch wenn eine frühere Lesung zum Preset passt.
+- `tb3_main_component_tests` · Diagnosemodus: der Export übergibt den vollständigen Zielordner; `Pfad kopieren` legt ihn vollständig in die Zwischenablage.
+- `tests/ux001_probe_tests.py`: die Hardware-Probe gegen einen simulierten TB-3-Speicher (Transfer, Rücklesung, abweichendes EFFECT-Ziel, Rücksicherung auch nach einem verlorenen Block-Write, Ablehnung ohne EFFECT-Ziel vor dem ersten Write).
+
+**Hardware-Probe (automatisiert, ca. 2 min).** [tools/ux001_probe.py](../tools/ux001_probe.py) führt die Geräteoperationen des Load-Transfers ohne Editor aus: Sicherung des aktiven Sounds (zweimal gelesen), abweichendes Ausgangs-Ziel setzen, die vier Preset-Blöcke schreiben und zurücklesen, EFFECT-Ziel wie der Editor wiederherstellen (Lesen, Zwei-Byte-Write, Block-Verify), danach Sicherung zurückschreiben und alle Blöcke bytegleich prüfen. Controller-Werte sind nicht rücklesbar und werden nicht gesendet. Voraussetzungen: Editor geschlossen (er belegt den MIDI-Port), TB-3-Sequencer gestoppt; jede Note oder ein Start bricht vor dem ersten Write ab.
+
+```powershell
+python -B tools/ux001_probe.py prepare --baseline build/ux-001-probe/baseline.json --report build/ux-001-probe/prepare.jsonl
+python -B tools/ux001_probe.py run --allow-write --baseline build/ux-001-probe/baseline.json --backup-sha256 <SHA aus prepare> --preset tests/fixtures/ux001-acceptance-20261212.tb3patch --report build/ux-001-probe/run.jsonl
+```
+
+Erwartet: `blocks_verified_identical: 4`, `effect_target: "restored and verified"` und `"status": "transfer verified, original restored"` (Exit 0). Liegen verdeckte Bytes der Dope-Robot-Sichten nach der Rücksicherung anders, endet die Probe mit Exit 2 und `official view restored; hidden bytes differ`; dann an der TB-3 den Sound hin und zurück wechseln. Bei `stopped` nennt `error` den Grund; die Rücksicherung läuft trotzdem, sonst am Gerät den Sound hin und zurück wechseln.
+
+**Hardware-Probe vom 12.12.2026, 21:24 · Transfer und EFFECT-Wiederherstellung bestanden.** Die Probe lief mit Stand `5c8f4f0` gegen die angeschlossene TB-3 (Port `TB-3`, Identity bestätigt, Sequencer gestoppt, Editor geschlossen). Als Preset diente die Datei aus der Sitzung.
+
+- `prepare`: zwei identische Lesungen aller Blöcke. Ausgangs-Zuordnung `03 08` (`0x38`).
+- Abweichendes Start-Ziel `0x36` geschrieben und vollständig bestätigt.
+- Die vier Preset-Blöcke wurden geschrieben und **4/4 identisch zurückgelesen**.
+- EFFECT-Ziel wie im Editor: Lesung `03 06` ≠ `04 05`, ein Zwei-Byte-Write, Block-Verify `04 05`. Danach ergab eine erneute Lesung `04 05`: **abweichendes Ziel wiederhergestellt**.
+- Rücksicherung: alle vier offiziellen Blöcke, der Zuordnungsblock (`0x38`) und die MIDI-Einstellungen bytegleich zur Sicherung. Abweichend blieben nur Bytes der Dope-Robot-Sichten, die kein offizieller Block enthält:
+  - EFX 1 Offset 2: `39` → `13`;
+  - EFX 2 Offsets `0x24`–`0x27`: `40 00 64 64` → `45 0A 43 3B` (Slots, die der ursprüngliche EFX-2-Typ 9 nicht verwendet).
+
+  Ein Load-Transfer im Editor verhält sich hier genauso, weil auch er nur die offiziellen Blöcke schreibt. Am Gerät wurde nichts gespeichert; ein Soundwechsel an der TB-3 verwirft den Puffer.
+- Die Probe meldete diesen Fall zunächst pauschal als `stopped` (`final restore: unexpected bytes in efx1, efx2`). Sie trennt ihn inzwischen: Exit-Code 2, Status `official view restored; hidden bytes differ`, die Bytes stehen unter `hidden_differences`. Hardwarefrei getestet; ein neuer Hardwarelauf war dafür nicht nötig.
+- Berichte (SHA-256):
+  - `build/ux-001-probe/baseline-20261212-212446.json` `f97c48179a98aec10472a54d6aa23bd87010ccded67922c939bcef54c05d5480`
+  - `prepare-20261212-212446.jsonl` `c9ab6f1b157d5d3aff71f503bd4cc3567cfa9b66b90237956d0aab57ff4d58f8`
+  - `run-20261212-212446.jsonl` `b3ca3ad16a5ec0e5a338052ffaab7f5f76772c83208a5e2a318a26bb12d201d8`
+
+**Anwenderabnahme (Rest, ca. 10 min).** Nach der Probe den Abnahmebuild `build/ux-001-acceptance-5c8f4f0/TB-3 Standalone Editor.exe` mit `--diagnostics` starten. Leise beginnen; am Gerät nichts speichern.
+
+1. Verbinden, am Gerät einen Sound A mit hörbarem Effekt wählen, Sequencer **laufen lassen**. Erwartet: kein Dirty-Punkt, der nur durch das laufende Pattern entsteht.
+2. **Receive**. Erwartet: keine Rückfrage, Statuszeile `Receive OK · 4/4 · im Editor, noch nicht gespeichert`. Dann **Save**: genau ein neuer Library-Eintrag, keine Replace-Rückfrage.
+3. Am Gerät Sound B wählen. In Library den Eintrag aus Schritt 2 wählen, **Load → Übertragen**. Erwartet: Statuszeile `… x/x sent · 4/4 blocks verified identical · … · EFFECT-Ziel bestätigt`, ohne `incomplete`/`NICHT`. Hörprobe: Sound A ist wieder zu hören, der EFFECT-Regler wirkt wie in A.
+4. **Receive**, dann ein anderes Preset wählen und **Load**. Erwartet: Rückfrage `Ungespeicherte Änderungen`. **Abbrechen**, danach **Save**: ein weiterer neuer Eintrag, kein Replace-Dialog.
+5. **Export diagnostics**. Erwartet: der Dialog zeigt den vollständigen Ordner; `Pfad kopieren` und `Ordner öffnen` funktionieren.
+
+Vorher an der TB-3 einmal den Sound wechseln, damit die von der Probe veränderten verdeckten Bytes verworfen werden. Die Geräteseite von Transfer und EFFECT-Wiederherstellung ist durch die Probe belegt. Schritt 3 prüft nur noch den Ablauf im Editor (Statuszeile, Pattern-Werte übersprungen) und die Hörprobe. Rückmeldung: je Schritt OK oder Abweichung, die Statuszeile aus Schritt 3 und den Diagnoseordner. Das Session-Log enthält jetzt die `Workflow:`-Zeilen zu Receive, Load und Save. Nicht mehr Teil der Anwenderabnahme, weil die Sitzung vom 12.12.2026 oder die Regressionstests sie belegen: älteres Preset ohne EFFECT-Ziel, `Nur lokal laden`, kein Transfer nach Reconnect.
+
+**Zweite Anwenderabnahme vom 12.12.2026 (Build `5c8f4f0`) · fehlgeschlagen.** Receive 21:29 und Save 21:30 liefen fehlerfrei. Load 21:31:02 meldete `13/13 sent · 3/4 blocks verified identical`: PATCH Offset 16 (Decay) wurde mit 127 geschrieben und mit 93 zurückgelesen. Die TB-3 klang danach falsch.
+
+Gesicherte Beweisdaten liegen lokal unter `artifacts/ux001-evidence-20261212-213637/` (mit `SHA256SUMS`):
+
+- `session-log.txt` `f1e71c99…ced607`
+- `capability-report.txt` `ac7db8b5…63a249`
+- `Library/patch-51ac8e2faec58198-12.tb3patch` `af01af34…474029`, als Fixture `tests/fixtures/ux001-acceptance-5c8f4f0.tb3patch`
+- `Library/working-state.tb3recovery` `4e549440…c22002`
+
+*Ursache 1 · veraltete Controller-Werte im Preset (Log, Recovery, Code).* Beim Start stellte die Recovery 52 unbestätigte Werte her, darunter alle neun Controller-Werte (`pending: true`). Zwischen Start und Receive meldete die TB-3 keinen dieser CCs. Receive liest nur die vier offiziellen Blöcke und das EFFECT-Ziel. Save übernahm über `capturePatch` jeden `workingValue` ohne Rücksicht auf Konfidenz und Herkunft. So kamen Cutoff 24, Env Mod Y 93, Scatter Type 4, Scatter Depth 76, Effect 99, Tuning 64 usw. aus der Recovery ins Preset.
+
+*Ursache 2 · CCs überschreiben Blockbytes (Hardware).* Load sendete nach den vier DT1-Blöcken neun CCs; erst danach wurde zurückgelesen. `tools/ux001_cc_probe.py` maß je einen CC und las danach alle 16 Sichten zurück. Danach wurde aus der Sicherung wiederhergestellt; jeder Restore ist bytegleich bestätigt.
+
+| CC | Wert | Änderung im aktiven Sound-Puffer |
+|---|---|---|
+| 13 Env Mod Y | 20 | PATCH Offset 16 (Decay) 127 → 20, VCF-Sicht Offset 7 |
+| 17 Effect (Ziel `0x45`) | 110 | Distortion Drive 3 → 103 (offiziell und Sicht; Skala 0–127 → 0–120) |
+| 74 Cutoff | 20 | nur VCF-Sicht Offsets 0–1 (`03 00` → `02 08`) |
+| 71 Resonance | 20 | nur VCF-Sicht Offsets 2–3 |
+| 12 Env Mod X | 20 | nur VCF-Sicht Offsets 4–5 (Env Depth) |
+| 16 Accent | 20 | nur Assign-Sicht Offsets 14–15 (Rohwert = 2 × CC) |
+
+Damit ist der Decay-Befund erklärt: CC 13 = 93 überschrieb Decay 127. Effect 99 ergibt Drive 93 und entsprach zufällig dem Blockwert. Effect wirkt immer auf das Ziel, das gerade auf der TB-3 eingestellt ist. Load stellt das Ziel aber erst nach den CCs wieder her. Bei abweichendem Ziel trifft CC 17 also einen fremden Parameter. Scatter und Tuning wurden nicht gesendet: Für sie ist kein rücklesbares Byte bekannt, ein Write wäre nicht nachweisbar umkehrbar. Scatter wirkt laut Roland auf die Pattern-Wiedergabe; Scatter Type 4 mit Depth 76 verändert das laufende Pattern.
+
+*Reichen die offiziellen Blöcke?* Für Decay und das EFFECT-Ziel ja. Cutoff, Resonance, Env Depth und Accent liegen dagegen nur in den Dope-Robot-Sichten, nicht in einem offiziellen Block. Sie lassen sich nur per CC wiederherstellen.
+
+*Korrektur.*
+
+- Ein Preset-Transfer sendet nur noch Cutoff, Resonance, Env Mod X und Accent als CC (`protocol::presetTransfersByCc`).
+- Env Mod Y, Effect, Scatter Type/Depth und Tuning werden übersprungen und einzeln geloggt (`Preset send: … not sent as CC`).
+- Receive liest Cutoff, Resonance und Env Depth aus der VCF-Sicht (`10 00 0A 00`) und Accent aus der Assign-Sicht (`10 00 14 00`) des aktiven Sounds, nur per RQ1 (CC-Wert = Rohwert / 2, Log `Receive controllers read from the active sound: …`). Es übernimmt sie als Gerätewerte.
+- Alle übrigen Controller-Werte (Env Mod Y, Effect, Scatter, Tuning) gehören nicht zum empfangenen Sound. Receive und das folgende Save lassen sie weg, solange sie sich nicht erneut ändern oder ein Preset geladen wird. Das Preset ist dann ehrlich `PARTIAL`. Scheitert das Controller-Lesen, fehlen auch die vier Werte.
+- Ein Save ohne vorheriges Receive behält wiederhergestellte lokale Änderungen.
+
+**Nachprüfung auf Basis von `9b58b29`: Soundwechsel in derselben Verbindung.** Die erste Korrektur schloss nur Werte aus, die allein aus der Recovery stammten. Werte eines zuvor gewählten Sounds blieben möglich: Die TB-3 sendet beim Soundwechsel keine Controller-CCs. Das Log belegt das. Load um 21:31:02 sendete CC 12 = 3 (Rohwert 6); bis zur Probe-Sicherung um 21:36 wechselte der Sound, und die Env Depth stand danach auf Rohwert 0. Von der TB-3 kam in der Zeit kein CC 12, nur Effect-Reglerbewegungen und Realtime. Der Editor hätte 3 behalten und mit dem nächsten Receive/Save gespeichert. Deshalb liest Receive die vier Werte jetzt selbst (siehe oben).
+
+*Hardware-Läufe (21:37–21:41, Editor ohne Portbelegung, Sequencer gestoppt).*
+
+- `cc-baseline.json` `595a9215…168ba89`
+- `cc-run-report.jsonl` (CC 13/17) `93d3d25e…acad24a`
+- `cc-panel-report.jsonl` (CC 74/71/12/16) `80a705df…a4e868`
+- Round trip (22:05) `transfer-run-220545.jsonl` `28fad722…979d00`, Sicherung `transfer-baseline-220545.json` (identisch mit `cc-baseline.json`)
+
+Der Panel-Lauf stoppte nach CC 16: Die Probe stellte die Assign-Sicht damals nicht wieder her. Ein gezielter CC 16 = 36 (Original-Rohwert 72) stellte sie her; danach waren alle 16 Sichten bytegleich zur Sicherung (`cc16-restore-report.jsonl` `226ca154…a1ab4c`). Die Probe stellt Accent seither selbst so wieder her und lehnt einen ungeraden Rohwert ab; hardwarefrei getestet. Am Gerät wurde nichts gespeichert.
+
+**Hardware-Round-Trip Receive → Load (22:05) · bestanden.** `ux001_cc_probe.py transfer` liest Sound A wie Receive: offizielle Blöcke, EFFECT-Ziel `04 05`, Cutoff 24, Resonance 33, Env Mod X 0, Accent 36. Danach macht es den Puffer zu einem anderen Sound B (CC 13 für Decay, die vier Controller, Ziel `03 06`). Anschließend lädt es A in der Reihenfolge des Editors: vier DT1-Blöcke, CC 16/74/12/71, Rücklesung, Wiederherstellung des EFFECT-Ziels. Ergebnis: 4/4 Blöcke identisch, Ziel `04 05`, alle vier Controller gleich A, **keine Abweichung zu A in allen 16 Sichten**. Danach Rücksicherung bytegleich, keine verdeckten Abweichungen.
+
+```powershell
+python -B tools/ux001_cc_probe.py prepare --baseline <ordner>/cc-baseline.json --report <ordner>/cc-prepare.jsonl
+python -B tools/ux001_cc_probe.py run --allow-write --baseline <ordner>/cc-baseline.json --backup-sha256 <SHA aus prepare> --report <ordner>/cc-run.jsonl
+python -B tools/ux001_cc_probe.py panel --allow-write --baseline <ordner>/cc-baseline.json --backup-sha256 <SHA aus prepare> --report <ordner>/cc-panel.jsonl
+python -B tools/ux001_cc_probe.py transfer --allow-write --baseline <ordner>/cc-baseline.json --backup-sha256 <SHA aus prepare> --report <ordner>/cc-transfer.jsonl
+```
+
+*Automatisierte Prüfungen.*
+
+- `tb3_main_component_tests` · `ux001ControllerOverwriteReplay`: echte `MainComponent` mit dem unveränderten Preset dieser Sitzung. Eine Fake-TB-3 wendet CC 13 und CC 17 wie gemessen an. Erwartet: 8/8 gesendet, 4/4 Blöcke identisch, Decay 127 und Drive 93 auf dem Gerät, nur CC 12/16/71/74 gesendet. Nach Receive erscheinen Recovery-Werte nicht im Preset, ein danach am Gerät gedrehter Cutoff dagegen schon. Ohne Receive bleibt ein wiederhergestellter Wert im Save. Soundwechsel ohne CC: Werte von Sound A (Reglerbewegungen, Pad, EFFECT) erscheinen nicht im Receive-Preset von Sound B; es enthält genau die vier aus dem Puffer gelesenen Werte.
+- `ux001HardwareAcceptanceReplay` erwartet jetzt 8/8 statt 13/13.
+- `tb3_ui_tests` · Receive-Ablauf: nach dem EFFECT-Ziel genau zwei weitere RQ1 (VCF-Sicht, Assign-Sicht), kein Write.
+- `tests/ux001_cc_probe_tests.py` prüft die Probe gegen eine simulierte TB-3 mit den gemessenen CC-Wirkungen.
+
+Ergebnis: inkrementell gebaut (Release x64), alle 18 CTest-Fälle bestanden; dazu 10 Python-Tests der beiden UX-001-Proben und 9 aus #1. Gegen den alten Stand lief der neue Replay-Test nicht. Aus dem Code folgt aber, dass er dort an der Blockprüfung scheitert: CC 13 setzt Decay auf 93.
+
+Nach der Nachprüfung (`06d613b`): erneut alle 18 CTest-Fälle bestanden, dazu 12 Python-Tests der UX-001-Proben und 9 aus #1.
+
+**Abnahmebuild aus `06d613b` (ersetzt `5c8f4f0`).** `build/ux-001-acceptance-06d613b/TB-3 Standalone Editor.exe` neben dem Ordner `PatternLab`, SHA-256 `1e4631eff2a332f685579167890df09805f3a82292d619bb2a889e6070a6c721`. Der Fenstertitel lautet `TB-3 Standalone Editor – ABNAHMEBUILD Gesamtpatch-Transfer` (Starttest mit `--offline-data-dir`). Produktbuild aus demselben Stand: `build/public-v0.3.0/TB3Editor_artefacts/Release/TB-3 Standalone Editor.exe`, SHA-256 `3f2b318ca97dc3d8c8d7b0bb5d1efb31611d4cd699d1393b5d4b3933b371e30d`, Fenstertitel ohne Zusatz, Transfer gesperrt. Beide Builds sind lokale Artefakte. Die älteren Abnahmebuilds nicht mehr verwenden.
+
+**Anwenderabnahme (ca. 5 min) · nur noch musikalische Wirkung und Speicherschutz.** Die Geräteseite ist durch Probe und Tests belegt: Blöcke, EFFECT-Ziel, vier Controller, keine überschreibenden CCs, Receive nach Soundwechsel. Offen sind nur Höreindruck und der Schutz der gespeicherten Sounds. Den Editor mit `--diagnostics` starten, leise beginnen und **am Gerät nichts speichern**.
+
+1. Verbinden. Am Gerät einen gespeicherten Sound A wählen, das Pattern laufen lassen und Cutoff, Resonance und Accent auf deutlich hörbare Stellungen drehen. **Receive**, dann **Save**.
+2. Am Gerät einen deutlich anderen Sound B wählen, Pattern weiterlaufen lassen. In Library das Preset aus Schritt 1 wählen, **Load → Übertragen**. Erwartet in der Statuszeile: `… sent · 4/4 blocks verified identical · … · EFFECT-Ziel bestätigt`. **Hörprobe:** Klingt es wie A, mit gleichem Decay, Filter, Accent und Effekt, und wirkt der EFFECT-Regler wie in A? Regler danach nicht berühren: Ein berührter Regler übernimmt sofort seine Stellung.
+3. **Speicherschutz:** Am Gerät einen anderen Sound und danach wieder B wählen. Erwartet: B klingt wie vor Schritt 2, der Load hat den gespeicherten Sound nicht verändert. Ebenso A kurz anwählen: unverändert.
+4. **Export diagnostics.** Rückmeldung: je Schritt OK oder Abweichung, die Statuszeile aus Schritt 2 und den Diagnoseordner.
+
+Der Schutz ungespeicherter Editor-Änderungen beim Load ist durch Regressionstests belegt (`ux001ux002PresetWorkflow`, `ux001HardwareAcceptanceReplay`) und nicht Teil dieser Abnahme.
+
+**Anwenderabnahme vom 12.12.2026 (Build `06d613b`) · bestanden.** Alle vier Schritte wurden bestätigt: Receive und Save von Sound A, Load mit Übertragung auf Sound B samt Hörprobe, Speicherschutz am Gerät sowie Diagnoseexport. Das Session-Log belegt:
+
+- Receive (22:43:17) las die vier Controller aus dem aktiven Sound: `accent=100 cutoff=72 env-mod-x=0 resonance=20`. Fünf nicht lesbare Controller-Werte blieben außerhalb des Presets.
+- Save um 22:43:20 legte `patch-31aa8209b2f1ff56-110.tb3patch` an.
+- Load mit Übertragung um 22:43:53:
+  - `Send finished: 8/8 sent · 4/4 blocks verified identical`, kein Block abweichend, keiner offen oder fehlgeschlagen;
+  - genau die vier Controller-Writes CC 16 = 100, CC 74 = 72, CC 12 = 0, CC 71 = 20, also die beim Receive gelesenen Werte;
+  - danach eine frische Lesung des EFFECT-Ziels: `0x45`, bereits zugewiesen.
+
+Gesicherte Nachweise unter `artifacts/ux001-acceptance-06d613b-20261212/` (mit `SHA256SUMS`):
+
+- `session-log.txt` `c783d055…828961`
+- `capability-report.txt` `acee82e8…847289`
+- `_logs_12-12-26_2.rar` (Export des Anwenders) `01b10258…f21811`
+- `Library/patch-31aa8209b2f1ff56-110.tb3patch` `577bed89…16e8`
+
+**Freigabe im Produkt.** Der Gesamtpatch-Transfer (`Load` mit Übertragung, `Send`) ist im Produkt freigegeben. Der Schalter `TB3_PATCH_TRANSFER_ACCEPTANCE` und der Fenstertitelzusatz entfallen. Die App gibt die Engine beim Start frei (`MainComponent`). Die Engine selbst startet weiter gesperrt; die Tests prüfen das Sperrverhalten mit ausdrücklich gesperrter Engine. `Send` überträgt den Arbeitsstand über denselben geprüften Weg (`sendToDevice`) wie Load. Hörprobe und Abnahme betrafen den Load-Weg.
+
+Regressionstests nach der Freigabe:
+
+- 18/18 CTest-Fälle bestanden, dazu 12 Python-Tests der UX-001-Proben und 9 aus #1.
+- Handbücher neu generiert und validiert, Offline-Browserprüfung DE/EN/FR (Desktop und Mobil) bestanden.
+- Hardwaretests wurden nicht wiederholt: Die Änderung betrifft nur die Freigabe in der App, nicht den Übertragungsweg.
+- Produktbuild: `build/public-v0.3.0/TB3Editor_artefacts/Release/TB-3 Standalone Editor.exe`, SHA-256 `0ca5de0ec6f113edebfd9d665547fdb3652e56ba21e56c285319e5a4c41d5612`, Fenstertitel `TB-3 Standalone Editor` (Starttest mit `--offline-data-dir`). Er ist ein lokales Artefakt, kein Release.
+- PR #13 ist gegen `main` konfliktfrei: `main` hat seit dem Abzweig `a3f5d50` keine neuen Commits.
+
 ### BUG-001 · EFX 1 Tremolo Level
 
 Der Core-Test verwendet `FakeMidiTransport) bei gestoppter Wiedergabe. Er prüft die exakten offiziellen Frames für BPM Sync, Shape, Depth und den auf Tremolo begrenzten Referenzpfad für Level. Ein gültiger Referenzwert ist Voraussetzung für den ersten Edit. Falsche Prüfsummen, unangeforderte Referenzantworten und überholte Rücklesungen übernehmen keinen Gerätewert. Der Test prüft den Erhalt von Level 64 nach einem offiziellen Readback von 0, das konsistente Receive-Patch, einen frischen Soll-/Ist-Konflikt, den Reconnect mit reinen Reads und die unveränderte Slot-9-Adresse für Chorus. Der MainComponent-Test prüft die Konfliktmeldung am Level-Regler und ihr Verschwinden nach einem passenden Readback.

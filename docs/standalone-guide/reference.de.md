@@ -59,12 +59,12 @@ Geöffnete Ports allein bestätigen das Gerät nicht. Bei `Not a TB-3` oder auss
 | `TB-3 EDITOR` | Produktbezeichnung. |
 | Geräte-Chip | `No device`, `Ports open · identity pending`, `TB-3` oder `Not a TB-3`. Nur bestätigtes `TB-3` erlaubt Writes. |
 | `Live-Edit` (`Live` in Mini) | Wechselt zwischen Auswahl ohne Schreiben und bewussten Einzelparameter-Writes. Bei jedem Start aus. |
-| Patch-Name | Von `Save` und `Receive` verwendeter Name. |
+| Patch-Name | Von `Save` verwendeter Name. `Receive` schlägt einen eigenen Namen vor (`TB-3 Receive <Datum Uhrzeit>`). |
 | Dirty-Punkt | Mindestens ein Wert weicht von der aktuellen gespeicherten Referenz ab. Die Erläuterung erscheint per Tooltip. |
 | `Save` | Speichert den Arbeitszustand in der bestätigten Arbeitsreferenz; ohne gültige Referenz wie `Save As`. Sendet nichts. |
 | `Save As` (`As` in Mini) | Legt aus dem Arbeitszustand immer eine neue Datei mit freier, namensunabhängiger ID an. |
-| `Send` | **In diesem Build deaktiviert.** Gesamtpatch-Transfer ist in Oberfläche und Engine gesperrt. |
-| `Receive` | Liest alle offiziell lesbaren Blöcke und speichert erst nach vollständigem Lesen einen Patch. |
+| `Send` | Überträgt den ganzen Arbeitsstand in den aktiven Sound-Puffer der TB-3 und prüft die Blöcke per Rücklesung. Gespeicherte Sounds ändern sich erst, wenn du am Gerät speicherst. |
+| `Receive` | Übernimmt den Hardware-Sound in den Editor: liest alle offiziell lesbaren Blöcke und setzt sie als Arbeitsstand. Es entsteht keine Datei; erst `Save`/`Save As` legt ein neues Preset an. |
 | `Settings` | Öffnet Device; im Full-Layout verfügbar. Device ist immer in der Navigation erreichbar. |
 | Status-Pill | Synchronisations-/Verbindungsübersicht; in Mini ein Punkt mit Tooltip. |
 | Globale Transportzeile | Start/Stop, Wiedergabestatus und Quellenauswahl: `TB-3 · interner Sequencer`, `Pattern Lab · Quelle A` oder `Pattern Lab · Kandidat B`. B ist nur aktiv, wenn es existiert. |
@@ -174,19 +174,21 @@ Das Speichern ist rein lokal und sendet nichts an die TB-3. Neue IDs werden zuf�
 ### Patch von der TB-3 empfangen
 
 1. Stoppe Pattern-Lab-Playback.
-2. Gib einen Namen für den empfangenen Patch ein.
+2. Bei lokalen, noch nicht gespeicherten Änderungen fragt der Editor zuerst, weil Receive den Arbeitsstand ersetzt. Am Gerät gedrehte Regler und die Pattern-Slide/Accent-Meldungen des laufenden Sequencers lösen keine Rückfrage aus.
 3. Wähle **Receive** und warte auf den Abschlussdialog.
-4. Nur ein vollständiger Read der offiziellen Blöcke erzeugt eine neue `patch-…`-Datei. Unvollständiges Lesen oder Disconnect speichert nichts.
-5. Der neue Patch erscheint ausgewählt in **Library**.
+4. Nach vollständigem Read steht der Hardware-Sound im Editor, mit dem Namensvorschlag `TB-3 Receive <Datum Uhrzeit>` und Dirty-Punkt. Receive legt keine Datei an; unvollständiges Lesen oder Disconnect meldet einen Fehler.
+5. Wähle **Save** oder **Save As**, um ihn als neues Preset zu speichern. Ein zuvor geladenes Preset wird dabei nicht ersetzt.
 
-Da einige Live-CC-Werte nicht per RQ1 gelesen werden können, kann der Patch als `Partial` erscheinen. Das ist eine Angabe zur Informationsvollständigkeit, keine fehlgeschlagene Audioübertragung.
+Da einige Live-CC-Werte nicht per RQ1 gelesen werden können, kann der gespeicherte Patch als `Partial` erscheinen. Das ist eine Angabe zur Informationsvollständigkeit, keine fehlgeschlagene Audioübertragung.
 
 ### Laden und vergleichen
 
 - Wähle einen Patch, um `Complete`/`Partial` und den read-only Vergleich `patch / working / trust` zu sehen.
-- **Load locally** validiert und lädt den Patch in den Editor, ohne etwas zu senden.
+- **Load** validiert den Patch und macht ihn zum Arbeitsstand (Sollzustand). Bei ungespeicherten Änderungen fragt Load vorher; Abbrechen ändert nichts. Ohne bestätigte TB-3 sendet Load nichts; die Statuszeile meldet `TB-3 unverändert`.
+- Mit bestätigter TB-3 fragt Load einmal und überträgt dann in den aktiven Sound-Puffer mit Rücklese-Prüfung ([Tests](testing.md#ux-001--ux-002--presetverwaltung)). Als Controller sendet der Transfer nur Cutoff, Resonance, Env Mod X und Accent. Das Ergebnis nennt geprüfte Blöcke und den Zustand des EFFECT-Ziels. Ältere Presets ohne EFFECT-Ziel lassen die Zuordnung am Gerät unverändert.
+- Ein empfangener und gespeicherter Patch heißt `TB-3 Receive <Datum Uhrzeit>`, sofern du den Vorschlag nicht änderst. Gleichnamige Presets zeigt die Liste mit Herkunft, Datum und ID-Ende; `Save As` unter vorhandenem Namen fragt nach.
 - Im Patch fehlende Werte bleiben unverändert, besitzen aber keine Patch-Referenz. Sie werden nicht durch erfundene Defaults ersetzt.
-- Bearbeite danach einzelne Werte per Live-Edit. Gesamtpatch-Send bleibt nicht verfügbar.
+- Bearbeite danach einzelne Werte per Live-Edit. Send überträgt den ganzen Arbeitsstand.
 
 Die Suche umfasst Name, Kategorie, Notizen und Tags. `Favorites only` begrenzt die Liste. Unlesbare Patchdateien werden namentlich gemeldet statt still übersprungen.
 
@@ -462,7 +464,7 @@ Starte für normale musikalische Arbeit ohne Argumente. Falls Support Diagnoseda
 
 Dadurch erscheinen für diesen Prozess Inspector, MIDI Monitor, Raw expert mode, Read timeout, Export diagnostics, Capability-Details, Test Host sowie Pattern-Lab-Freigabe/Neu laden.
 
-`Export diagnostics` schreibt `capability-report.txt` und `session-log.txt` in den Datenordner. Der Diagnosemodus schreibt das Session-Log zusätzlich automatisch im Leerlauf und beim Schließen. Prüfe Logs vor dem Weitergeben auf Portnamen, Dateipfade und andere lokale Informationen, die du nicht veröffentlichen möchtest.
+`Export diagnostics` schreibt `capability-report.txt` und `session-log.txt` in den Datenordner; der Dialog zeigt den vollständigen Pfad mit `Pfad kopieren` und `Ordner öffnen`. Receive, Load und Save stehen als `Workflow:`-Zeilen im Session-Log. Der Diagnosemodus schreibt das Session-Log zusätzlich automatisch im Leerlauf und beim Schließen. Prüfe Logs vor dem Weitergeben auf Portnamen, Dateipfade und andere lokale Informationen, die du nicht veröffentlichen möchtest.
 
 Verwende `Test Host: Cutoff` nicht als Musikfunktion. Es ist ein Entwicklungstest der Automation.
 
@@ -476,8 +478,8 @@ Vor Bearbeitung oder Playback über Hardware:
 - Warte auf bestätigte `TB-3`-Identity.
 - Lasse Live-Edit außer bei bewussten Änderungen aus.
 - Behandle Extended Layer als experimentell.
-- Denke daran: Save und Load locally senden nichts, Live-Edit schreibt Einzelwerte sofort.
-- Verlasse dich nicht auf Send: Es ist gesperrt.
+- Denke daran: Save sendet nichts, Load überträgt nur nach Rückfrage, Live-Edit schreibt Einzelwerte sofort.
+- Load-Übertragung und Send ändern nur den aktiven Sound-Puffer; speichere am Gerät, um den Sound zu behalten.
 - Stoppe Playback vor Receive/Read all.
 - Stelle für TB-3-internen-Sequencer-Transport am Instrument `MIDI Clock Source = AUTO` ein und verwende den Editor als einzigen Clock-Master. Steuere dieselben Noten/Clock nicht gleichzeitig aus einer DAW.
 - Bei hängenden Noten oder unerwartetem Verhalten: **Panic → USB trennen → Anwendung schließen**. Datenordner und Diagnose für die Analyse aufbewahren.
@@ -486,7 +488,7 @@ Vor Bearbeitung oder Playback über Hardware:
 
 - U2-Funktionsabnahme auf `3de45ba` bestanden; die dokumentierte Titelleisten-Verzögerung bleibt ein nicht abnahmeblockierender UI-Punkt. Frühere Hardware-Pässe gelten nur für ihre protokollierten Commits.
 - Das Verhalten auf einem Rechner ohne vorinstallierte WebView2-/VC++-Laufzeit ist ungetestet.
-- Gesamtpatch-Send ist gesperrt; es gibt keine vollständige Geräte-Backup-/Restore-Funktion.
+- Es gibt keine vollständige Geräte-Backup-/Restore-Funktion.
 - Der Fünfblock-Patterntransfer ist nach SYSEX-P6 mit geführtem REALTIME-REC-/Kaltstart-Speichern freigegeben; Hardwarebeleg konkret auf Slot 34, andere Slots nicht einzeln getestet. Keine Pattern-/Tone-Auswahl, Program Change, Firmware oder Reset. TB-3-Transport startet das bereits am Instrument gewählte Pattern ohne Speicherwrite.
 - Pattern Lab A/B folgt keiner eingehenden MIDI Clock. Ausgehende `FA`/`F8`/`FC` existieren nur für die Quelle TB-3-interner-Sequencer und verlangen AUTO.
 - Aktuelle A- und B-Werte bleiben erhalten, Generierungshistory, Masken und manuelle Undo-/Redo-Stapel dagegen nicht.

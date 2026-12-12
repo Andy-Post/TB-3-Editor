@@ -179,7 +179,7 @@ Façonnez le son pendant une ligne de basse : Cutoff assombrit ou éclaircit le 
 1. Ouvrez Performance et lisez les valeurs et leurs états de confiance. Un tiret indique une valeur inconnue.
 2. Activez Live-Edit après confirmation de l’identité et fin de la lecture initiale.
 3. Modifiez un potentiomètre autorisé ou un axe du pavé Envelope et écoutez le résultat. Essayez par exemple Cutoff lentement, puis Resonance. Tuning règle l’accordage et peut être écrit ; Scatter Type/Depth restent verrouillés faute de méthode d’écriture confirmée.
-4. Désactivez Live-Edit pour reprendre la consultation. L’envoi Send du patch entier est verrouillé.
+4. Désactivez Live-Edit pour reprendre la consultation. Load ou Send transfèrent des patches entiers.
 
 ### notes
 
@@ -262,30 +262,30 @@ Recevoir un patch de la TB-3
 
 ### summary
 
-Si le son actuel de votre TB-3 vous plaît, utilisez Receive pour enregistrer ses réglages lisibles dans un nouveau patch sur l’ordinateur. Le fichier n’est créé qu’après lecture complète des blocs officiels.
+Si le son actuel de votre TB-3 vous plaît, utilisez Receive pour l’amener dans l’éditeur. Receive lit les blocs officiels et reprend les réglages lisibles comme état de travail, sans encore créer de fichier. Le nom du patch propose `TB-3 Receive <date heure>`, jamais le nom d’un preset chargé auparavant. Seul Save ou Save As enregistre le son comme nouveau preset ; un preset chargé auparavant n’est pas écrasé.
 
 ### steps
 
 1. Connectez la TB-3, attendez la confirmation de son identité et arrêtez la lecture.
-2. Cliquez sur Receive pour récupérer les réglages sonores de la TB-3 sur l’ordinateur. Attendez le message de fin avant de rechercher le nouveau patch.
-3. Retrouvez l’entrée créée dans Library. Une lecture incomplète, des données invalides ou un délai dépassé ne produisent aucun fichier. Un patch reçu avec succès peut être Partial.
+2. Cliquez sur Receive pour récupérer les réglages sonores de la TB-3 sur l’ordinateur. En cas de modifications locales non enregistrées, l’éditeur demande d’abord confirmation ; les changements faits sur l’appareil lui-même sont repris sans question. Attendez le message de fin `Receive OK … im Editor, noch nicht gespeichert`.
+3. Cliquez sur Save ou Save As pour enregistrer le son comme nouveau preset dans Library. D’ici là, le point de modification signale des changements non enregistrés et Load demande confirmation avant de les remplacer. Un patch reçu et enregistré peut être Partial.
 
 ## patch-find
 
 ### title
 
-Trouver, comparer et charger un patch localement
+Trouver, comparer et charger un patch
 
 ### summary
 
-Retrouvez par exemple votre son de basse préféré, comparez-le aux réglages affichés et chargez-le dans l’éditeur pour le préparer. Load locally ne change pas le son de l’instrument.
+Retrouvez par exemple votre son de basse préféré, comparez-le aux réglages affichés et chargez-le avec Load. Load fait du patch l’état de travail (état visé). Avec une TB-3 connectée, Load demande s’il faut transférer le patch. Sans transfert, le son de l’instrument reste inchangé et la ligne d’état indique `TB-3 unverändert`.
 
 ### steps
 
 1. Recherchez dans Library par nom, catégorie, tags ou notes.
 2. Limitez au besoin la liste avec Favorites only.
 3. Sélectionnez un patch. La comparaison affiche uniquement les écarts : Patch est le réglage enregistré, Working la valeur actuelle dans l’éditeur et Trust son état de confirmation. Repérez par exemple une valeur Cutoff différente.
-4. Choisissez Load locally pour valider le patch et reprendre localement les valeurs connues. Aucun MIDI n’est envoyé. Les valeurs manquantes restent inchangées et sans référence de patch.
+4. Choisissez Load pour valider le patch et reprendre les valeurs connues. Les valeurs manquantes restent inchangées et sans référence de patch. En cas de modifications non enregistrées, Load demande d’abord confirmation ; Annuler ne change rien. Avec une TB-3 confirmée, Load demande s’il faut transférer le patch vers la TB-3, puis le vérifie par relecture. Sans connexion, aucun MIDI n’est envoyé.
 
 ## patch-metadata
 
@@ -728,7 +728,7 @@ Si un problème se reproduit, rassemblez des informations pour le diagnostic plu
 
 1. Lancez l’EXE avec --diagnostics et reproduisez le problème en un minimum d’étapes. La lecture matérielle demande une autorisation explicite.
 2. Dans Inspector, examinez confiance, origine, valeurs en attente, référence et conflits. Dans MIDI Monitor, utilisez Raw expert mode au besoin pour les détails du protocole.
-3. Choisissez Export diagnostics pour enregistrer capability-report.txt et session-log.txt dans le dossier de données de l’application. Le support pourra comprendre les fonctions disponibles et le déroulement. En cas de délais dépassés répétés, le réglage de diagnostic Read timeout peut être pertinent.
+3. Choisissez Export diagnostics pour enregistrer capability-report.txt et session-log.txt dans le dossier de données de l’application. La boîte de dialogue affiche le dossier complet ; Pfad kopieren (copier le chemin) ou Ordner öffnen (ouvrir le dossier) mène directement aux fichiers. Le support pourra comprendre les fonctions disponibles et le déroulement. En cas de délais dépassés répétés, le réglage de diagnostic Read timeout peut être pertinent.
 4. Notez versions de l’application et de Windows, branchements, étapes et état. Vérifiez les données privées du journal avant de le partager.
 
 ## transfer-help

@@ -35,8 +35,11 @@ struct TimingPolicy {
 
 enum class RequestKind {
     Identity, ReadBlock, VerifyBlock, GateProbe, PatternRead, PatternVerify, ReadTremoloLevel,
-    ReadEffectAssignment, CheckEffectAssignment, VerifyEffectAssignment
+    ReadEffectAssignment, CheckEffectAssignment, VerifyEffectAssignment, ReadReceiveControllers
 };
+
+// Receive: Cutoff, Resonance, Env Mod X and Accent read from the active sound buffer.
+enum class ReceiveControllerStatus { Idle, Reading, Read, Failed };
 
 enum class EffectAssignmentStatus { NotRead, Reading, Checking, Verifying, Observed, Mismatch, Failed, TimedOut };
 
@@ -146,7 +149,21 @@ public:
     void cancelUnsentEffectAssignmentWrite();
     // Preset: the target the working state intends for the EFFECT knob (nullopt = none).
     [[nodiscard]] std::optional<std::uint8_t> workingEffectAssignment() const { return workingEffectAssignment_; }
+    // Receive: the working state takes the EFFECT target just read from the device (none if unread),
+    // so a later Save stores the received target and not the one of a preset loaded before.
+    void adoptObservedEffectAssignment();
+    // UX-001: the TB-3 sends no controller CC when another sound is selected, so a controller value
+    // held by the editor may belong to an earlier sound of the same connection or to the recovery
+    // file. Receive reads Cutoff, Resonance and Env depth from the VCF view (10 00 0A 00) and
+    // Accent from the assign view (10 00 14 00) of the active buffer (RQ1 only; raw = 2 x CC,
+    // measured 12.12.2026) and observes them. Every other controller value is no part of the
+    // received sound: Save and receiveAsPatch leave it out until it changes again or a preset loads.
+    bool requestReceiveControllers();
+    [[nodiscard]] ReceiveControllerStatus receiveControllerStatus() const { return receiveControllerStatus_; }
+    void adoptReceivedControllers();
     [[nodiscard]] EffectAssignment effectAssignment() const { return effectAssignment_; }
+    // True while a complete Send still has to check/restore the preset's EFFECT target.
+    [[nodiscard]] bool effectAssignmentRestorePending() const { return restoreEffectAssignment_.has_value(); }
     bool userSet(const core::ParameterId& id, int value,
                  core::ValueSource source = core::ValueSource::Application);
     [[nodiscard]] bool canUserSet(const core::ParameterId& id) const;
@@ -295,6 +312,14 @@ private:
     bool tremoloReadTimedOut_ { false };
     EffectAssignment effectAssignment_;
     std::optional<std::uint8_t> effectAssignmentTarget_;
+    std::set<core::ParameterId> receivedWithout_;
+    core::TimePoint receivedAt_ {};
+    ReceiveControllerStatus receiveControllerStatus_ { ReceiveControllerStatus::Idle };
+    std::map<core::ParameterId, int> receiveControllerValues_;
+    bool sendReceiveControllerRead(const protocol::Address& address, std::uint32_t size);
+    void applyReceiveControllers(const protocol::Address& address, const std::vector<std::uint8_t>& data,
+                                 std::uint64_t requestId);
+    void dropUnreceivedControllers(library::Patch& patch) const;
     std::optional<std::uint8_t> workingEffectAssignment_;
     std::optional<std::uint8_t> restoreEffectAssignment_;
     void advanceEffectAssignmentRestore();

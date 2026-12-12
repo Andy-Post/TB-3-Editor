@@ -57,8 +57,8 @@ Aktueller Abnahmenachweis: finales U2-FIX2 vom 26. November 2026, **FIX2.01–FI
 - Ein Regler verlangt eine Vier-Pixel-Schwelle; ein zittriger Klick schreibt nichts. Das Ziehen erfolgt in ganzzahligen Schritten ohne Sprünge an der Schwelle oder beim Shift-Wechsel. Shift aktiviert Feineinstellung mit mindestens sechsfacher Zeigerbewegung pro Schritt.
 - Das Mausrad scrollt die umgebende Ansicht und ändert niemals Parameterwerte.
 - Nicht unterstützte Ausgaberichtungen und schreibgeschützte Extended-Parameter bleiben deaktiviert.
-- Das Laden eines Library-Patches erfolgt lokal und atomar, ohne MIDI-Write.
-- Der Gesamtpatch-`Send` ist in diesem Build sowohl in der Oberfläche als auch in der Engine bewusst deaktiviert. Knopf und Tooltip weisen darauf hin. Einzelne unterstützte Werte können weiterhin per Live-Edit geschrieben werden.
+- Das Laden eines Library-Patches erfolgt atomar; MIDI schreibt es erst nach der Übertragungsrückfrage.
+- Der Gesamtpatch-`Send` überträgt den Arbeitsstand in den aktiven Sound-Puffer mit Rücklese-Prüfung (freigegeben nach der UX-001-Anwenderabnahme vom 12.12.2026). Die Engine behält eine Sperre, die die App freigibt; solange sie greift, weisen Knopf und Tooltip darauf hin. Einzelne unterstützte Werte können weiterhin per Live-Edit geschrieben werden.
 
 ### Wertzustand und Trust-Anzeigen
 
@@ -80,7 +80,7 @@ Offizielle DT1-Einzelwrites lösen nach einer Ruhepause ein Verify-RQ1 des zugeh
 
 - `Receive`, `Read all readable` und allgemeine Block-Reads sind während Pattern-Playback gesperrt.
 - Bewusste Einzelwert-Writes und ihre Verify-Reads bleiben während des Playback möglich.
-- Der Gesamtpatch-`Send` ist unabhängig vom Playback gesperrt.
+- Die Gesamtpatch-Übertragung (`Load` mit Übertragung, `Send`) ist während der Pattern-Wiedergabe gesperrt.
 - Disconnect, Wechsel der Verbindungsgeneration und Shutdown stoppen Playback und verwerfen ungesendete Events. Nach einem Reconnect gibt es kein Note-On-Replay.
 - `Stop` sendet ausstehende Note-Off-Nachrichten und All Notes Off (CC123); `Panic` zusätzlich All Sound Off (CC120).
 
@@ -106,7 +106,7 @@ Alle Live-Endpunkte verwenden MIDI-Kanal 2 und UI-Werte 0–127. Die zugehörige
 
 Die sieben Controller-Adressen können auf RQ1 antworten, aber ihre Antworten folgen physischen Reglerbewegungen nicht zuverlässig genug für einen Live-State. Der Editor verwendet deshalb tatsächlich eingehende CCs für diese Live-Werte.
 
-**EFFECT-Ziel lesen** zeigt in Performance die aus der TB-3 gelesene Ziel-ID des aktiven Sounds. Für ausgewählte IDs steht der Name aus der Dope-Robot-Referenz dabei. Andere IDs erscheinen als unbekannt mit ihrem Rohwert. Die Anzeige ist eine Momentaufnahme. Nach einem Soundwechsel erneut lesen. Mit Live-Edit und bekanntem Originalziel lässt sich das Ziel im aktiven Sound-Puffer ändern (**Ziel zuweisen**). Der Editor prüft zuerst das aktuelle Ziel, schreibt nur die zwei Zuweisungs-Bytes und bestätigt per Blocklesung. Dauerhaft wird die Zuweisung erst durch Speichern am Gerät. Unbekannte Originalziele bleiben gesperrt. Das Ziel ist Teil der lokalen Presets (optionales Feld): Receive liest es einmal mit, und Save und Load führen es mit. Die Wiederherstellung am Gerät nach einem Send ist implementiert, aber mit dem gesperrten Gesamtpatch-Send inaktiv. Ihre Freigabe und Hardwareabnahme folgen mit [Issue #5](https://github.com/Andy-Post/TB-3-Editor/issues/5). Ältere Presets ohne Ziel ändern die Zuweisung am Gerät nie. CC17 steuert weiterhin die Position des EFFECT-Reglers. [Protokoll und Nachweis](protocol.md#effect-regler-zuordnung-ux-009)
+**EFFECT-Ziel lesen** zeigt in Performance die aus der TB-3 gelesene Ziel-ID des aktiven Sounds. Für ausgewählte IDs steht der Name aus der Dope-Robot-Referenz dabei. Andere IDs erscheinen als unbekannt mit ihrem Rohwert. Die Anzeige ist eine Momentaufnahme. Nach einem Soundwechsel erneut lesen. Mit Live-Edit und bekanntem Originalziel lässt sich das Ziel im aktiven Sound-Puffer ändern (**Ziel zuweisen**). Der Editor prüft zuerst das aktuelle Ziel, schreibt nur die zwei Zuweisungs-Bytes und bestätigt per Blocklesung. Dauerhaft wird die Zuweisung erst durch Speichern am Gerät. Unbekannte Originalziele bleiben gesperrt. Das Ziel ist Teil der lokalen Presets (optionales Feld): Receive liest es einmal mit, und Save und Load führen es mit. Nach einer vollständigen Gesamtpatch-Übertragung liest der Editor das aktive Ziel erneut und stellt das Ziel des Presets über denselben verifizierten Pfad wieder her ([Issue #5](https://github.com/Andy-Post/TB-3-Editor/issues/5), Anwenderabnahme am 12.12.2026 bestanden). Ältere Presets ohne Ziel ändern die Zuweisung am Gerät nie. CC17 steuert weiterhin die Position des EFFECT-Reglers. [Protokoll und Nachweis](protocol.md#effect-regler-zuordnung-ux-009)
 
 ## 4. Sound-Parameter
 
@@ -216,16 +216,18 @@ Extended VCF Cutoff/Resonance sind gespeicherte Patchwerte und nicht dieselben B
 - `Trash`/`Restore` erhalten Originalbytes und -namen über Neustarts; Restore bietet bei Konflikt `Keep both` oder `Abort`. Es gibt keine automatische Leerung.
 - Die Suche umfasst Name, Kategorie, Notizen und Tags. `Favorites only` filtert die Liste. Unlesbare Dateien sowie unzulässige Symlink-/Reparse-/Traversal-Ziele werden gemeldet oder abgelehnt.
 - `Complete`/`Partial` zeigt, ob die von der Patch-Registry verlangten Werte bekannt sind — nicht Klangqualität oder Bestätigung aller Hardwarerichtungen.
-- `Load locally` validiert zuerst den vollständigen Patch und ändert danach nur lokalen State, ohne MIDI-Write. Fehlende Werte bleiben unverändert und ohne Referenz; es werden keine Defaults erfunden.
+- `Load` validiert zuerst den vollständigen Patch und macht ihn danach zum Arbeitsstand (Sollzustand). Ohne bestätigte TB-3 ohne MIDI-Write; die Statuszeile meldet `TB-3 unverändert` und nennt Teil-Presets. Mit bestätigter TB-3 bietet Load nach einer Rückfrage den verifizierten Transfer in den aktiven Sound-Puffer an: die vier offiziellen Blöcke mit Rücklesung, als Controller nur Cutoff, Resonance, Env Mod X und Accent (Env Mod Y und Effect würden Blockbytes überschreiben), danach Wiederherstellung des gespeicherten EFFECT-Ziels; ältere Presets ohne Ziel ändern die Zuordnung nie. Bei ungespeicherten Änderungen (Dirty-Punkt, auch ein noch nicht gespeicherter empfangener Sound) fragt Load vorher; Abbrechen ändert nichts. Kein Transfer nach Reconnect. Fehlende Werte bleiben unverändert und ohne Referenz; es werden keine Defaults erfunden.
+- Gleichnamige Presets zeigt die Liste mit Herkunft (`Receive`/`Editor`), Erstelldatum und ID-Ende. `Save As` unter einem vorhandenen Namen verlangt eine Bestätigung. Neue Dateien erhalten `createdAt`.
 - Der Vergleich listet nur Unterschiede als `patch / working / trust`. Er sendet keine Werte.
 - Es gibt keinen allgemeinen Patch-Import-/Exportdialog. `.tb3patch`-Dateien können manuell in den/aus dem Library-Ordner kopiert werden; bei Kopie während des Laufs durch Such-/Filteränderung aktualisieren oder die Anwendung neu starten.
 
 ### Receive
 
-- `Receive` führt einen vollständigen Read der offiziellen Blöcke aus und liest danach einmal das EFFECT-Ziel (nur RQ1, bei bestätigter Identity) und speichert erst dann genau einen Patch mit neuer unabhängiger `patch-…`-ID in der Library.
-- Timeout, ungültige Daten, Disconnect oder unvollständiges Lesen speichern nichts.
-- Ein Speicherfehler lässt die vorherige Datei unverändert und wird gemeldet.
-- Nur per CC verfügbare Live-Werte, die nicht per RQ1 lesbar sind, können unbekannt bleiben; ein empfangener Patch kann deshalb Partial sein.
+- `Receive` führt einen vollständigen Read der offiziellen Blöcke aus, liest danach einmal das EFFECT-Ziel (nur RQ1, bei bestätigter Identity) und übernimmt den Hardware-Sound als Arbeitsstand in den Editor. Es schreibt keine Library-Datei.
+- Der empfangene Sound erhält den Namensvorschlag `TB-3 Receive <Datum Uhrzeit>` (eindeutig gemacht) statt des Namens im Arbeitsstand und keine gespeicherte Referenz; er gilt als ungespeichert (Dirty-Punkt). Erst `Save` oder `Save As` legt ein Preset mit neuer unabhängiger `patch-…`-ID an; dieses neue Preset ist danach Ziel weiterer `Save`. Ein zuvor geladenes Preset wird nie ersetzt (UX-002, [Ursache](state-model.md#ux-002--doppelte-presetnamen)).
+- Receive fragt vorher, wenn lokale Änderungen oder ein noch nicht gespeicherter empfangener Sound verloren gingen. Am Gerät gedrehte Regler und die Pattern-Slide/Accent-Meldungen des laufenden Sequencers übernimmt Receive ohnehin; sie lösen keine Rückfrage aus. Pattern Slide/Accent sind Geräteausgaben, keine Klangwerte: Sie zählen nie als ungespeichert, werden nicht in neue Presets geschrieben und beim Transfer übersprungen.
+- Timeout, ungültige Daten, Disconnect oder unvollständiges Lesen speichern nichts; bereits gelesene Werte stehen wie bei `Read all readable` im Editor.
+- Nur per CC verfügbare Live-Werte, die nicht per RQ1 lesbar sind, können unbekannt bleiben; ein gespeicherter empfangener Patch kann deshalb Partial sein.
 
 ### Recovery und Persistenz
 
@@ -378,14 +380,13 @@ Sofern nicht anders angegeben, nur mit `--diagnostics` verfügbar:
 - MIDI Monitor mit begrenzter Ausgabe; `Raw expert mode` zeigt ansonsten gekürzte Protokolldetails.
 - `Read timeout` von 100 bis 5000 ms in 50-ms-Schritten (Standard 750 ms).
 - `Read all readable` ist auch im Normalmodus verfügbar, aber während Playback/Leseaktivität gesperrt.
-- `Export diagnostics` schreibt `capability-report.txt` und `session-log.txt` in den Anwendungsdatenordner.
+- `Export diagnostics` schreibt `capability-report.txt` und `session-log.txt` in den Anwendungsdatenordner. Der Abschlussdialog zeigt den vollständigen Ordnerpfad zum Markieren und Kopieren und bietet `Pfad kopieren` und `Ordner öffnen`. Receive, Load und Save stehen als `Workflow:`-Zeilen im Session-Log.
 - Der Diagnosemodus schreibt `session-log.txt` automatisch im Leerlauf und nach dem Shutdown-Aufräumen; während Playback wird das Log nicht geschrieben und der MIDI-Sendepfad bleibt frei von Dateizugriffen. Das Speicher-Log ist auf 20.000 Ereignisse begrenzt und meldet verworfene ältere Ereignisse.
 - `Test Host: Cutoff` ist ein Entwicklungstest der Host-Automation, keine DAW-Integrationsfunktion.
 - Pattern Lab ergänzt Hardware-Freigabe und Neu laden der Ansicht im Diagnosemodus.
 
 ## Ausdrücklich nicht implementiert oder nicht freigegeben
 
-- Gesamtpatch-Send (intern für Abnahmetests implementiert, im Produkt aber gesperrt).
 - Pattern-Auswahl, Program Change, Tone-Wechsel, Factory Reset, Firmware- oder Bootloader-Operationen. Der ausdrücklich bestätigte Transfer des aktuellen Pattern-Puffers ist separat oben dokumentiert.
 - Audioverarbeitung, TB-3-Klangengine, DAW oder interner Synth im eingebetteten Pattern Lab.
 - Pattern-Lab-A/B-Playback synchron zu eingehender MIDI Clock. Ausgehende `FA`/`F8`/`FC` existieren nur für die Quelle TB-3-interner-Sequencer.
