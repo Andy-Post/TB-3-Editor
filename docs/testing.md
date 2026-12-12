@@ -102,7 +102,7 @@ python -B -m unittest discover -s tests -p bug001_probe_tests.py
 
 **Abnahmebuild.** Der Produktbuild hält den Gesamtpatch-Transfer gesperrt. Für die Hardware-Abnahme wird derselbe Quellstand mit `-DTB3_PATCH_TRANSFER_ACCEPTANCE=ON` gebaut; der Schalter wirkt nur auf `app/Main.cpp`. Der Fenstertitel zeigt `ABNAHMEBUILD Gesamtpatch-Transfer`.
 
-ABNAHMEBUILD_PLATZHALTER
+Abnahmebuild aus `d12ed745d833`: `build/ux-001-acceptance/TB-3 Standalone Editor.exe` neben dem Ordner `PatternLab`, SHA-256 `853eae8af208093c796b7643a0f0c61e4844e36bb2f4d8ea791824f710d55e20`, Fenstertitel mit `ABNAHMEBUILD` (Starttest mit `--offline-data-dir`). Produktbuild aus demselben Stand: `build/public-v0.3.0/TB3Editor_artefacts/Release/TB-3 Standalone Editor.exe`, SHA-256 `db3b12fa3dc67288601d7143bcbdb25111d213d2c0c7b3725778c182508df6d0`, Transfer gesperrt. Beide Builds sind lokale Artefakte. Umschalten: `cmake -S . -B build/public-v0.3.0 -DTB3_PATCH_TRANSFER_ACCEPTANCE=ON|OFF`, danach baut nur `app/Main.cpp` neu.
 
 **Anwenderabnahme (eine Sitzung, ca. 20 min).** Leise beginnen, TB-3-Sequencer gestoppt, keine andere MIDI-Anwendung. Am Gerät während der Abnahme nichts speichern: Load schreibt nur den aktiven Sound-Puffer, ein Soundwechsel am Gerät verwirft ihn wieder. Abnahmebuild mit `--diagnostics` starten.
 
