@@ -216,18 +216,18 @@ Extended VCF Cutoff/Resonance sind gespeicherte Patchwerte und nicht dieselben B
 - `Trash`/`Restore` erhalten Originalbytes und -namen über Neustarts; Restore bietet bei Konflikt `Keep both` oder `Abort`. Es gibt keine automatische Leerung.
 - Die Suche umfasst Name, Kategorie, Notizen und Tags. `Favorites only` filtert die Liste. Unlesbare Dateien sowie unzulässige Symlink-/Reparse-/Traversal-Ziele werden gemeldet oder abgelehnt.
 - `Complete`/`Partial` zeigt, ob die von der Patch-Registry verlangten Werte bekannt sind — nicht Klangqualität oder Bestätigung aller Hardwarerichtungen.
-- `Load` validiert zuerst den vollständigen Patch und macht ihn danach zum Arbeitsstand (Sollzustand). Im Produktbuild ohne MIDI-Write; die Statuszeile meldet `TB-3 unverändert` und nennt Teil-Presets. Nur ein Abnahmebuild (`TB3_PATCH_TRANSFER_ACCEPTANCE=ON`) bietet nach einer Rückfrage den verifizierten Transfer in den aktiven Sound-Puffer einschließlich Wiederherstellung des gespeicherten EFFECT-Ziels an; ältere Presets ohne Ziel ändern die Zuordnung nie. Kein Transfer nach Reconnect. Fehlende Werte bleiben unverändert und ohne Referenz; es werden keine Defaults erfunden.
+- `Load` validiert zuerst den vollständigen Patch und macht ihn danach zum Arbeitsstand (Sollzustand). Im Produktbuild ohne MIDI-Write; die Statuszeile meldet `TB-3 unverändert` und nennt Teil-Presets. Nur ein Abnahmebuild (`TB3_PATCH_TRANSFER_ACCEPTANCE=ON`) bietet nach einer Rückfrage den verifizierten Transfer in den aktiven Sound-Puffer einschließlich Wiederherstellung des gespeicherten EFFECT-Ziels an; ältere Presets ohne Ziel ändern die Zuordnung nie. Bei ungespeicherten Änderungen (Dirty-Punkt, auch ein noch nicht gespeicherter empfangener Sound) fragt Load vorher; Abbrechen ändert nichts. Kein Transfer nach Reconnect. Fehlende Werte bleiben unverändert und ohne Referenz; es werden keine Defaults erfunden.
 - Gleichnamige Presets zeigt die Liste mit Herkunft (`Receive`/`Editor`), Erstelldatum und ID-Ende. `Save As` unter einem vorhandenen Namen verlangt eine Bestätigung. Neue Dateien erhalten `createdAt`.
 - Der Vergleich listet nur Unterschiede als `patch / working / trust`. Er sendet keine Werte.
 - Es gibt keinen allgemeinen Patch-Import-/Exportdialog. `.tb3patch`-Dateien können manuell in den/aus dem Library-Ordner kopiert werden; bei Kopie während des Laufs durch Such-/Filteränderung aktualisieren oder die Anwendung neu starten.
 
 ### Receive
 
-- `Receive` führt einen vollständigen Read der offiziellen Blöcke aus und liest danach einmal das EFFECT-Ziel (nur RQ1, bei bestätigter Identity) und speichert erst dann genau einen Patch mit neuer unabhängiger `patch-…`-ID in der Library.
-- Der Patch heißt `TB-3 Receive <Datum Uhrzeit>` (eindeutig gemacht) statt des Namens im Arbeitsstand und wird zur Arbeitsreferenz. Bei ungespeicherten Änderungen fragt Receive vorher (UX-002, [Ursache](state-model.md#ux-002--doppelte-presetnamen)).
-- Timeout, ungültige Daten, Disconnect oder unvollständiges Lesen speichern nichts.
-- Ein Speicherfehler lässt die vorherige Datei unverändert und wird gemeldet.
-- Nur per CC verfügbare Live-Werte, die nicht per RQ1 lesbar sind, können unbekannt bleiben; ein empfangener Patch kann deshalb Partial sein.
+- `Receive` führt einen vollständigen Read der offiziellen Blöcke aus, liest danach einmal das EFFECT-Ziel (nur RQ1, bei bestätigter Identity) und übernimmt den Hardware-Sound als Arbeitsstand in den Editor. Es schreibt keine Library-Datei.
+- Der empfangene Sound erhält den Namensvorschlag `TB-3 Receive <Datum Uhrzeit>` (eindeutig gemacht) statt des Namens im Arbeitsstand und keine gespeicherte Referenz; er gilt als ungespeichert (Dirty-Punkt). Erst `Save` oder `Save As` legt ein Preset mit neuer unabhängiger `patch-…`-ID an; dieses neue Preset ist danach Ziel weiterer `Save`. Ein zuvor geladenes Preset wird nie ersetzt (UX-002, [Ursache](state-model.md#ux-002--doppelte-presetnamen)).
+- Bei ungespeicherten Änderungen fragt Receive vorher.
+- Timeout, ungültige Daten, Disconnect oder unvollständiges Lesen speichern nichts; bereits gelesene Werte stehen wie bei `Read all readable` im Editor.
+- Nur per CC verfügbare Live-Werte, die nicht per RQ1 lesbar sind, können unbekannt bleiben; ein gespeicherter empfangener Patch kann deshalb Partial sein.
 
 ### Recovery und Persistenz
 

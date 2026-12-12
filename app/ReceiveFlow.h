@@ -7,30 +7,27 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
-// Global "Receive" (V1): runs the existing "Read all readable" path (Tb3Engine::startInitialRead)
-// exactly once, waits for it to finish and only then stores exactly one Library patch from the
-// freshly read device state. There is no second read implementation and no write: the engine
-// sends the RQ1s of startInitialRead, including the Tremolo Level reference when applicable.
-// After a complete read it also reads the EFFECT knob target once (RQ1 only) so the patch can
-// carry it; if that read is unavailable or unanswered, the patch is saved without it.
-// An incomplete or aborted read stores
-// nothing. Values that are not readable via official RQ1 (CC-only performance values) may stay
-// unknown, exactly as for "Read all readable".
-// UX-002: the new patch never takes the name of the working state (that is the name of a preset
-// that may only have been loaded locally, while the TB-3 still plays another sound). It gets the
-// given base name, made unique against the library, and becomes the new comparison basis, so a
-// later Save targets this received preset and never the previously loaded one.
+// Global "Receive": runs the existing "Read all readable" path (Tb3Engine::startInitialRead)
+// exactly once and waits for it to finish. There is no second read implementation and no write:
+// the engine sends the RQ1s of startInitialRead, including the Tremolo Level reference when
+// applicable. After a complete read it also reads the EFFECT knob target once (RQ1 only), so the
+// working state carries it; if that read is unavailable or unanswered, it carries none.
+// Values that are not readable via official RQ1 (CC-only performance values) may stay unknown,
+// exactly as for "Read all readable".
+// UX-001/UX-002 (review): Receive only takes the hardware sound into the editor. It never writes
+// a library file; only Save / Save As create a preset. The received working state gets its own
+// proposed name (the given base name, made unique against the library) and no saved reference,
+// so a later Save always creates a new preset and never replaces the preset loaded before.
 namespace tb3::ui {
 
-enum class ReceiveResult { Saved, Incomplete, Aborted, SaveFailed };
+enum class ReceiveResult { Received, Incomplete, Aborted };
 
 struct ReceiveOutcome {
     ReceiveResult result { ReceiveResult::Aborted };
     ReadAllSummary summary;
-    std::optional<library::Patch> patch;
-    std::optional<library::LibraryEntry> entry;
-    std::string saveError; // set for SaveFailed
+    std::optional<library::Patch> patch; // in memory only: the received sound with its proposed name
 };
 
 // Same completeness rule as the "Read all readable" status: every official block answered
@@ -60,11 +57,11 @@ public:
         return active_;
     }
 
-    // Call once per UI tick. Returns an outcome only on the tick the receive ends; the patch is
-    // saved to the library only then, and only when the read completed. `baseName` is made unique
-    // against the library names (e.g. "TB-3 Receive 2026-12-12 15:03 (2)").
+    // Call once per UI tick. Returns an outcome only on the tick the receive ends. `baseName` is
+    // made unique against the library names (e.g. "TB-3 Receive 2026-12-12 15:03 (2)"); the
+    // library is only listed, never written.
     std::optional<ReceiveOutcome> poll(engine::Tb3Engine& engine, const studio::core::StateStore& state,
-                                       library::PatchLibrary& library, bool connected,
+                                       const library::PatchLibrary& library, bool connected,
                                        const std::string& baseName) {
         if (!active_) return std::nullopt;
         ReceiveOutcome outcome;
@@ -95,20 +92,17 @@ public:
             }
         }
         assignmentPhase_ = false;
+        std::vector<library::LibraryEntry> entries;
         try {
-            const auto name = uniquePatchName(baseName.empty() ? std::string("TB-3 Receive") : baseName,
-                                              library.searchReport("").entries);
-            const auto saved = library.create(engine.receiveAsPatch(name));
-            outcome.patch = saved.patch;
-            outcome.entry = saved;
-            // The working state now is the device sound; the received file is its reference.
-            engine.adoptSavedReference(saved.patch);
-        } catch (const std::exception& error) {
-            outcome.result = ReceiveResult::SaveFailed;
-            outcome.saveError = error.what();
-            return outcome;
+            entries = library.searchReport("").entries;
+        } catch (const std::exception&) {
+            // An unreadable listing only weakens the name proposal; Save As still asks on duplicates.
         }
-        outcome.result = ReceiveResult::Saved;
+        const auto name = uniquePatchName(baseName.empty() ? std::string("TB-3 Receive") : baseName, entries);
+        // The working state now is the device sound, including its EFFECT target.
+        engine.adoptObservedEffectAssignment();
+        outcome.patch = engine.receiveAsPatch(name);
+        outcome.result = ReceiveResult::Received;
         return outcome;
     }
 
@@ -127,29 +121,29 @@ inline std::string receiveRunningText(int blocks) {
 inline std::string receiveStatusText(const ReceiveOutcome& outcome) {
     const auto blocks = std::to_string(outcome.summary.blocksRead) + "/" + std::to_string(outcome.summary.blocksTotal);
     switch (outcome.result) {
-    case ReceiveResult::Saved: return "Receive OK \xC2\xB7 " + blocks + " \xC2\xB7 gespeichert";
-    case ReceiveResult::Incomplete: return "Receive unvollst\xC3\xA4ndig \xC2\xB7 " + blocks + " \xC2\xB7 nicht gespeichert";
-    case ReceiveResult::SaveFailed: return "Receive gelesen \xC2\xB7 " + blocks + " \xC2\xB7 Speichern fehlgeschlagen, nicht gespeichert";
+    case ReceiveResult::Received:
+        return "Receive OK \xC2\xB7 " + blocks + " \xC2\xB7 im Editor, noch nicht gespeichert";
+    case ReceiveResult::Incomplete:
+        return "Receive unvollst\xC3\xA4ndig \xC2\xB7 " + blocks + " \xC2\xB7 nichts gespeichert";
     case ReceiveResult::Aborted: break;
     }
-    return "Receive abgebrochen \xC2\xB7 nicht gespeichert";
+    return "Receive abgebrochen \xC2\xB7 nichts gespeichert";
 }
 
 // Detail text for the completion dialog and tooltip; reuses the "Read all readable" wording.
 inline std::string receiveDetailText(const ReceiveOutcome& outcome) {
     switch (outcome.result) {
-    case ReceiveResult::Saved:
-        return readAllResultText(outcome.summary) + "\n\nNeues Preset in der Library: \""
-            + (outcome.patch ? outcome.patch->metadata.name + "\" (" + outcome.patch->metadata.id + ")" : std::string("\""))
-            + "\nEs ist jetzt der Arbeitsstand; Save aktualisiert dieses Preset. Andere Presets bleiben unver\xC3\xA4ndert.";
+    case ReceiveResult::Received:
+        return readAllResultText(outcome.summary) + "\n\nDer Sound der TB-3 ist jetzt der Arbeitsstand im Editor, "
+            "vorgeschlagen als \"" + (outcome.patch ? outcome.patch->metadata.name : std::string()) + "\"."
+            "\nEr ist noch nicht gespeichert: Save oder Save As legt ein neues Preset an. "
+            "Die Library und zuvor geladene Presets bleiben unver\xC3\xA4ndert.";
     case ReceiveResult::Incomplete:
-        return readAllResultText(outcome.summary) + "\n\nKein Patch gespeichert \xE2\x80\x93 Lesen unvollst\xC3\xA4ndig.";
-    case ReceiveResult::SaveFailed:
-        return readAllResultText(outcome.summary) + "\n\nKein Patch gespeichert \xE2\x80\x93 Speicherfehler: " + outcome.saveError
-            + "\nEine vorhandene Datei bleibt unver\xC3\xA4ndert.";
+        return readAllResultText(outcome.summary) + "\n\nLesen unvollst\xC3\xA4ndig: Bereits gelesene Werte stehen wie bei "
+            "\"Read all readable\" im Editor, der Rest bleibt unbekannt. Nichts gespeichert, die Library bleibt unver\xC3\xA4ndert.";
     case ReceiveResult::Aborted: break;
     }
-    return readAllAbortedText() + "\n\nKein Patch gespeichert.";
+    return readAllAbortedText() + "\n\nNichts gespeichert, die Library bleibt unver\xC3\xA4ndert.";
 }
 
 } // namespace tb3::ui

@@ -59,12 +59,12 @@ Geöffnete Ports allein bestätigen das Gerät nicht. Bei `Not a TB-3` oder auss
 | `TB-3 EDITOR` | Produktbezeichnung. |
 | Geräte-Chip | `No device`, `Ports open · identity pending`, `TB-3` oder `Not a TB-3`. Nur bestätigtes `TB-3` erlaubt Writes. |
 | `Live-Edit` (`Live` in Mini) | Wechselt zwischen Auswahl ohne Schreiben und bewussten Einzelparameter-Writes. Bei jedem Start aus. |
-| Patch-Name | Von `Save` verwendeter Name. `Receive` vergibt einen eigenen Namen (`TB-3 Receive <Datum Uhrzeit>`). |
+| Patch-Name | Von `Save` verwendeter Name. `Receive` schlägt einen eigenen Namen vor (`TB-3 Receive <Datum Uhrzeit>`). |
 | Dirty-Punkt | Mindestens ein Wert weicht von der aktuellen gespeicherten Referenz ab. Die Erläuterung erscheint per Tooltip. |
 | `Save` | Speichert den Arbeitszustand in der bestätigten Arbeitsreferenz; ohne gültige Referenz wie `Save As`. Sendet nichts. |
 | `Save As` (`As` in Mini) | Legt aus dem Arbeitszustand immer eine neue Datei mit freier, namensunabhängiger ID an. |
 | `Send` | **In diesem Build deaktiviert.** Gesamtpatch-Transfer ist in Oberfläche und Engine gesperrt. |
-| `Receive` | Übernimmt den Hardware-Sound: liest alle offiziell lesbaren Blöcke und speichert erst nach vollständigem Lesen einen neuen, eindeutig benannten Patch, der zum Arbeitsstand wird. |
+| `Receive` | Übernimmt den Hardware-Sound in den Editor: liest alle offiziell lesbaren Blöcke und setzt sie als Arbeitsstand. Es entsteht keine Datei; erst `Save`/`Save As` legt ein neues Preset an. |
 | `Settings` | Öffnet Device; im Full-Layout verfügbar. Device ist immer in der Navigation erreichbar. |
 | Status-Pill | Synchronisations-/Verbindungsübersicht; in Mini ein Punkt mit Tooltip. |
 | Globale Transportzeile | Start/Stop, Wiedergabestatus und Quellenauswahl: `TB-3 · interner Sequencer`, `Pattern Lab · Quelle A` oder `Pattern Lab · Kandidat B`. B ist nur aktiv, wenn es existiert. |
@@ -176,17 +176,17 @@ Das Speichern ist rein lokal und sendet nichts an die TB-3. Neue IDs werden zuf�
 1. Stoppe Pattern-Lab-Playback.
 2. Bei ungespeicherten Änderungen fragt der Editor zuerst, weil Receive den Arbeitsstand ersetzt.
 3. Wähle **Receive** und warte auf den Abschlussdialog.
-4. Nur ein vollständiger Read der offiziellen Blöcke erzeugt eine neue `patch-…`-Datei. Unvollständiges Lesen oder Disconnect speichert nichts.
-5. Der neue Patch erscheint ausgewählt in **Library**.
+4. Nach vollständigem Read steht der Hardware-Sound im Editor, mit dem Namensvorschlag `TB-3 Receive <Datum Uhrzeit>` und Dirty-Punkt. Receive legt keine Datei an; unvollständiges Lesen oder Disconnect meldet einen Fehler.
+5. Wähle **Save** oder **Save As**, um ihn als neues Preset zu speichern. Ein zuvor geladenes Preset wird dabei nicht ersetzt.
 
-Da einige Live-CC-Werte nicht per RQ1 gelesen werden können, kann der Patch als `Partial` erscheinen. Das ist eine Angabe zur Informationsvollständigkeit, keine fehlgeschlagene Audioübertragung.
+Da einige Live-CC-Werte nicht per RQ1 gelesen werden können, kann der gespeicherte Patch als `Partial` erscheinen. Das ist eine Angabe zur Informationsvollständigkeit, keine fehlgeschlagene Audioübertragung.
 
 ### Laden und vergleichen
 
 - Wähle einen Patch, um `Complete`/`Partial` und den read-only Vergleich `patch / working / trust` zu sehen.
-- **Load** validiert den Patch und macht ihn zum Arbeitsstand (Sollzustand). Im Produktbuild sendet Load nichts; die Statuszeile meldet `TB-3 unverändert`.
+- **Load** validiert den Patch und macht ihn zum Arbeitsstand (Sollzustand). Bei ungespeicherten Änderungen fragt Load vorher; Abbrechen ändert nichts. Im Produktbuild sendet Load nichts; die Statuszeile meldet `TB-3 unverändert`.
 - Im Abnahmebuild ([Tests](testing.md#ux-001--ux-002--presetverwaltung)) fragt Load einmal und überträgt dann mit Rücklese-Prüfung. Das Ergebnis nennt geprüfte Blöcke und den Zustand des EFFECT-Ziels. Ältere Presets ohne EFFECT-Ziel lassen die Zuordnung am Gerät unverändert.
-- Der empfangene Patch heißt `TB-3 Receive <Datum Uhrzeit>`. Gleichnamige Presets zeigt die Liste mit Herkunft, Datum und ID-Ende; `Save As` unter vorhandenem Namen fragt nach.
+- Ein empfangener und gespeicherter Patch heißt `TB-3 Receive <Datum Uhrzeit>`, sofern du den Vorschlag nicht änderst. Gleichnamige Presets zeigt die Liste mit Herkunft, Datum und ID-Ende; `Save As` unter vorhandenem Namen fragt nach.
 - Im Patch fehlende Werte bleiben unverändert, besitzen aber keine Patch-Referenz. Sie werden nicht durch erfundene Defaults ersetzt.
 - Bearbeite danach einzelne Werte per Live-Edit. Gesamtpatch-Send bleibt nicht verfügbar.
 

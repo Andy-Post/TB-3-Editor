@@ -904,6 +904,10 @@ MainComponent::MainComponent(bool diagnosticsMode)
         return juce::AlertWindow::showOkCancelBox(juce::MessageBoxIconType::WarningIcon, juce::String::fromUTF8("Auf die TB-3 übertragen?"),
                                                   message, juce::String::fromUTF8("Übertragen"), "Nur lokal laden", this, nullptr);
     };
+    confirmLoadReplaces_ = [this](const juce::String& message) {
+        return juce::AlertWindow::showOkCancelBox(juce::MessageBoxIconType::WarningIcon, juce::String::fromUTF8("Ungespeicherte Änderungen"),
+                                                  message, juce::String::fromUTF8("Verwerfen und laden"), "Abbrechen", this, nullptr);
+    };
     showReceiveResult_ = [this](bool saved, const juce::String& detail) {
         juce::AlertWindow::showMessageBoxAsync(
             saved ? juce::MessageBoxIconType::InfoIcon : juce::MessageBoxIconType::WarningIcon,
@@ -1514,6 +1518,12 @@ void MainComponent::adoptPatchReference(const tb3::library::LibraryEntry& entry)
     workingMetadata_ = entry.patch.metadata;
 }
 
+bool MainComponent::workingStateUnsaved() const {
+    if (receivedUnsaved_) return true;
+    for (const auto& [_, value] : state_.snapshot()) if (value.dirty) return true;
+    return false;
+}
+
 tb3::library::PatchMetadata MainComponent::metadataFromEditors() const {
     auto metadata = selectedEntry_ ? selectedEntry_->patch.metadata : tb3::library::PatchMetadata {};
     metadata.name = selectedName_.getText().toStdString();
@@ -1562,6 +1572,7 @@ void MainComponent::savePatch() {
         return;
     }
     adoptPatchReference(*outcome.entry);
+    receivedUnsaved_ = false;
     selectedEntry_ = *outcome.entry;
     currentPatch_ = outcome.entry->patch;
     showLibraryStatus("Saved · " + target, juce::File(outcome.entry->sourcePath.wstring().c_str()).getFullPathName());
@@ -1596,6 +1607,7 @@ void MainComponent::savePatchAs() {
         return;
     }
     adoptPatchReference(*outcome.entry);
+    receivedUnsaved_ = false;
     selectedEntry_ = *outcome.entry;
     currentPatch_ = outcome.entry->patch;
     showLibraryStatus("Saved as new · " + name,
@@ -1763,6 +1775,16 @@ void MainComponent::loadPatch() {
     // UX-001 Load: the saved preset becomes the working state (target) and, where the whole-patch
     // transfer is released, it is transferred to the TB-3 after one confirmation.
     if (!currentPatch_) return;
+    // Review fix: Load replaces the working state, so unsaved changes (or a received sound not yet
+    // stored) are only discarded after an explicit confirmation. Cancel changes nothing.
+    if (workingStateUnsaved()
+        && (!confirmLoadReplaces_
+            || !confirmLoadReplaces_(juce::String::fromUTF8(tb3::ui::loadReplacesWorkingQuestion(
+                   patchName_.getText().toStdString(), currentPatch_->metadata.name).c_str())))) {
+        showLibraryStatus(juce::String::fromUTF8("Load abgebrochen · Arbeitsstand unverändert"),
+                          juce::String::fromUTF8("Ungespeicherte Änderungen vorher mit Save oder Save As sichern."));
+        return;
+    }
     try {
         std::optional<tb3::library::LibraryEntry> verified;
         if (selectedEntry_) verified = library_.verify(selectedEntry_->sourcePath, selectedEntry_->digest);
@@ -1777,6 +1799,7 @@ void MainComponent::loadPatch() {
             referencePatchName_ = currentPatch_->metadata.name;
             workingMetadata_ = currentPatch_->metadata;
         }
+        receivedUnsaved_ = false;
     } catch (const std::exception& error) {
         transferStatus_.setColour(juce::Label::textColourId, juce::Colour(hardError));
         transferStatus_.setText("Load rejected \xC2\xB7 nothing changed", juce::dontSendNotification);
@@ -1873,12 +1896,10 @@ void MainComponent::refreshSendFeedback() {
 }
 
 void MainComponent::receivePatch() {
-    // Receive = the existing "Read all readable" path, then one Library patch after it finished.
+    // Receive = the existing "Read all readable" path; the result is the working state, not a file.
     if (receiveFlow_.active() || !tb3::ui::ReceiveFlow::canStart(engine_, transport_.isOpen())) return;
     // UX-001: Receive replaces the working state; ask only when unsaved edits would be lost.
-    bool dirty = false;
-    for (const auto& [_, value] : state_.snapshot()) if (value.dirty) { dirty = true; break; }
-    if (dirty && (!confirmReceiveReplaces_
+    if (workingStateUnsaved() && (!confirmReceiveReplaces_
                   || !confirmReceiveReplaces_(juce::String::fromUTF8(
                       tb3::ui::receiveReplacesWorkingQuestion(patchName_.getText().toStdString()).c_str())))) {
         showLibraryStatus(juce::String::fromUTF8("Receive abgebrochen · Arbeitsstand unverändert"));
@@ -1895,22 +1916,23 @@ void MainComponent::receivePatch() {
 }
 
 void MainComponent::refreshReceiveStatus(bool connected) {
-    // UX-002: a received preset is named after the device and the time, never after the working state.
+    // UX-002: a received sound is named after the device and the time, never after the working state.
     const auto baseName = receiveFlow_.active() ? tb3::ui::receiveBaseName(std::time(nullptr)) : std::string();
     if (const auto outcome = receiveFlow_.poll(engine_, state_, library_, connected, baseName)) {
-        const bool saved = outcome->result == tb3::ui::ReceiveResult::Saved;
+        const bool saved = outcome->result == tb3::ui::ReceiveResult::Received;
         const auto detail = juce::String::fromUTF8(tb3::ui::receiveDetailText(*outcome).c_str());
         transferStatus_.setColour(juce::Label::textColourId, juce::Colour(saved ? observed : hardError));
         transferStatus_.setText(juce::String::fromUTF8(tb3::ui::receiveStatusText(*outcome).c_str()),
                                 juce::dontSendNotification);
         transferStatus_.setTooltip(detail);
         if (saved) {
-            currentPatch_ = outcome->patch;
-            selectedEntry_ = outcome->entry;
-            // The received preset is the working state's reference now: Save updates it, not the preset loaded before.
-            adoptPatchReference(*outcome->entry);
-            patchName_.setText(juce::String::fromUTF8(outcome->entry->patch.metadata.name.c_str()), false);
-            refreshLibrary();
+            // Review fix: Receive writes no file. The working state has no saved reference any more,
+            // so Save creates a new preset and never replaces the preset loaded before.
+            clearPatchReference();
+            workingMetadata_ = outcome->patch->metadata;
+            workingMetadata_.id.clear();
+            receivedUnsaved_ = true;
+            patchName_.setText(juce::String::fromUTF8(outcome->patch->metadata.name.c_str()), false);
         }
         if (showReceiveResult_) showReceiveResult_(saved, detail);
     }
@@ -2095,8 +2117,7 @@ void MainComponent::refreshStatus() {
     refreshReceiveStatus(connected);
     refreshTransportControls();
     refreshSendFeedback();
-    bool dirty = false;
-    for (const auto& [_, value] : state_.snapshot()) if (value.dirty) { dirty = true; break; }
+    const bool dirty = workingStateUnsaved();
     dirtyIndicator_.setText(dirty ? "●" : "", juce::dontSendNotification);
     dirtyIndicator_.setTooltip(dirty ? "Ungespeicherte Änderungen" : juce::String());
     // Inbound MIDI (e.g. idle Clock) grows the log without bound; re-laying out the whole log

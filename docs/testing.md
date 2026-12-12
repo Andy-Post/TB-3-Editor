@@ -87,9 +87,10 @@ Bezug: [#4](https://github.com/Andy-Post/TB-3-Editor/issues/4), [#5](https://git
 
 **Hardwarefreie Regressionstests.**
 
-- `tb3_ui_tests` · `ux002ReceiveAfterLocalLoadKeepsPresetsApart`: Preset mit `distortion-drive 101` lokal laden, Receive gegen ein Gerät mit `0`. Belegt den Datenpfad (Arbeitswert vorher 101, nach dem Read 0), den eigenen Namen `TB-3 Receive …`, die neue ID, Herkunft `Received…`, die Übernahme als Referenz (kein Dirty), die bytegleiche Preset-Datei, ` (2)` bei gleicher Minute, `createdAt` in neuen Dateien sowie unterscheidbare Listeneinträge bei gleichem Namen.
+- `tb3_ui_tests` · `ux002ReceiveAfterLocalLoadKeepsPresetsApart`: Preset mit `distortion-drive 101` lokal laden, Receive gegen ein Gerät mit `0`. Belegt den Datenpfad (Arbeitswert vorher 101, nach dem Read 0), dass Receive keine Datei schreibt, den eigenen Namensvorschlag `TB-3 Receive …`, Herkunft `Received…`, den Zustand „ungespeichert“ (Dirty), dass das EFFECT-Ziel des geladenen Presets nicht übernommen wird, die bytegleiche Preset-Datei nach Receive und Save, ein unabhängiges neues Preset beim Speichern, ` (2)` bei gleicher Minute, `createdAt` in neuen Dateien sowie unterscheidbare Listeneinträge bei gleichem Namen.
+- `tb3_ui_tests` · `receiveRunsReadAllOnceWithoutFile` und `receiveAndSaveNeverReportSavedOnFileErrors`: Receive schreibt auch bei vollständigem Read oder defekter Library keine Datei und meldet `noch nicht gespeichert`.
 - `tb3_ui_tests` · `ux001LoadTransferModes`: Load überträgt nur bei freigegebenem Transfer, bestätigter TB-3 und ohne laufenden Read; Sperre gewinnt immer. Texte für älteres Preset ohne EFFECT-Ziel und unbestätigtes Ziel.
-- `tb3_main_component_tests` · `ux001ux002PresetWorkflow`: echte `MainComponent`, Fake-Transport und simulierter TB-3-Speicher (DT1 schreibt, RQ1 liest daraus). Ablauf: gesperrtes Load sendet 0 Bytes und meldet `TB-3 unverändert`; Receive danach legt genau einen eigenen Eintrag an und wird Arbeitsreferenz; Save fragt nach dem empfangenen Preset, nicht nach dem geladenen; `Save As` unter vorhandenem Namen wird ohne Bestätigung abgelehnt, mit Bestätigung gespeichert und unterscheidbar gelistet; im Abnahmezustand überträgt Load nach einer Rückfrage, alle Blöcke werden identisch zurückgelesen und das EFFECT-Ziel `0x36` mit genau einem Zuweisungs-Write wiederhergestellt; ein älteres Preset ohne Ziel ändert die Zuordnung nicht; abgelehnter Transfer sendet nichts.
+- `tb3_main_component_tests` · `ux001ux002PresetWorkflow`: echte `MainComponent`, Fake-Transport und simulierter TB-3-Speicher (DT1 schreibt, RQ1 liest daraus). Ablauf: gesperrtes Load sendet 0 Bytes und meldet `TB-3 unverändert`; Receive danach schreibt keine Datei, setzt den Namensvorschlag, löst die Referenz und zeigt den Dirty-Punkt; Load über diesen ungespeicherten Sound fragt, Abbrechen ändert nichts und sendet nichts; Save legt genau ein neues Preset mit dem gelesenen EFFECT-Ziel an, ein zweites Save fragt nach dem empfangenen, nie nach dem geladenen Preset; Load ohne ungespeicherte Änderungen fragt nicht, nach einer lokalen Änderung schon; `Save As` unter vorhandenem Namen wird ohne Bestätigung abgelehnt, mit Bestätigung gespeichert und unterscheidbar gelistet; im Abnahmezustand überträgt Load nach einer Rückfrage, alle Blöcke werden identisch zurückgelesen und das EFFECT-Ziel `0x36` mit genau einem Zuweisungs-Write wiederhergestellt; ein älteres Preset ohne Ziel ändert die Zuordnung nicht; abgelehnter Transfer sendet nichts.
 - Bestehende Regressionen bleiben unverändert aktiv, u. a. null Writes bei Connect/Reconnect/Load, kein Auto-Send nach Reconnect, Replace mit Papierkorb, Restore, Recovery, Identitäts- und Schreibschutz sowie die gesperrte Send-Taste im Produktbuild (`g2SendIsLocked`).
 
 **Ergebnis vom 12.12.2026.** Windows Release x64, inkrementell in `build/public-v0.3.0` (zwei MSBuild-Jobs, ein Compiler-Job je Projekt). Alle 18 CTest-Fälle bestanden (18,9 s), ebenso die 9 hardwarefreien Diagnose-Tests aus #1. `TEMP`/`TMP` zeigten wie bei UX-009 auf einen beschreibbaren Ordner im Workspace. Während der Entwicklung hingen zwei Läufe an nativen Dialogen ohne Message-Loop (Duplikat-Rückfrage in einem veralteten R1-Objekt, Receive-Abschlussdialog); der Abschlussdialog ist seither wie die Rückfragen injizierbar, das Produktverhalten ist unverändert.
@@ -104,20 +105,25 @@ python -B -m unittest discover -s tests -p bug001_probe_tests.py
 
 Abnahmebuild aus `d12ed745d833`: `build/ux-001-acceptance/TB-3 Standalone Editor.exe` neben dem Ordner `PatternLab`, SHA-256 `853eae8af208093c796b7643a0f0c61e4844e36bb2f4d8ea791824f710d55e20`, Fenstertitel mit `ABNAHMEBUILD` (Starttest mit `--offline-data-dir`). Produktbuild aus demselben Stand: `build/public-v0.3.0/TB3Editor_artefacts/Release/TB-3 Standalone Editor.exe`, SHA-256 `db3b12fa3dc67288601d7143bcbdb25111d213d2c0c7b3725778c182508df6d0`, Transfer gesperrt. Beide Builds sind lokale Artefakte. Umschalten: `cmake -S . -B build/public-v0.3.0 -DTB3_PATCH_TRANSFER_ACCEPTANCE=ON|OFF`, danach baut nur `app/Main.cpp` neu.
 
-**Anwenderabnahme (eine Sitzung, ca. 20 min).** Leise beginnen, TB-3-Sequencer gestoppt, keine andere MIDI-Anwendung. Am Gerät während der Abnahme nichts speichern: Load schreibt nur den aktiven Sound-Puffer, ein Soundwechsel am Gerät verwirft ihn wieder. Abnahmebuild mit `--diagnostics` starten.
+**Anwenderabnahme (eine Sitzung, ca. 25 min).** Leise beginnen, TB-3-Sequencer gestoppt, keine andere MIDI-Anwendung. Am Gerät während der Abnahme nichts speichern: Load schreibt nur den aktiven Sound-Puffer, ein Soundwechsel am Gerät verwirft ihn wieder. Abnahmebuild mit `--diagnostics` starten.
 
 1. Verbinden, bis der Chip `TB-3` zeigt. Am Gerät Sound A wählen, möglichst mit EFX1 Tremolo. **Performance → EFFECT-Ziel lesen** und die ID notieren.
-2. **Receive**. Erwartet: neuer Library-Eintrag `TB-3 Receive <Datum Uhrzeit>`, derselbe Name oben im Patch-Feld, kein zweiter Eintrag unter einem vorhandenen Namen.
-3. Am Gerät auf einen deutlich anderen Sound B wechseln (z. B. EFX1 Bypass, anderer Distortion Type).
-4. In Library den Eintrag aus Schritt 2 wählen, **Load → Übertragen**. Erwartet: Statuszeile `Load „…“ · …/… sent · 4/4 blocks verified identical · … · EFFECT-Ziel bestätigt` (alle gesendeten Blöcke identisch, kein `DIFFERENT`). Hörprobe: Sound A ist wieder zu hören (Tremolo, Distortion).
-5. EFFECT-Regler am Gerät drehen: Er wirkt wie in Sound A. **EFFECT-Ziel lesen** zeigt die ID aus Schritt 1.
-6. **Receive** erneut. In Library den neuen Eintrag mit dem aus Schritt 2 vergleichen: keine Unterschiede in den lesbaren Werten.
-7. Ein älteres Preset ohne EFFECT-Ziel (vor UX-009 gespeichert) wählen, **Load → Übertragen**. Erwartet: `EFFECT-Ziel unverändert (nicht im Preset)`; **EFFECT-Ziel lesen** zeigt dieselbe ID wie vorher.
-8. Ein Preset wählen, **Load → Nur lokal laden**. Erwartet: `… TB-3 unverändert (Übertragung abgebrochen)`, Klang unverändert.
-9. USB-Kabel ziehen und wieder stecken. Erwartet: Nach dem Reconnect wird nichts übertragen; Klang und Statuszeile zeigen keinen neuen Transfer.
-10. Am Gerät einen Soundwechsel hin und zurück ausführen, um den Puffer zu verwerfen. Dann **Export diagnostics**.
+2. **Receive**. Erwartet: Statuszeile `Receive OK · 4/4 · im Editor, noch nicht gespeichert`, oben im Patch-Feld der Vorschlag `TB-3 Receive <Datum Uhrzeit>`, Dirty-Punkt sichtbar. In Library **kein** neuer Eintrag.
+3. **Save**. Erwartet: keine Replace-Rückfrage, genau ein neuer Library-Eintrag `TB-3 Receive <Datum Uhrzeit>`, Dirty-Punkt weg. Kein anderer Eintrag ändert sich, insbesondere kein zuvor geladenes Preset.
+4. Am Gerät auf einen deutlich anderen Sound B wechseln (z. B. EFX1 Bypass, anderer Distortion Type).
+5. In Library den Eintrag aus Schritt 3 wählen, **Load → Übertragen**. Erwartet: Statuszeile `Load „…“ · …/… sent · 4/4 blocks verified identical · … · EFFECT-Ziel bestätigt` (alle gesendeten Blöcke identisch, kein `DIFFERENT`). Hörprobe: Sound A ist wieder zu hören (Tremolo, Distortion).
+6. EFFECT-Regler am Gerät drehen: Er wirkt wie in Sound A. **EFFECT-Ziel lesen** zeigt die ID aus Schritt 1.
+7. **Receive** erneut. Erwartet: neuer Namensvorschlag im Patch-Feld, Dirty-Punkt, Library unverändert.
+8. Ohne zu speichern ein anderes Preset wählen und **Load**. Erwartet: Rückfrage `Ungespeicherte Änderungen` mit beiden Namen. **Abbrechen**. Erwartet: Statuszeile `Load abgebrochen · Arbeitsstand unverändert`, Patch-Feld unverändert, Klang unverändert, keine Übertragungsfrage.
+9. **Save**. Erwartet: ein weiterer neuer Eintrag. Ihn mit dem Eintrag aus Schritt 3 vergleichen: keine Unterschiede in den lesbaren Werten.
+10. Ein älteres Preset ohne EFFECT-Ziel (vor UX-009 gespeichert) wählen, **Load → Übertragen**. Erwartet: `EFFECT-Ziel unverändert (nicht im Preset)`; **EFFECT-Ziel lesen** zeigt dieselbe ID wie vorher.
+11. Ein Preset wählen, **Load → Nur lokal laden**. Erwartet: `… TB-3 unverändert (Übertragung abgebrochen)`, Klang unverändert.
+12. USB-Kabel ziehen und wieder stecken. Erwartet: Nach dem Reconnect wird nichts übertragen; Klang und Statuszeile zeigen keinen neuen Transfer.
+13. Am Gerät einen Soundwechsel hin und zurück ausführen, um den Puffer zu verwerfen. Dann **Export diagnostics**.
 
-Rückmeldung: je Schritt OK oder Abweichung, die Statustexte aus 4, 6 und 7 sowie den Diagnoseordner. Erst nach bestandener Abnahme wird der Transfer im Produktbuild freigegeben.
+Erscheint die Frage zu ungespeicherten Änderungen außerhalb von Schritt 8, bitte notieren und mit **Verwerfen und laden** fortfahren.
+
+Rückmeldung: je Schritt OK oder Abweichung, die Statustexte aus 2, 5, 8 und 10 sowie den Diagnoseordner. Erst nach bestandener Abnahme wird der Transfer im Produktbuild freigegeben.
 
 ### BUG-001 · EFX 1 Tremolo Level
 

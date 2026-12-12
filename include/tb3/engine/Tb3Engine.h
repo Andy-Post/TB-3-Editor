@@ -146,6 +146,9 @@ public:
     void cancelUnsentEffectAssignmentWrite();
     // Preset: the target the working state intends for the EFFECT knob (nullopt = none).
     [[nodiscard]] std::optional<std::uint8_t> workingEffectAssignment() const { return workingEffectAssignment_; }
+    // Receive: the working state takes the EFFECT target just read from the device (none if unread),
+    // so a later Save stores the received target and not the one of a preset loaded before.
+    void adoptObservedEffectAssignment();
     [[nodiscard]] EffectAssignment effectAssignment() const { return effectAssignment_; }
     // True while a complete Send still has to check/restore the preset's EFFECT target.
     [[nodiscard]] bool effectAssignmentRestorePending() const { return restoreEffectAssignment_.has_value(); }

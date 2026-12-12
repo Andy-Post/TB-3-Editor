@@ -58,7 +58,11 @@ struct R1MainComponentProbe {
         }
         return false;
     }
-    static void load(MainComponent& c) { c.loadButton_.onClick(); }
+    // These R1 flows load deliberately over local edits (the review fix asks first; accepted here).
+    static void load(MainComponent& c) {
+        c.confirmLoadReplaces_ = [](const juce::String&) { return true; };
+        c.loadButton_.onClick();
+    }
     // These R1 flows save deliberately under names that may already exist (UX-002 asks first).
     static void acceptDuplicateNames(MainComponent& c) { c.confirmDuplicateName_ = [](const juce::String&) { return true; }; }
     static void save(MainComponent& c) { acceptDuplicateNames(c); c.saveButton_.onClick(); }

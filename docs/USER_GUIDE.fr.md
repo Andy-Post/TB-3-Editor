@@ -125,11 +125,11 @@ Enregistrez un son réussi sous forme de patch, c’est-à-dire de preset sonore
 
 #### Recevoir un patch de la TB-3
 
-Si le son actuel de votre TB-3 vous plaît, utilisez Receive pour enregistrer ses réglages lisibles dans un nouveau patch sur l’ordinateur. Le fichier n’est créé qu’après lecture complète des blocs officiels. Le nouveau patch s’appelle `TB-3 Receive <date heure>`, ne reprend jamais le nom d’un preset chargé auparavant et devient l’état de travail. Un Save ultérieur met donc à jour exactement ce patch.
+Si le son actuel de votre TB-3 vous plaît, utilisez Receive pour l’amener dans l’éditeur. Receive lit les blocs officiels et reprend les réglages lisibles comme état de travail, sans encore créer de fichier. Le nom du patch propose `TB-3 Receive <date heure>`, jamais le nom d’un preset chargé auparavant. Seul Save ou Save As enregistre le son comme nouveau preset ; un preset chargé auparavant n’est pas écrasé.
 
 1. Connectez la TB-3, attendez la confirmation de son identité et arrêtez la lecture.
-2. Cliquez sur Receive pour récupérer les réglages sonores de la TB-3 sur l’ordinateur. En cas de modifications non enregistrées, l’éditeur demande d’abord confirmation. Attendez le message de fin avant de rechercher le nouveau patch.
-3. Retrouvez l’entrée créée dans Library. Une lecture incomplète, des données invalides ou un délai dépassé ne produisent aucun fichier. Un patch reçu avec succès peut être Partial.
+2. Cliquez sur Receive pour récupérer les réglages sonores de la TB-3 sur l’ordinateur. En cas de modifications non enregistrées, l’éditeur demande d’abord confirmation. Attendez le message de fin `Receive OK … im Editor, noch nicht gespeichert`.
+3. Cliquez sur Save ou Save As pour enregistrer le son comme nouveau preset dans Library. D’ici là, le point de modification signale des changements non enregistrés et Load demande confirmation avant de les remplacer. Un patch reçu et enregistré peut être Partial.
 
 <a id="task-patch-find"></a>
 
@@ -140,7 +140,7 @@ Retrouvez par exemple votre son de basse préféré, comparez-le aux réglages a
 1. Recherchez dans Library par nom, catégorie, tags ou notes.
 2. Limitez au besoin la liste avec Favorites only.
 3. Sélectionnez un patch. La comparaison affiche uniquement les écarts : Patch est le réglage enregistré, Working la valeur actuelle dans l’éditeur et Trust son état de confirmation. Repérez par exemple une valeur Cutoff différente.
-4. Choisissez Load pour valider le patch et reprendre les valeurs connues. Les valeurs manquantes restent inchangées et sans référence de patch. La version produit n’envoie aucun MIDI. Seule une version de recette demande s’il faut transférer le patch vers la TB-3, puis le vérifie par relecture.
+4. Choisissez Load pour valider le patch et reprendre les valeurs connues. Les valeurs manquantes restent inchangées et sans référence de patch. En cas de modifications non enregistrées, Load demande d’abord confirmation ; Annuler ne change rien. La version produit n’envoie aucun MIDI. Seule une version de recette demande s’il faut transférer le patch vers la TB-3, puis le vérifie par relecture.
 
 <a id="task-patch-metadata"></a>
 
@@ -476,7 +476,7 @@ Extrayez le paquet complet dans un dossier accessible en écriture. Conservez Pa
 
 ## 3. Connexion à l’instrument
 
-Dans Device, utilisez les ports d’entrée et de sortie du même appareil. Connect ouvre les ports et vérifie l’identité avant la lecture des blocs officiels. Ports open · identity pending signale une identité encore inconnue. Read all readable relit les valeurs accessibles. Receive enregistre un nouveau patch seulement après lecture officielle complète. Pendant une lecture ou la lecture d’un pattern, certaines commandes sont verrouillées.
+Dans Device, utilisez les ports d’entrée et de sortie du même appareil. Connect ouvre les ports et vérifie l’identité avant la lecture des blocs officiels. Ports open · identity pending signale une identité encore inconnue. Read all readable relit les valeurs accessibles. Receive amène le son de l’appareil dans l’éditeur sans créer de fichier ; Save ou Save As l’enregistre comme nouveau patch. Pendant une lecture ou la lecture d’un pattern, certaines commandes sont verrouillées.
 
 ## 4. En-tête, navigation et états
 
@@ -510,7 +510,7 @@ Save As crée une nouvelle identité de patch, indépendante du nom. Save rempla
 
 Rename, Duplicate et Metadata conservent les champs JSON compatibles, les blocs bruts, la provenance et les états des valeurs. Restore remet les octets et le nom de fichier d’origine. Keep both permet de récupérer un fichier sous un autre nom si nécessaire. La corbeille n’a pas de purge automatique.
 
-Receive crée une seule entrée après lecture complète des blocs officiels. Complete concerne les valeurs requises et connues. Une lecture réussie peut donner un patch Partial, par exemple si des CC restent inconnus. Le patch reçu s’appelle `TB-3 Receive <date heure>` et devient l’état de travail. Load valide le fichier et ne reprend que les valeurs connues ; la version produit n’envoie aucun message MIDI. Les presets de même nom sont listés avec provenance, date et fin d’ID. La comparaison montre seulement les différences patch/état de travail/confiance.
+Receive reprend le son de la TB-3 comme état de travail après lecture complète des blocs officiels, sans créer d’entrée ; le nom proposé est `TB-3 Receive <date heure>`. Seul Save ou Save As crée un nouveau preset, sans jamais remplacer le preset chargé auparavant. Complete concerne les valeurs requises et connues. Un patch reçu et enregistré peut être Partial, par exemple si des CC restent inconnus. Load valide le fichier et ne reprend que les valeurs connues ; en cas de modifications non enregistrées, il demande d’abord confirmation ; la version produit n’envoie aucun message MIDI. Les presets de même nom sont listés avec provenance, date et fin d’ID. La comparaison montre seulement les différences patch/état de travail/confiance.
 
 ## 9. Données locales et récupération
 

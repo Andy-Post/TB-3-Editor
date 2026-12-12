@@ -216,18 +216,18 @@ The Extended VCF Cutoff/Resonance values are stored patch values and are not the
 - `Trash`/`Restore` preserve original bytes and filenames across restarts; restore conflicts offer `Keep both` or `Abort`. There is no automatic purge.
 - Search covers name, category, notes and tags. `Favorites only` filters the list. Unreadable files and invalid symlink/reparse/traversal targets are reported or rejected.
 - `Complete`/`Partial` indicates whether values required by the patch registry are known, not whether a patch sounds good or all hardware directions are verified.
-- `Load` validates the complete patch first, then makes it the working state (target). The product build writes no MIDI; the status line reports `TB-3 unverändert` and names partial presets. Only an acceptance build (`TB3_PATCH_TRANSFER_ACCEPTANCE=ON`) offers, after one confirmation, the verified transfer into the active sound buffer including restore of the stored EFFECT target; older presets without a target never change the assignment. No transfer after reconnect. Missing values remain unchanged and unreferenced rather than receiving invented defaults.
+- `Load` validates the complete patch first, then makes it the working state (target). The product build writes no MIDI; the status line reports `TB-3 unverändert` and names partial presets. Only an acceptance build (`TB3_PATCH_TRANSFER_ACCEPTANCE=ON`) offers, after one confirmation, the verified transfer into the active sound buffer including restore of the stored EFFECT target; older presets without a target never change the assignment. With unsaved changes (dirty dot, including a received sound not yet saved) Load asks first; Cancel changes nothing. No transfer after reconnect. Missing values remain unchanged and unreferenced rather than receiving invented defaults.
 - Equally named presets are listed with origin (`Receive`/`Editor`), creation date and ID tail. `Save As` under an existing name needs confirmation. New files get `createdAt`.
 - Comparison lists only differences as `patch / working / trust`. It never sends values.
 - There is no general patch import/export file dialog. `.tb3patch` files can be copied into/out of the Library folder manually; after copying while the app runs, trigger a library refresh by changing the search/filter or restart the app.
 
 ### Receive
 
-- `Receive` performs one complete official-block read then reads the EFFECT target once (RQ1 only, with a confirmed identity) and only then saves one patch with a new independent `patch-…` ID in the Library.
-- The patch is named `TB-3 Receive <date time>` (made unique) instead of the working-state name and becomes the working reference. With unsaved changes Receive asks first (UX-002, [root cause](state-model.md#ux-002--doppelte-presetnamen)).
-- Timeout, invalid data, disconnect or an incomplete read saves nothing.
-- A save failure leaves the previous file unchanged and is reported.
-- CC-only live values that cannot be read through RQ1 can remain unknown, so a received patch may be Partial.
+- `Receive` performs one complete official-block read, then reads the EFFECT target once (RQ1 only, with a confirmed identity) and takes the hardware sound into the editor as the working state. It writes no Library file.
+- The received sound is proposed as `TB-3 Receive <date time>` (made unique) instead of the working-state name and has no saved reference; it counts as unsaved (dirty dot). Only `Save` or `Save As` creates a preset with a new independent `patch-…` ID, and that new preset then becomes the target of further `Save`. A preset loaded before is never replaced (UX-002, [root cause](state-model.md#ux-002--doppelte-presetnamen)).
+- With unsaved changes Receive asks first.
+- Timeout, invalid data, disconnect or an incomplete read saves nothing; values already read stay in the editor as with `Read all readable`.
+- CC-only live values that cannot be read through RQ1 can remain unknown, so a saved received patch may be Partial.
 
 ### Recovery and persistence
 

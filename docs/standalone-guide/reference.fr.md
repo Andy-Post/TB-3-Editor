@@ -12,7 +12,7 @@ Extrayez le paquet complet dans un dossier accessible en écriture. Conservez Pa
 
 ## 3. Connexion à l’instrument
 
-Dans Device, utilisez les ports d’entrée et de sortie du même appareil. Connect ouvre les ports et vérifie l’identité avant la lecture des blocs officiels. Ports open · identity pending signale une identité encore inconnue. Read all readable relit les valeurs accessibles. Receive enregistre un nouveau patch seulement après lecture officielle complète. Pendant une lecture ou la lecture d’un pattern, certaines commandes sont verrouillées.
+Dans Device, utilisez les ports d’entrée et de sortie du même appareil. Connect ouvre les ports et vérifie l’identité avant la lecture des blocs officiels. Ports open · identity pending signale une identité encore inconnue. Read all readable relit les valeurs accessibles. Receive amène le son de l’appareil dans l’éditeur sans créer de fichier ; Save ou Save As l’enregistre comme nouveau patch. Pendant une lecture ou la lecture d’un pattern, certaines commandes sont verrouillées.
 
 ## 4. En-tête, navigation et états
 
@@ -46,7 +46,7 @@ Save As crée une nouvelle identité de patch, indépendante du nom. Save rempla
 
 Rename, Duplicate et Metadata conservent les champs JSON compatibles, les blocs bruts, la provenance et les états des valeurs. Restore remet les octets et le nom de fichier d’origine. Keep both permet de récupérer un fichier sous un autre nom si nécessaire. La corbeille n’a pas de purge automatique.
 
-Receive crée une seule entrée après lecture complète des blocs officiels. Complete concerne les valeurs requises et connues. Une lecture réussie peut donner un patch Partial, par exemple si des CC restent inconnus. Le patch reçu s’appelle `TB-3 Receive <date heure>` et devient l’état de travail. Load valide le fichier et ne reprend que les valeurs connues ; la version produit n’envoie aucun message MIDI. Les presets de même nom sont listés avec provenance, date et fin d’ID. La comparaison montre seulement les différences patch/état de travail/confiance.
+Receive reprend le son de la TB-3 comme état de travail après lecture complète des blocs officiels, sans créer d’entrée ; le nom proposé est `TB-3 Receive <date heure>`. Seul Save ou Save As crée un nouveau preset, sans jamais remplacer le preset chargé auparavant. Complete concerne les valeurs requises et connues. Un patch reçu et enregistré peut être Partial, par exemple si des CC restent inconnus. Load valide le fichier et ne reprend que les valeurs connues ; en cas de modifications non enregistrées, il demande d’abord confirmation ; la version produit n’envoie aucun message MIDI. Les presets de même nom sont listés avec provenance, date et fin d’ID. La comparaison montre seulement les différences patch/état de travail/confiance.
 
 ## 9. Données locales et récupération
 

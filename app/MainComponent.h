@@ -229,6 +229,8 @@ private:
     void saveMetadata();
     void clearPatchReference();
     void adoptPatchReference(const tb3::library::LibraryEntry& entry);
+    // Unsaved = a dirty value or a received sound not yet stored (same rule as the dirty dot).
+    [[nodiscard]] bool workingStateUnsaved() const;
     [[nodiscard]] tb3::library::PatchMetadata metadataFromEditors() const;
     void showLibraryStatus(const juce::String& message, const juce::String& detail = {}, bool error = false);
     void restoreRecoveryAtStartup();
@@ -388,12 +390,15 @@ private:
     std::filesystem::path referencePatchPath_;
     std::string referencePatchDigest_;
     tb3::library::PatchMetadata workingMetadata_;
+    // UX-001: a received device sound lives only in the editor until Save / Save As stores it.
+    bool receivedUnsaved_ {false};
     std::function<bool(const juce::String&)> confirmReplace_;
     std::function<bool(const juce::String&)> confirmTrash_;
     std::function<bool(const juce::String&)> confirmRestoreKeepBoth_;
     std::function<bool(const juce::String&)> confirmDuplicateName_;     // UX-002
     std::function<bool(const juce::String&)> confirmReceiveReplaces_;   // UX-001
     std::function<bool(const juce::String&)> confirmLoadTransfer_;      // UX-001
+    std::function<bool(const juce::String&)> confirmLoadReplaces_;      // UX-001: Load over unsaved changes
     std::function<void(bool, const juce::String&)> showReceiveResult_; // completion dialog (tests replace it)
     tb3::ui::AutoReconnectPolicy reconnectPolicy_;
     bool sheetVisible_ {false};

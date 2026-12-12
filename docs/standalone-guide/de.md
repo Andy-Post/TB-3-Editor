@@ -262,13 +262,13 @@ Patch von der TB-3 übernehmen
 
 ### summary
 
-Wenn dir der aktuelle Klang deiner TB-3 gefällt, kannst du mit Receive die auslesbaren Einstellungen als neuen Patch auf dem Rechner festhalten. Erst nach vollständigem Lesen der offiziellen Datenblöcke wird eine Datei angelegt. Der neue Patch heißt `TB-3 Receive <Datum Uhrzeit>`, übernimmt nie den Namen eines zuvor geladenen Presets und wird zum Arbeitsstand. Ein späteres Save aktualisiert also genau diesen Patch.
+Wenn dir der aktuelle Klang deiner TB-3 gefällt, holst du ihn mit Receive in den Editor. Receive liest die offiziellen Datenblöcke und übernimmt die auslesbaren Einstellungen als Arbeitsstand, legt aber noch keine Datei an. Der Patch-Name schlägt `TB-3 Receive <Datum Uhrzeit>` vor, nie den Namen eines zuvor geladenen Presets. Erst Save oder Save As speichert den Sound als neues Preset; ein zuvor geladenes Preset wird dabei nicht überschrieben.
 
 ### steps
 
 1. Verbinde die TB-3, warte auf die bestätigte Identität und stoppe die Wiedergabe.
-2. Klicke Receive, um die Klangwerte von der TB-3 auf den Rechner zu holen. Bei ungespeicherten Änderungen fragt der Editor vorher. Warte auf die Abschlussmeldung, bevor du nach dem neuen Patch suchst.
-3. Suche den neuen Eintrag in Library. Unvollständige Reads, ungültige Daten oder ein Timeout legen keine Datei an. Ein erfolgreicher Patch kann Partial sein.
+2. Klicke Receive, um die Klangwerte von der TB-3 auf den Rechner zu holen. Bei ungespeicherten Änderungen fragt der Editor vorher. Warte auf die Abschlussmeldung `Receive OK … im Editor, noch nicht gespeichert`.
+3. Klicke Save oder Save As, um den Sound als neues Preset in der Library zu speichern. Bis dahin zeigt der Dirty-Punkt ungespeicherte Änderungen, und Load fragt vor dem Ersetzen. Ein gespeicherter empfangener Patch kann Partial sein.
 
 ## patch-find
 
@@ -285,7 +285,7 @@ Finde beispielsweise deinen Lieblingsbass, vergleiche ihn mit den gerade angezei
 1. Suche in Library nach Name, Kategorie, Tags oder Notes.
 2. Schränke die Treffer bei Bedarf mit Favorites only ein.
 3. Wähle einen Patch. Der Vergleich zeigt nur Unterschiede: Patch ist der gespeicherte Klangwert, Working der aktuell im Editor stehende Wert, Trust sein Bestätigungsstatus. So erkennst du beispielsweise einen anderen Cutoff-Wert.
-4. Wähle Load, um die bekannten Werte nach Validierung zu übernehmen. Fehlende Werte bleiben unverändert und ohne Patch-Referenz. Im Produktbuild wird kein MIDI gesendet. Nur ein Abnahmebuild fragt, ob der Patch auf die TB-3 übertragen werden soll, und prüft ihn danach per Rücklesung.
+4. Wähle Load, um die bekannten Werte nach Validierung zu übernehmen. Fehlende Werte bleiben unverändert und ohne Patch-Referenz. Bei ungespeicherten Änderungen fragt Load vorher; Abbrechen ändert nichts. Im Produktbuild wird kein MIDI gesendet. Nur ein Abnahmebuild fragt, ob der Patch auf die TB-3 übertragen werden soll, und prüft ihn danach per Rücklesung.
 
 ## patch-metadata
 

@@ -12,11 +12,13 @@
 #include <vector>
 
 // UX-001/UX-002: the three main preset actions and how saved presets are told apart.
-//   Receive = take over the sound of the TB-3 as a new library preset (never under the name
-//             of a preset that was only loaded locally, see UX-002 root cause in docs/state-model.md).
-//   Load    = make a saved preset the working state and, where the whole-patch transfer is
-//             released, transfer it deliberately to the TB-3 (confirmation, verify, EFFECT target).
-//   Save    = store the working state locally (Replace needs confirmation, Save As creates a new id).
+//   Receive = take over the sound of the TB-3 into the editor only (no file; proposed name of its
+//             own, never that of a preset loaded before, see UX-002 root cause in docs/state-model.md).
+//   Load    = make a saved preset the working state (asks first over unsaved changes) and, where the
+//             whole-patch transfer is released, transfer it deliberately to the TB-3 (confirmation,
+//             verify, EFFECT target).
+//   Save    = store the working state locally (Replace needs confirmation, Save As creates a new id;
+//             a received sound has no reference, so its first Save always creates a new preset).
 // UI-only helpers: no MIDI, no file access.
 namespace tb3::ui {
 
@@ -88,9 +90,16 @@ inline std::string duplicateNameQuestion(const std::string& name) {
 }
 
 inline std::string receiveReplacesWorkingQuestion(const std::string& workingName) {
-    return "Receive \xC3\xBC" "bernimmt den aktuellen Sound der TB-3 als neues Preset und ersetzt damit den "
-           "Arbeitsstand im Editor.\n\nUngespeicherte \xC3\x84nderungen an \"" + workingName
-        + "\" gehen dabei im Editor verloren. Gespeicherte Presets bleiben unver\xC3\xA4ndert.";
+    return "Receive \xC3\xBC" "bernimmt den aktuellen Sound der TB-3 in den Editor und ersetzt damit den "
+           "Arbeitsstand. Ein Preset entsteht erst mit Save oder Save As.\n\nUngespeicherte \xC3\x84nderungen an \""
+        + workingName + "\" gehen dabei im Editor verloren. Gespeicherte Presets bleiben unver\xC3\xA4ndert.";
+}
+
+// Load replaces the working state with the saved preset; asked only when unsaved changes would be lost.
+inline std::string loadReplacesWorkingQuestion(const std::string& workingName, const std::string& presetName) {
+    return "Load ersetzt den Arbeitsstand im Editor durch das gespeicherte Preset \"" + presetName + "\".\n\n"
+           "Ungespeicherte \xC3\x84nderungen an \"" + workingName + "\" gehen dabei verloren. "
+           "Vorher sichern: Abbrechen, dann Save oder Save As. Gespeicherte Presets bleiben unver\xC3\xA4ndert.";
 }
 
 // ------------------------------------------------------------------ UX-001 Load

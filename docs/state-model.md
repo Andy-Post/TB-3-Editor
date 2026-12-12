@@ -52,9 +52,11 @@ Der Hardware-Nachweis ist für die Ursache nicht nötig: Der hardwarefreie Test 
 
 **Korrektur.**
 
-- Receive benennt den neuen Patch `TB-3 Receive <Datum Uhrzeit>` (eindeutig gegen die Library, sonst ` (2)`, ` (3)` …), Herkunft `Received from device…`. Der Name im Arbeitsstand wird nicht verwendet.
-- Nach dem Speichern wird der empfangene Patch Vergleichsbasis (`adoptSavedReference`) und Arbeitsreferenz. `Save` aktualisiert danach genau ihn; andere Preset-Dateien bleiben bytegleich.
-- Ersetzt Receive einen Arbeitsstand mit ungespeicherten Änderungen, fragt der Editor vorher.
+- Receive übernimmt nur den Hardware-Sound in den Editor und schreibt keine Datei. Erst `Save` oder `Save As` legt ein Library-Preset an.
+- Der empfangene Arbeitsstand erhält den Namensvorschlag `TB-3 Receive <Datum Uhrzeit>` (eindeutig gegen die Library, sonst ` (2)`, ` (3)` …) und das gelesene EFFECT-Ziel (`adoptObservedEffectAssignment`; ohne Lesung keines, nie das Ziel des zuvor geladenen Presets). Der Name des geladenen Presets wird nicht verwendet.
+- Receive löst die Arbeitsreferenz vom zuvor geladenen Preset. `Save` geht deshalb in den `Save As`-Pfad und legt ein neues Preset an; erst danach ist dieses neue Preset Vergleichsbasis (`adoptSavedReference`) und Ziel weiterer `Save`. Andere Preset-Dateien bleiben bytegleich.
+- Bis zum Speichern gilt der empfangene Sound als ungespeichert: Dirty-Punkt sichtbar, Load und ein weiteres Receive fragen vor dem Ersetzen.
+- Ersetzt Receive oder Load einen Arbeitsstand mit ungespeicherten Änderungen, fragt der Editor vorher (`MainComponent::workingStateUnsaved`, dieselbe Regel wie der Dirty-Punkt). Abbrechen ändert weder Arbeitsstand noch Gerät.
 - `PatchLibrary::create` setzt `createdAt`/`modifiedAt` (UTC), falls leer. Die Library-Liste zeigt bei gleichem Namen Herkunft, Erstelldatum und ID-Ende. `Save As` unter einem vorhandenen Namen verlangt eine Bestätigung. IDs, Replace mit Papierkorb-Sicherung, Restore und Recovery bleiben unverändert.
 
 **Sollzustand und Hardwarezustand.** Load setzt den Sollzustand (ASSUMED). Ohne freigegebenen Transfer meldet die Statuszeile `TB-3 unverändert`. Erst ein bestätigter Transfer schreibt (`WRITTEN`); erst die Rücklesung macht Werte `OBSERVED`. Ein Reconnect liest nur und sendet nie automatisch.
