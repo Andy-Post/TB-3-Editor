@@ -147,6 +147,8 @@ public:
     // Preset: the target the working state intends for the EFFECT knob (nullopt = none).
     [[nodiscard]] std::optional<std::uint8_t> workingEffectAssignment() const { return workingEffectAssignment_; }
     [[nodiscard]] EffectAssignment effectAssignment() const { return effectAssignment_; }
+    // True while a complete Send still has to check/restore the preset's EFFECT target.
+    [[nodiscard]] bool effectAssignmentRestorePending() const { return restoreEffectAssignment_.has_value(); }
     bool userSet(const core::ParameterId& id, int value,
                  core::ValueSource source = core::ValueSource::Application);
     [[nodiscard]] bool canUserSet(const core::ParameterId& id) const;

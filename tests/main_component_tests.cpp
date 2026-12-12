@@ -11,6 +11,7 @@
 #include <atomic>
 #include <cstdlib>
 #include <filesystem>
+#include <functional>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -97,6 +98,33 @@ struct MainComponentProbe {
     static void clickLoad(MainComponent& c) { c.loadButton_.onClick(); }
     static void clickSave(MainComponent& c) { c.saveButton_.onClick(); }
     static void clickReadAll(MainComponent& c) { c.readButton_.onClick(); }
+    // UX-001/UX-002
+    static void clickSaveAs(MainComponent& c) { c.saveAsButton_.onClick(); }
+    static bool receiveActive(MainComponent& c) { return c.receiveFlow_.active(); }
+    static const std::filesystem::path& referencePath(MainComponent& c) { return c.referencePatchPath_; }
+    static void setConfirms(MainComponent& c, std::function<bool(const juce::String&)> replace,
+                            std::function<bool(const juce::String&)> duplicate, std::function<bool(const juce::String&)> receive,
+                            std::function<bool(const juce::String&)> transfer) {
+        c.confirmReplace_ = std::move(replace);
+        c.confirmDuplicateName_ = std::move(duplicate);
+        c.confirmReceiveReplaces_ = std::move(receive);
+        c.confirmLoadTransfer_ = std::move(transfer);
+        c.showReceiveResult_ = [](bool, const juce::String&) {}; // the native dialog needs a message loop
+    }
+    static juce::StringArray libraryItems(MainComponent& c) {
+        juce::StringArray items;
+        for (int i = 0; i < c.patchList_.getNumItems(); ++i) items.add(c.patchList_.getItemText(i));
+        return items;
+    }
+    static bool selectLibraryPath(MainComponent& c, const std::filesystem::path& path) {
+        for (std::size_t i = 0; i < c.searchEntries_.size(); ++i)
+            if (std::filesystem::equivalent(c.searchEntries_[i].sourcePath, path)) {
+                c.patchList_.setSelectedItemIndex(static_cast<int>(i), juce::dontSendNotification);
+                c.patchList_.onChange();
+                return c.selectedEntry_.has_value();
+            }
+        return false;
+    }
     static bool selectLibraryPatch(MainComponent& c, const juce::String& name) {
         for (int i = 0; i < c.patchList_.getNumItems(); ++i)
             if (c.patchList_.getItemText(i) == name) {
@@ -1366,6 +1394,201 @@ void g2SaveThenLoadLocallyThroughTheUi(const std::filesystem::path& dir) {
     std::cout << "PASS G2 3.4/3.5 real MainComponent: the G2 file loads, Save->Load restores, restart recovers\n";
 }
 
+// ------------------------------------------------------------------ UX-001 / UX-002
+
+using Bytes = std::vector<std::uint8_t>;
+
+// Minimal TB-3 memory behind the fake transport: DT1 writes change it, RQ1 reads answer from it.
+struct FakeTb3Memory {
+    std::map<std::uint32_t, std::uint8_t> bytes;
+    std::size_t consumed {0};
+    std::vector<Bytes> dt1;
+    void write(const tb3::protocol::Address& address, const Bytes& data) {
+        for (std::size_t i = 0; i < data.size(); ++i) bytes[address.linear() + static_cast<std::uint32_t>(i)] = data[i];
+    }
+    void absorb(const std::vector<Bytes>& sent) {
+        for (; consumed < sent.size(); ++consumed) {
+            const auto& m = sent[consumed];
+            if (m.size() < 14 || m[0] != 0xf0 || m[1] != 0x41 || m[5] != 0x7b || m[6] != 0x12) continue;
+            write({{m[7], m[8], m[9], m[10]}}, Bytes(m.begin() + 11, m.end() - 2));
+            dt1.push_back(m);
+        }
+    }
+    Bytes read(const tb3::protocol::Address& address, std::uint32_t size) const {
+        Bytes data(size, 0);
+        for (std::uint32_t i = 0; i < size; ++i)
+            if (const auto it = bytes.find(address.linear() + i); it != bytes.end()) data[i] = it->second;
+        return data;
+    }
+    [[nodiscard]] std::size_t writesTo(std::uint8_t a2) const {
+        return static_cast<std::size_t>(std::count_if(dt1.begin(), dt1.end(), [&](const Bytes& m) {
+            return m[7] == 0x10 && m[8] == 0x00 && m[9] == a2; }));
+    }
+};
+
+std::string fileBytes(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), {}};
+}
+
+// UX-002 + UX-001 combined, through the real MainComponent: local Load, Receive, Save, deliberate
+// duplicate, then (acceptance release) Load with transfer, verify and EFFECT target restore.
+void ux001ux002PresetWorkflow(const std::filesystem::path& dir) {
+    std::vector<Bytes> sent;
+    FakeTb3Memory device;
+    device.write({{0x10, 0x00, 0x14, 0x06}}, {4, 5}); // EFFECT knob -> Distortion Drive (known original)
+    MainComponent c;
+    c.setSize(1280, 760);
+    auto& transport = MainComponentProbe::transport(c);
+    auto& engine = MainComponentProbe::engine(c);
+    const auto pump = [&](int rounds, const std::function<bool()>& done) {
+        for (int round = 0; round < rounds; ++round) {
+            require(transport.flush(), "UX-001 fake transport did not flush");
+            device.absorb(sent);
+            for (int guard = 0; guard < 64; ++guard) {
+                const auto pending = engine.pendingRequest();
+                if (!pending) break;
+                transport.injectForTesting(tb3::protocol::encodeDt1(0x10, pending->address, device.read(pending->address, pending->size)));
+                require(transport.flush(), "UX-001 fake transport did not flush");
+                device.absorb(sent);
+            }
+            MainComponentProbe::tick(c);
+            if (done && done()) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        return false;
+    };
+    require(transport.openWithSendFunctionForTesting([&](const Bytes& message) { sent.push_back(message); }),
+            "UX-001 fake transport did not open");
+    transport.injectForTesting(Bytes{0xf0, 0x7e, 0x10, 0x06, 0x02, 0x41, 0x7b, 0x02, 0x00, 0x00, 0x00, 0x03, 0x01, 0x00, 0xf7});
+    engine.startInitialRead();
+    pump(5, {});
+    require(engine.writesAllowed() && engine.connectionState() == studio::core::ConnectionState::Connected,
+            "UX-001 fake TB-3 not ready");
+
+    // Library: the G2 file (no EFFECT target) and a preset that carries one (VCF Cutoff 0x36).
+    const auto library = dir / "Library";
+    std::filesystem::copy_file(std::filesystem::path(TB3_TEST_FIXTURE_DIR) / "g2test.tb3patch", library / "g2test.tb3patch",
+                               std::filesystem::copy_options::overwrite_existing);
+    tb3::library::PatchLibrary files {library};
+    const auto plain = files.verify(library / "g2test.tb3patch", {});
+    auto withTarget = plain.patch;
+    withTarget.metadata.name = "G2 Effect";
+    withTarget.deviceData.effectAssignment = 0x36;
+    const auto effect = files.create(withTarget);
+    const auto plainBytes = fileBytes(plain.sourcePath);
+    int replaceAsked = 0, duplicateAsked = 0, receiveAsked = 0, transferAsked = 0;
+    bool allowDuplicate = false, allowTransfer = false;
+    juce::String replaceQuestion;
+    MainComponentProbe::setConfirms(c,
+        [&](const juce::String& q) { ++replaceAsked; replaceQuestion = q; return true; },
+        [&](const juce::String&) { ++duplicateAsked; return allowDuplicate; },
+        [&](const juce::String&) { ++receiveAsked; return true; },
+        [&](const juce::String&) { ++transferAsked; return allowTransfer; });
+    MainComponentProbe::refreshLibrary(c);
+
+    // 1. Product build: Load is local only, says so, and sends nothing although a TB-3 is ready.
+    require(!engine.patchSendReleased(), "UX-001 product build released the transfer");
+    require(MainComponentProbe::selectLibraryPath(c, plain.sourcePath), "UX-001 G2 preset not listed");
+    pump(1, {});
+    const auto sentBeforeLoad = sent.size();
+    MainComponentProbe::clickLoad(c);
+    pump(3, {});
+    const auto loadStatus = MainComponentProbe::transferStatus(c).getText();
+    require(sent.size() == sentBeforeLoad && transferAsked == 0, "UX-001 locked Load sent MIDI or asked to transfer");
+    require(loadStatus.contains(juce::String::fromUTF8("TB-3 unverändert")) && loadStatus.contains("Hardware-Abnahme"),
+            "UX-001 locked Load status unclear: " + loadStatus.toStdString());
+    require(MainComponentProbe::state(c).get("patch-decay").workingValue == std::optional(62), "UX-001 Load did not set the target");
+
+    // 2. Receive after the local Load: a new, uniquely named preset; the loaded file is untouched.
+    const auto baseline = files.searchReport("").entries.size(); // earlier tests share this data folder
+    auto& receive = MainComponentProbe::receiveButton(c);
+    require(receive.isEnabled(), "UX-001 Receive disabled with a ready TB-3");
+    receive.onClick();
+    require(MainComponentProbe::receiveActive(c), "UX-001 Receive did not start");
+    pump(40, [&] { return !MainComponentProbe::receiveActive(c); });
+    require(!MainComponentProbe::receiveActive(c), "UX-001 Receive did not finish");
+    const auto entriesAfterReceive = files.searchReport("").entries;
+    const auto received = std::find_if(entriesAfterReceive.begin(), entriesAfterReceive.end(),
+        [](const auto& e) { return e.patch.metadata.name.rfind("TB-3 Receive ", 0) == 0; });
+    require(entriesAfterReceive.size() == baseline + 1 && received != entriesAfterReceive.end(),
+            "UX-002 Receive did not add exactly one preset with its own name");
+    require(fileBytes(plain.sourcePath) == plainBytes, "UX-002 Receive changed the loaded preset file");
+    require(MainComponentProbe::patchName(c).getText().startsWith("TB-3 Receive ")
+                && std::filesystem::equivalent(MainComponentProbe::referencePath(c), received->sourcePath)
+                && received->patch.deviceData.effectAssignment == std::optional<std::uint8_t>(0x45),
+            "UX-002 received preset is not the working reference (or lost the EFFECT target)");
+    require(MainComponentProbe::transferStatus(c).getText().contains("Receive OK"), "UX-001 Receive result not shown");
+    require(MainComponentProbe::dirty(c).getText().isEmpty(), "UX-002 dirty dot right after Receive");
+
+    // 3. Save now updates the received preset (after confirmation), never the preset loaded before.
+    MainComponentProbe::clickSave(c);
+    require(replaceAsked == 1 && replaceQuestion.contains("TB-3 Receive") && !replaceQuestion.contains("G2 Test"),
+            "UX-002 Save targeted the wrong preset: " + replaceQuestion.toStdString());
+    require(fileBytes(plain.sourcePath) == plainBytes && files.searchReport("").entries.size() == baseline + 1,
+            "UX-002 Save after Receive touched another preset or added a file");
+
+    // 4. Save As under an existing name: refused unless confirmed; then both stay distinguishable.
+    MainComponentProbe::patchName(c).setText("G2 Test", false);
+    MainComponentProbe::clickSaveAs(c);
+    require(duplicateAsked == 1 && files.searchReport("").entries.size() == baseline + 1
+                && MainComponentProbe::transferStatus(c).getText().contains("abgebrochen"),
+            "UX-002 unconfirmed duplicate name was saved");
+    allowDuplicate = true;
+    MainComponentProbe::clickSaveAs(c);
+    require(duplicateAsked == 2 && files.searchReport("").entries.size() == baseline + 2, "UX-002 confirmed duplicate not saved");
+    const auto items = MainComponentProbe::libraryItems(c);
+    int g2 = 0;
+    for (const auto& item : items) if (item.startsWith(juce::String::fromUTF8("G2 Test · "))) ++g2;
+    std::set<juce::String> unique(items.begin(), items.end());
+    require(g2 == 2 && unique.size() == static_cast<std::size_t>(items.size()),
+            "UX-002 equally named presets are not distinguishable: " + items.joinIntoString(" | ").toStdString());
+    require(fileBytes(plain.sourcePath) == plainBytes, "UX-002 duplicate save changed the original");
+
+    // 5. Acceptance release: Load asks once, transfers, verifies every block and restores the EFFECT target.
+    c.releasePatchTransferForAcceptance();
+    allowTransfer = true;
+    require(MainComponentProbe::selectLibraryPath(c, effect.sourcePath), "UX-001 EFFECT preset not listed");
+    MainComponentProbe::clickLoad(c);
+    const auto confirmed = [&] { return MainComponentProbe::transferStatus(c).getText().contains(juce::String::fromUTF8("EFFECT-Ziel bestätigt")); };
+    pump(200, confirmed);
+    auto status = MainComponentProbe::transferStatus(c).getText();
+    require(transferAsked == 1 && confirmed() && status.contains(juce::String::fromUTF8("Load „G2 Effect“"))
+                && status.contains("blocks verified identical") && !status.contains("DIFFERENT"),
+            "UX-001 Load transfer not verified: " + status.toStdString() + " / " + MainComponentProbe::transferStatus(c).getTooltip().toStdString());
+    require(device.read({{0x10, 0x00, 0x14, 0x06}}, 2) == Bytes({3, 6}) && device.writesTo(0x14) == 1,
+            "UX-001 EFFECT target not restored with exactly one assignment write");
+
+    // 6. Older preset without EFFECT target: transferred, the device assignment stays untouched.
+    require(MainComponentProbe::selectLibraryPath(c, plain.sourcePath), "UX-001 G2 preset not listed again");
+    MainComponentProbe::clickLoad(c);
+    pump(200, [&] { return MainComponentProbe::transferStatus(c).getText().contains(juce::String::fromUTF8("EFFECT-Ziel unverändert"))
+                           && MainComponentProbe::transferStatus(c).getText().contains("verified identical")
+                           && !MainComponentProbe::transferStatus(c).getText().contains("verifying"); });
+    status = MainComponentProbe::transferStatus(c).getText();
+    require(transferAsked == 2 && status.contains(juce::String::fromUTF8("EFFECT-Ziel unverändert")) && !status.contains("verifying"),
+            "UX-001 older preset transfer: " + status.toStdString());
+    require(device.writesTo(0x14) == 1 && device.read({{0x10, 0x00, 0x14, 0x06}}, 2) == Bytes({3, 6}),
+            "UX-001 older preset changed the EFFECT assignment");
+
+    // 7. Declining the transfer keeps Load local and sends nothing.
+    allowTransfer = false;
+    pump(2, {});
+    const auto sentBeforeDecline = sent.size();
+    MainComponentProbe::clickLoad(c);
+    pump(3, {});
+    require(transferAsked == 3 && sent.size() == sentBeforeDecline
+                && MainComponentProbe::transferStatus(c).getText().contains(juce::String::fromUTF8("Übertragung abgebrochen")),
+            "UX-001 declined transfer sent MIDI or reported a transfer");
+    require(receiveAsked == 0, "UX-001 Receive asked although nothing unsaved was at stake");
+
+    engine.setPatchSendReleased(false);
+    transport.close();
+    for (const auto& entry : files.searchReport("").entries) std::filesystem::remove(entry.sourcePath);
+    std::filesystem::remove_all(library / "Trash");
+    std::cout << "PASS UX-001/UX-002 combined preset workflow (local Load, Receive, Save, duplicate, Load transfer, EFFECT restore)\n";
+}
+
 // ------------------------------------------------------------------ I1 Pattern Lab
 
 juce::var i1Object(std::initializer_list<std::pair<const char*, juce::var>> properties) {
@@ -1889,6 +2112,7 @@ void productAndDiagnosticsModes(const std::filesystem::path& dir) {
 } // namespace
 
 int main() {
+    std::cout.setf(std::ios::unitbuf);
     std::filesystem::path dir;
     try {
         dir = isolatedDataDir();
@@ -1932,6 +2156,7 @@ int main() {
         o6MiniLayoutSavesAndOffersReceive(dir);
         i1CloseAndReopenRestoresPattern(dir);
         g2SaveThenLoadLocallyThroughTheUi(dir);
+        ux001ux002PresetWorkflow(dir);
         productAndDiagnosticsModes(dir);
         require(std::filesystem::exists(dir / "Library" / "working-state.tb3recovery"),
                 "shutdown autosave did not go to the isolated data folder");

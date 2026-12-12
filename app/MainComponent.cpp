@@ -9,6 +9,7 @@
 #include <cmath>
 #include <sstream>
 #include <cstdlib>
+#include <ctime>
 
 namespace {
 constexpr auto background = 0xff111313;
@@ -891,6 +892,23 @@ MainComponent::MainComponent(bool diagnosticsMode)
     confirmRestoreKeepBoth_ = [this](const juce::String& message) {
         return juce::AlertWindow::showOkCancelBox(juce::MessageBoxIconType::WarningIcon, "Restore conflict", message, "Keep both", "Abort", this, nullptr);
     };
+    confirmDuplicateName_ = [this](const juce::String& message) {
+        return juce::AlertWindow::showOkCancelBox(juce::MessageBoxIconType::QuestionIcon, juce::String::fromUTF8("Name schon vorhanden"),
+                                                  message, juce::String::fromUTF8("Trotzdem speichern"), "Abbrechen", this, nullptr);
+    };
+    confirmReceiveReplaces_ = [this](const juce::String& message) {
+        return juce::AlertWindow::showOkCancelBox(juce::MessageBoxIconType::WarningIcon, "Receive",
+                                                  message, juce::String::fromUTF8("Sound übernehmen"), "Abbrechen", this, nullptr);
+    };
+    confirmLoadTransfer_ = [this](const juce::String& message) {
+        return juce::AlertWindow::showOkCancelBox(juce::MessageBoxIconType::WarningIcon, juce::String::fromUTF8("Auf die TB-3 übertragen?"),
+                                                  message, juce::String::fromUTF8("Übertragen"), "Nur lokal laden", this, nullptr);
+    };
+    showReceiveResult_ = [this](bool saved, const juce::String& detail) {
+        juce::AlertWindow::showMessageBoxAsync(
+            saved ? juce::MessageBoxIconType::InfoIcon : juce::MessageBoxIconType::WarningIcon,
+            saved ? "Receive abgeschlossen" : "Receive fehlgeschlagen", detail, "OK", this);
+    };
     sendButton_.onClick = [this] { sendPatch(); };
     receiveButton_.onClick = [this] { receivePatch(); };
     settingsButton_.onClick = [this] { showView(View::Device); };
@@ -973,6 +991,8 @@ MainComponent::MainComponent(bool diagnosticsMode)
         refreshLibraryComparison();
     };
     loadButton_.onClick = [this] { loadPatch(); };
+    loadButton_.setTooltip(juce::String::fromUTF8("Load: macht das gespeicherte Preset zum Arbeitsstand und überträgt es nach Rückfrage "
+                                                  "auf die TB-3, sobald der Gesamtpatch-Transfer freigegeben ist. Bis dahin bleibt die TB-3 unverändert."));
     renameButton_.onClick = [this] { renamePatch(); };
     duplicateButton_.onClick = [this] { duplicatePatch(); };
     trashButton_.onClick = [this] { trashPatch(); };
@@ -1434,8 +1454,9 @@ void MainComponent::refreshLibrary() {
     patchList_.clear(juce::dontSendNotification);
     int id = 1;
     int selectedIndex = -1;
+    const auto displayNames = tb3::ui::libraryDisplayNames(searchEntries_); // UX-002: equal names stay distinguishable
     for (std::size_t index = 0; index < searchEntries_.size(); ++index) {
-        patchList_.addItem(juce::String::fromUTF8(searchEntries_[index].patch.metadata.name.c_str()), id++);
+        patchList_.addItem(juce::String::fromUTF8(displayNames[index].c_str()), id++);
         if (!previousPath.empty() && searchEntries_[index].sourcePath == previousPath) selectedIndex = static_cast<int>(index);
     }
     if (selectedIndex >= 0) patchList_.setSelectedItemIndex(selectedIndex, juce::dontSendNotification);
@@ -1549,10 +1570,24 @@ void MainComponent::savePatch() {
 
 void MainComponent::savePatchAs() {
     const auto name = patchName_.getText().isEmpty() ? juce::String("Untitled") : patchName_.getText();
+    // UX-002: a second preset under an existing name only on purpose.
+    try {
+        if (tb3::ui::patchNameTaken(name.toStdString(), library_.searchReport("").entries)
+            && (!confirmDuplicateName_
+                || !confirmDuplicateName_(juce::String::fromUTF8(tb3::ui::duplicateNameQuestion(name.toStdString()).c_str())))) {
+            showLibraryStatus(juce::String::fromUTF8("Save abgebrochen · Name schon vorhanden, nichts gespeichert"),
+                              juce::String::fromUTF8("Gib dem Preset einen anderen Namen oder bestätige das gleichnamige Speichern."), true);
+            return;
+        }
+    } catch (const std::exception&) {
+        // An unreadable library listing never blocks saving a new, independent file.
+    }
     auto patch = engine_.captureCurrentPatch({}, name.toStdString());
     patch.metadata = workingMetadata_;
     patch.metadata.id.clear();
     patch.metadata.name = name.toStdString();
+    patch.metadata.createdAt.clear(); // a new file gets its own creation time
+    patch.metadata.modifiedAt.clear();
     const auto outcome = tb3::ui::createPatchAndAdoptReference(engine_, library_, patch);
     if (!outcome.saved) {
         showLibraryStatus("Save As failed · no file changed", juce::String::fromUTF8(outcome.error.c_str()), true);
@@ -1725,6 +1760,8 @@ void MainComponent::autosave() {
 }
 
 void MainComponent::loadPatch() {
+    // UX-001 Load: the saved preset becomes the working state (target) and, where the whole-patch
+    // transfer is released, it is transferred to the TB-3 after one confirmation.
     if (!currentPatch_) return;
     try {
         std::optional<tb3::library::LibraryEntry> verified;
@@ -1747,6 +1784,26 @@ void MainComponent::loadPatch() {
         return;
     }
     patchName_.setText(juce::String::fromUTF8(currentPatch_->metadata.name.c_str()), false);
+    const auto loaded = *currentPatch_;
+    const auto mode = tb3::ui::loadTransfer(engine_, transport_.isOpen());
+    if (mode == tb3::ui::LoadTransfer::Transfer && confirmLoadTransfer_
+        && confirmLoadTransfer_(juce::String::fromUTF8(tb3::ui::loadConfirmText(loaded).c_str()))) {
+        loadTransferPatch_ = loaded;
+        transferPatch(loaded, juce::String::fromUTF8(("Load \xE2\x80\x9E" + loaded.metadata.name + "\xE2\x80\x9C").c_str()));
+        return;
+    }
+    // Local only: say plainly that the TB-3 still plays its previous sound.
+    receiveFeedbackShown_ = true; // an older Send result must not overwrite this status
+    transferStatus_.setColour(juce::Label::textColourId, juce::Colour(textMuted));
+    transferStatus_.setText(juce::String::fromUTF8(
+        (tb3::ui::loadLocalStatusText(mode, loaded.metadata.name) + tb3::ui::partialNote(loaded)).c_str()), juce::dontSendNotification);
+    transferStatus_.setTooltip(juce::String::fromUTF8(tb3::ui::loadLocalDetailText(mode, loaded).c_str()));
+}
+
+void MainComponent::releasePatchTransferForAcceptance() {
+    patchTransferAcceptance_ = true;
+    engine_.setPatchSendReleased(true);
+    logo_.setTooltip(juce::String::fromUTF8("ABNAHMEBUILD: Gesamtpatch-Transfer für die Hardware-Abnahme freigegeben (UX-001)"));
 }
 
 void MainComponent::sendPatch() {
@@ -1757,18 +1814,23 @@ void MainComponent::sendPatch() {
         transferStatus_.setTooltip(sendLockedTooltip());
         return;
     }
-    receiveFeedbackShown_ = false;
-    transferStatus_.setColour(juce::Label::textColourId, juce::Colour(textMuted));
-    transferStatus_.setTooltip({});
     // R2 F03: the global Send always transmits a fresh snapshot of the visible
     // working state. A library selection (currentPatch_) is only a browse/compare
     // target and is never sent implicitly; it reaches the device only after an
     // explicit Load made it the working state.
-    const auto snapshot = engine_.captureCurrentPatch("working", patchName_.getText().toStdString());
-    lastSendUnreadable_ = tb3::ui::unreadableSendValues(engine_.registry(), snapshot);
+    loadTransferPatch_.reset();
+    transferPatch(engine_.captureCurrentPatch("working", patchName_.getText().toStdString()), "Send");
+}
+
+void MainComponent::transferPatch(const tb3::library::Patch& patch, const juce::String& label) {
+    receiveFeedbackShown_ = false;
+    transferLabel_ = label;
+    transferStatus_.setColour(juce::Label::textColourId, juce::Colour(textMuted));
+    transferStatus_.setTooltip({});
+    lastSendUnreadable_ = tb3::ui::unreadableSendValues(engine_.registry(), patch);
     sendFeedbackLogged_ = false;
     sendVerifyAborted_ = false;
-    engine_.sendToDevice(snapshot);
+    engine_.sendToDevice(patch);
     refreshSendFeedback();
 }
 
@@ -1788,11 +1850,20 @@ void MainComponent::refreshSendFeedback() {
             if (!progress.verifiedBlocks.contains(block) && !progress.verifyFailedBlocks.contains(block))
                 sendVerifyAborted_ = true;
     }
-    const auto feedback = tb3::ui::sendFeedback(progress, engine_.registry(), state_, lastSendUnreadable_,
-                                                sendVerifyAborted_);
+    auto feedback = tb3::ui::sendFeedback(progress, engine_.registry(), state_, lastSendUnreadable_,
+                                          sendVerifyAborted_);
+    if (loadTransferPatch_) {
+        // UX-001: Load names the preset and reports its EFFECT target separately (or that it is not part of it).
+        const auto effect = tb3::ui::loadEffectTargetText(*loadTransferPatch_, engine_, feedback.finished);
+        feedback.status += " \xC2\xB7 " + effect;
+        feedback.detail += "\n" + effect;
+        if (loadTransferPatch_->deviceData.effectAssignment && effect.find("NICHT") != std::string::npos)
+            feedback.unconfirmed = true;
+    }
+    const auto label = transferLabel_.isEmpty() ? juce::String() : transferLabel_ + juce::String::fromUTF8(" · ");
     transferStatus_.setColour(juce::Label::textColourId,
                               juce::Colour(feedback.unconfirmed ? hardError : feedback.finished ? observed : textMuted));
-    transferStatus_.setText(juce::String::fromUTF8(feedback.status.c_str()), juce::dontSendNotification);
+    transferStatus_.setText(label + juce::String::fromUTF8(feedback.status.c_str()), juce::dontSendNotification);
     transferStatus_.setTooltip(juce::String::fromUTF8(feedback.detail.c_str()));
     if ((feedback.finished || progress.incomplete) && !sendFeedbackLogged_) {
         sendFeedbackLogged_ = true;
@@ -1803,6 +1874,16 @@ void MainComponent::refreshSendFeedback() {
 
 void MainComponent::receivePatch() {
     // Receive = the existing "Read all readable" path, then one Library patch after it finished.
+    if (receiveFlow_.active() || !tb3::ui::ReceiveFlow::canStart(engine_, transport_.isOpen())) return;
+    // UX-001: Receive replaces the working state; ask only when unsaved edits would be lost.
+    bool dirty = false;
+    for (const auto& [_, value] : state_.snapshot()) if (value.dirty) { dirty = true; break; }
+    if (dirty && (!confirmReceiveReplaces_
+                  || !confirmReceiveReplaces_(juce::String::fromUTF8(
+                      tb3::ui::receiveReplacesWorkingQuestion(patchName_.getText().toStdString()).c_str())))) {
+        showLibraryStatus(juce::String::fromUTF8("Receive abgebrochen · Arbeitsstand unverändert"));
+        return;
+    }
     if (!receiveFlow_.start(engine_, transport_.isOpen())) return;
     receiveFeedbackShown_ = true;
     transferStatus_.setColour(juce::Label::textColourId, juce::Colour(textMuted));
@@ -1814,9 +1895,9 @@ void MainComponent::receivePatch() {
 }
 
 void MainComponent::refreshReceiveStatus(bool connected) {
-    const auto id = "received-" + std::to_string(juce::Time::getCurrentTime().toMilliseconds());
-    if (const auto outcome = receiveFlow_.poll(engine_, state_, library_, connected,
-                                               patchName_.getText().toStdString(), id)) {
+    // UX-002: a received preset is named after the device and the time, never after the working state.
+    const auto baseName = receiveFlow_.active() ? tb3::ui::receiveBaseName(std::time(nullptr)) : std::string();
+    if (const auto outcome = receiveFlow_.poll(engine_, state_, library_, connected, baseName)) {
         const bool saved = outcome->result == tb3::ui::ReceiveResult::Saved;
         const auto detail = juce::String::fromUTF8(tb3::ui::receiveDetailText(*outcome).c_str());
         transferStatus_.setColour(juce::Label::textColourId, juce::Colour(saved ? observed : hardError));
@@ -1826,11 +1907,12 @@ void MainComponent::refreshReceiveStatus(bool connected) {
         if (saved) {
             currentPatch_ = outcome->patch;
             selectedEntry_ = outcome->entry;
+            // The received preset is the working state's reference now: Save updates it, not the preset loaded before.
+            adoptPatchReference(*outcome->entry);
+            patchName_.setText(juce::String::fromUTF8(outcome->entry->patch.metadata.name.c_str()), false);
             refreshLibrary();
         }
-        juce::AlertWindow::showMessageBoxAsync(
-            saved ? juce::MessageBoxIconType::InfoIcon : juce::MessageBoxIconType::WarningIcon,
-            saved ? "Receive abgeschlossen" : "Receive fehlgeschlagen", detail, "OK", this);
+        if (showReceiveResult_) showReceiveResult_(saved, detail);
     }
     receiveButton_.setEnabled(!receiveFlow_.active() && tb3::ui::ReceiveFlow::canStart(engine_, connected));
     // I1: large transfers are locked while a software pattern plays.

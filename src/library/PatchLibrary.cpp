@@ -20,6 +20,7 @@
 #include <stdexcept>
 #include <variant>
 #include <cstring>
+#include <ctime>
 #include <iomanip>
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -310,6 +311,19 @@ std::string lower(std::string value) {
 
 // Unique per process and call, so concurrent saves and several app instances
 // never share a temporary file.
+std::string utcTimestamp() {
+    const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    std::tm utc {};
+#ifdef _WIN32
+    gmtime_s(&utc, &now);
+#else
+    gmtime_r(&now, &utc);
+#endif
+    char buffer[32] {};
+    std::strftime(buffer, sizeof buffer, "%Y-%m-%dT%H:%M:%SZ", &utc);
+    return buffer;
+}
+
 std::string uniqueSuffix() {
     static std::atomic<std::uint64_t> counter {0};
     static const std::uint64_t seed = [] {
@@ -753,6 +767,9 @@ LibraryEntry PatchLibrary::verify(const std::filesystem::path& sourcePath, const
 
 LibraryEntry PatchLibrary::create(Patch patch) {
     patch.sourceJson.clear();
+    // UX-002: every new file carries its creation time, so equally named presets stay distinguishable.
+    if (patch.metadata.createdAt.empty()) patch.metadata.createdAt = utcTimestamp();
+    if (patch.metadata.modifiedAt.empty()) patch.metadata.modifiedAt = patch.metadata.createdAt;
     for (int attempt = 0; attempt < 32; ++attempt) {
         patch.metadata.id = "patch-" + uniqueSuffix();
         const auto target = root_ / (patch.metadata.id + ".tb3patch");

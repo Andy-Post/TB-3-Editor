@@ -1,5 +1,6 @@
 #pragma once
 
+#include "PresetWorkflow.h"
 #include "ReadAllFeedback.h"
 #include "tb3/engine/Tb3Engine.h"
 #include "tb3/library/PatchLibrary.h"
@@ -16,6 +17,10 @@
 // An incomplete or aborted read stores
 // nothing. Values that are not readable via official RQ1 (CC-only performance values) may stay
 // unknown, exactly as for "Read all readable".
+// UX-002: the new patch never takes the name of the working state (that is the name of a preset
+// that may only have been loaded locally, while the TB-3 still plays another sound). It gets the
+// given base name, made unique against the library, and becomes the new comparison basis, so a
+// later Save targets this received preset and never the previously loaded one.
 namespace tb3::ui {
 
 enum class ReceiveResult { Saved, Incomplete, Aborted, SaveFailed };
@@ -56,10 +61,11 @@ public:
     }
 
     // Call once per UI tick. Returns an outcome only on the tick the receive ends; the patch is
-    // saved to the library only then, and only when the read completed.
+    // saved to the library only then, and only when the read completed. `baseName` is made unique
+    // against the library names (e.g. "TB-3 Receive 2026-12-12 15:03 (2)").
     std::optional<ReceiveOutcome> poll(engine::Tb3Engine& engine, const studio::core::StateStore& state,
                                        library::PatchLibrary& library, bool connected,
-                                       const std::string& patchName, const std::string& patchId) {
+                                       const std::string& baseName) {
         if (!active_) return std::nullopt;
         ReceiveOutcome outcome;
         if (!connected || engine.connectionGeneration() != generation_) {
@@ -89,12 +95,14 @@ public:
             }
         }
         assignmentPhase_ = false;
-        auto patch = engine.receiveAsPatch(patchName);
-        (void)patchId;
         try {
-            const auto saved = library.create(patch);
+            const auto name = uniquePatchName(baseName.empty() ? std::string("TB-3 Receive") : baseName,
+                                              library.searchReport("").entries);
+            const auto saved = library.create(engine.receiveAsPatch(name));
             outcome.patch = saved.patch;
             outcome.entry = saved;
+            // The working state now is the device sound; the received file is its reference.
+            engine.adoptSavedReference(saved.patch);
         } catch (const std::exception& error) {
             outcome.result = ReceiveResult::SaveFailed;
             outcome.saveError = error.what();
@@ -131,8 +139,9 @@ inline std::string receiveStatusText(const ReceiveOutcome& outcome) {
 inline std::string receiveDetailText(const ReceiveOutcome& outcome) {
     switch (outcome.result) {
     case ReceiveResult::Saved:
-        return readAllResultText(outcome.summary) + "\n\nPatch in der Library gespeichert: "
-            + (outcome.patch ? outcome.patch->metadata.id : std::string());
+        return readAllResultText(outcome.summary) + "\n\nNeues Preset in der Library: \""
+            + (outcome.patch ? outcome.patch->metadata.name + "\" (" + outcome.patch->metadata.id + ")" : std::string("\""))
+            + "\nEs ist jetzt der Arbeitsstand; Save aktualisiert dieses Preset. Andere Presets bleiben unver\xC3\xA4ndert.";
     case ReceiveResult::Incomplete:
         return readAllResultText(outcome.summary) + "\n\nKein Patch gespeichert \xE2\x80\x93 Lesen unvollst\xC3\xA4ndig.";
     case ReceiveResult::SaveFailed:
