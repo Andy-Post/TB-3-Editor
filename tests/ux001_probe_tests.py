@@ -104,6 +104,23 @@ class Ux001ProbeTests(unittest.TestCase):
         self.assertFalse(any(data[0] != 0xF0 for data in device.sent), "a controller value was sent")
         self.assertEqual(sum(1 for data in writes if data[7:11] == ux009_probe.ASSIGNMENT), 2)  # restore + original
 
+    def test_hidden_reference_bytes_are_reported_separately(self):
+        # Hardware run 12.12.2026: the Dope Robot EFX views kept bytes no official block carries.
+        device = FakeTb3()
+        identity, original, _ = self.prepared(device)
+        efx2 = int.from_bytes(bytes.fromhex(ux009_probe.BLOCKS["efx2"][0]), "big")
+        original_send = device.send
+
+        def send(data):
+            original_send(data)
+            if data[6:7] == b"\x12" and data[7:11] == bytes.fromhex(ux009_probe.BLOCKS["efx2_roland"][0]):
+                device.memory[efx2 + 0x24] = 0x45  # a hidden slot follows the transferred effect type
+        device.send = send
+        result = probe.run(bug001_probe.Probe(device, Journal(), audio=None), identity, original, FIXTURE)
+        self.assertEqual(result["blocks_verified_identical"], 4)
+        self.assertEqual(list(result["hidden_differences"]), ["efx2"])
+        self.assertIn("official view restored", result["status"])
+
     def test_a_lost_block_write_is_reported_and_the_original_is_still_restored(self):
         device = FakeTb3(drop_efx2_write=True)
         identity, original, _ = self.prepared(device)

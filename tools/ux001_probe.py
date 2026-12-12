@@ -7,7 +7,10 @@ repeats exactly those device operations against the connected TB-3:
 1. prepare: read-only backup of the active sound (all blocks of the UX-009 probe, read twice).
 2. run --allow-write: start from an EFFECT target that differs from the preset's target, write the
    four preset blocks, read them back, restore the preset's target (read, two-byte write, full-block
-   verify), then write the backup blocks and the original target back and verify every block.
+   verify), then write the backup blocks and the original target back. The official blocks and the
+   target must then match the backup exactly. Bytes that only the Dope Robot recall views contain
+   (no official block carries them) are reported separately (exit code 2); switching the sound on
+   the TB-3 discards them together with the active buffer.
 
 Controller values (Cutoff, Accent, ...) cannot be read back from the TB-3 and are never sent, so
 nothing outside the backup changes. Nothing is stored on the device: switching the sound on the
@@ -90,10 +93,32 @@ def run(probe, identity, original, preset_path):
         for block_name in PRESET_BLOCKS.values():
             write_block(probe, block_name, original[block_name], "restore/" + block_name, restore=True)
         write_assignment(probe, value, "restore/assignment", restore=True)
-        require_equal(snapshot(probe, "restore-check"), original, "final restore")
-        probe.log.record("restore_verified", all_blocks=len(original), assignment=value.hex(" "))
-    result["status"] = "transfer verified, original restored"
+        restored = snapshot(probe, "restore-check")
+        # What the editor writes (official blocks, EFFECT target) must be back exactly.
+        require_equal({name: restored[name] for name in OFFICIAL_VIEW},
+                      {name: original[name] for name in OFFICIAL_VIEW}, "final restore")
+        hidden = hidden_differences(original, restored)
+        probe.log.record("restore_verified", official_blocks=len(OFFICIAL_VIEW), assignment=value.hex(" "),
+                         hidden_differences=hidden)
+    result["hidden_differences"] = hidden
+    result["status"] = ("transfer verified, original restored" if not hidden else
+                        "transfer verified, official view restored; hidden bytes differ: switch the TB-3 sound to discard the buffer")
     return result
+
+
+# Blocks the editor's transfer writes or the probe restores; the other views (Dope Robot recall
+# blocks) also hold bytes that no official block contains, e.g. slots the current effect type does not use.
+OFFICIAL_VIEW = tuple(PRESET_BLOCKS.values()) + ("assign", "midi_settings")
+
+
+def hidden_differences(original, restored):
+    differences = {}
+    for name in original:
+        if name in OFFICIAL_VIEW or restored[name] == original[name]:
+            continue
+        differences[name] = [{"offset": offset, "before": f"{a:02X}", "after": f"{b:02X}"}
+                             for offset, (a, b) in enumerate(zip(original[name], restored[name])) if a != b]
+    return differences
 
 
 def main():
@@ -133,7 +158,7 @@ def main():
             result = {"status": "stopped", "error": str(error)}
         journal.record("result", **result)
     print(json.dumps(result))
-    return 1 if result["status"] == "stopped" else 0
+    return 1 if result["status"] == "stopped" else 2 if result.get("hidden_differences") else 0
 
 
 if __name__ == "__main__":

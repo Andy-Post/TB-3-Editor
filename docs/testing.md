@@ -127,7 +127,24 @@ python -B tools/ux001_probe.py prepare --baseline build/ux-001-probe/baseline.js
 python -B tools/ux001_probe.py run --allow-write --baseline build/ux-001-probe/baseline.json --backup-sha256 <SHA aus prepare> --preset tests/fixtures/ux001-acceptance-20261212.tb3patch --report build/ux-001-probe/run.jsonl
 ```
 
-Erwartet: `"status": "transfer verified, original restored"`, `blocks_verified_identical: 4`, `effect_target: "restored and verified"`. Bei `stopped` nennt `error` den Grund; die Rücksicherung läuft trotzdem, sonst am Gerät den Sound hin und zurück wechseln.
+Erwartet: `blocks_verified_identical: 4`, `effect_target: "restored and verified"` und `"status": "transfer verified, original restored"` (Exit 0). Liegen verdeckte Bytes der Dope-Robot-Sichten nach der Rücksicherung anders, endet die Probe mit Exit 2 und `official view restored; hidden bytes differ`; dann an der TB-3 den Sound hin und zurück wechseln. Bei `stopped` nennt `error` den Grund; die Rücksicherung läuft trotzdem, sonst am Gerät den Sound hin und zurück wechseln.
+
+**Hardware-Probe vom 12.12.2026, 21:24 · Transfer und EFFECT-Wiederherstellung bestanden.** Die Probe lief mit Stand `5c8f4f0` gegen die angeschlossene TB-3 (Port `TB-3`, Identity bestätigt, Sequencer gestoppt, Editor geschlossen). Als Preset diente die Datei aus der Sitzung.
+
+- `prepare`: zwei identische Lesungen aller Blöcke. Ausgangs-Zuordnung `03 08` (`0x38`).
+- Abweichendes Start-Ziel `0x36` geschrieben und vollständig bestätigt.
+- Die vier Preset-Blöcke wurden geschrieben und **4/4 identisch zurückgelesen**.
+- EFFECT-Ziel wie im Editor: Lesung `03 06` ≠ `04 05`, ein Zwei-Byte-Write, Block-Verify `04 05`. Danach ergab eine erneute Lesung `04 05`: **abweichendes Ziel wiederhergestellt**.
+- Rücksicherung: alle vier offiziellen Blöcke, der Zuordnungsblock (`0x38`) und die MIDI-Einstellungen bytegleich zur Sicherung. Abweichend blieben nur Bytes der Dope-Robot-Sichten, die kein offizieller Block enthält:
+  - EFX 1 Offset 2: `39` → `13`;
+  - EFX 2 Offsets `0x24`–`0x27`: `40 00 64 64` → `45 0A 43 3B` (Slots, die der ursprüngliche EFX-2-Typ 9 nicht verwendet).
+
+  Ein Load-Transfer im Editor verhält sich hier genauso, weil auch er nur die offiziellen Blöcke schreibt. Am Gerät wurde nichts gespeichert; ein Soundwechsel an der TB-3 verwirft den Puffer.
+- Die Probe meldete diesen Fall zunächst pauschal als `stopped` (`final restore: unexpected bytes in efx1, efx2`). Sie trennt ihn inzwischen: Exit-Code 2, Status `official view restored; hidden bytes differ`, die Bytes stehen unter `hidden_differences`. Hardwarefrei getestet; ein neuer Hardwarelauf war dafür nicht nötig.
+- Berichte (SHA-256):
+  - `build/ux-001-probe/baseline-20261212-212446.json` `f97c48179a98aec10472a54d6aa23bd87010ccded67922c939bcef54c05d5480`
+  - `prepare-20261212-212446.jsonl` `c9ab6f1b157d5d3aff71f503bd4cc3567cfa9b66b90237956d0aab57ff4d58f8`
+  - `run-20261212-212446.jsonl` `b3ca3ad16a5ec0e5a338052ffaab7f5f76772c83208a5e2a318a26bb12d201d8`
 
 **Anwenderabnahme (Rest, ca. 10 min).** Nach der Probe den Abnahmebuild `build/ux-001-acceptance-5c8f4f0/TB-3 Standalone Editor.exe` mit `--diagnostics` starten. Leise beginnen; am Gerät nichts speichern.
 
@@ -137,7 +154,7 @@ Erwartet: `"status": "transfer verified, original restored"`, `blocks_verified_i
 4. **Receive**, dann ein anderes Preset wählen und **Load**. Erwartet: Rückfrage `Ungespeicherte Änderungen`. **Abbrechen**, danach **Save**: ein weiterer neuer Eintrag, kein Replace-Dialog.
 5. **Export diagnostics**. Erwartet: der Dialog zeigt den vollständigen Ordner; `Pfad kopieren` und `Ordner öffnen` funktionieren.
 
-Rückmeldung: je Schritt OK oder Abweichung, die Statuszeile aus Schritt 3, die Ausgabe der Probe und den Diagnoseordner. Das Session-Log enthält jetzt die `Workflow:`-Zeilen zu Receive, Load und Save. Nicht mehr Teil der Anwenderabnahme, weil die Sitzung vom 12.12.2026 oder die Regressionstests sie belegen: älteres Preset ohne EFFECT-Ziel, `Nur lokal laden`, kein Transfer nach Reconnect.
+Vorher an der TB-3 einmal den Sound wechseln, damit die von der Probe veränderten verdeckten Bytes verworfen werden. Die Geräteseite von Transfer und EFFECT-Wiederherstellung ist durch die Probe belegt. Schritt 3 prüft nur noch den Ablauf im Editor (Statuszeile, Pattern-Werte übersprungen) und die Hörprobe. Rückmeldung: je Schritt OK oder Abweichung, die Statuszeile aus Schritt 3 und den Diagnoseordner. Das Session-Log enthält jetzt die `Workflow:`-Zeilen zu Receive, Load und Save. Nicht mehr Teil der Anwenderabnahme, weil die Sitzung vom 12.12.2026 oder die Regressionstests sie belegen: älteres Preset ohne EFFECT-Ziel, `Nur lokal laden`, kein Transfer nach Reconnect.
 
 ### BUG-001 · EFX 1 Tremolo Level
 
