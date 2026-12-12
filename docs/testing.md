@@ -97,6 +97,8 @@ Bezug: [#4](https://github.com/Andy-Post/TB-3-Editor/issues/4), [#5](https://git
 
 **Nach der unabhängigen Prüfung (12.12.2026, Commit `ebcb303`).** Receive schreibt keine Datei mehr, Load schützt ungespeicherte Änderungen. Erneut alle 18 CTest-Fälle bestanden (9,1 s) und die 9 Diagnose-Tests aus #1; die vier betroffenen Tests melden ihre PASS-Zeilen. Ein Zwischenlauf schlug fehl, weil der Test den Dirty-Punkt vor dem nächsten UI-Tick prüfte; der Test wartet seither einen Tick.
 
+**Nach der fehlgeschlagenen Hardware-Abnahme (12.12.2026, Commit `5c8f4f0`).** Inkrementell gebaut wie oben. Alle 18 CTest-Fälle bestanden (20,0 s) im ersten Lauf, ebenso die 14 Python-Tests (9 aus #1, 5 für die neue Probe). PASS-Zeilen: `UX-001 hardware acceptance replay`, `diagnostics export names the complete folder`, `UX-001 Load transfer modes and EFFECT target wording` sowie der bisherige kombinierte Workflow. Vor der Korrektur hätte der Replay-Test schon an der ersten Prüfung gestoppt: Der Transfer endet dort mit dem Log bei 9/15. Das ist aus dem Code abgeleitet, ein Lauf gegen den alten Stand wurde nicht gemacht.
+
 ```powershell
 cmake --build build/public-v0.3.0 --config Release --parallel 2 -- /p:CL_MPCount=1 /p:MultiProcessorCompilation=false /nr:false
 ctest --test-dir build/public-v0.3.0 -C Release --output-on-failure --timeout 120
@@ -105,7 +107,7 @@ python -B -m unittest discover -s tests -p bug001_probe_tests.py
 
 **Abnahmebuild.** Der Produktbuild hält den Gesamtpatch-Transfer gesperrt. Für die Hardware-Abnahme wird derselbe Quellstand mit `-DTB3_PATCH_TRANSFER_ACCEPTANCE=ON` gebaut; der Schalter wirkt nur auf `app/Main.cpp`. Der Fenstertitel zeigt `ABNAHMEBUILD Gesamtpatch-Transfer`.
 
-Abnahmebuild aus `ebcb303` (ersetzt den Stand aus `d12ed745d833`): `build/ux-001-acceptance/TB-3 Standalone Editor.exe` neben dem Ordner `PatternLab`, SHA-256 `f4d48e529f2eb2c7ed6574ed37cb5b0ad57c7924d6b6ed4603421c8860ce7f6a`, Fenstertitel mit `ABNAHMEBUILD` (Starttest mit `--offline-data-dir`). Produktbuild aus demselben Stand: `build/public-v0.3.0/TB3Editor_artefacts/Release/TB-3 Standalone Editor.exe`, SHA-256 `8bdad5bb79ed059ee2f76cd6b2af84c8bcd3e4dd3a84d815a95e7bf67b4527b4`, Transfer gesperrt, Fenstertitel ohne Zusatz. Beide Builds sind lokale Artefakte. Umschalten: `cmake -S . -B build/public-v0.3.0 -DTB3_PATCH_TRANSFER_ACCEPTANCE=ON|OFF`, danach baut nur `app/Main.cpp` neu.
+Abnahmebuild aus `5c8f4f0` (ersetzt `ebcb303`): `build/ux-001-acceptance-5c8f4f0/TB-3 Standalone Editor.exe` neben dem Ordner `PatternLab`, SHA-256 `c9223b61927218caca8760627052773012ce6c105c140b95e5af16384c691bfb`, Fenstertitel mit `ABNAHMEBUILD` (Starttest mit `--offline-data-dir`). Er liegt in einem eigenen Ordner, weil der fehlgeschlagene Abnahmebuild aus `build/ux-001-acceptance/` beim Bauen noch lief; jenen Ordner nicht mehr verwenden. Produktbuild aus demselben Stand: `build/public-v0.3.0/TB3Editor_artefacts/Release/TB-3 Standalone Editor.exe`, SHA-256 `312e77e13a4dcccd668989929c1029fc4f5981b92764515d842b3504f9e07345`, Transfer gesperrt, Fenstertitel ohne Zusatz. Beide Builds sind lokale Artefakte. Umschalten: `cmake -S . -B build/public-v0.3.0 -DTB3_PATCH_TRANSFER_ACCEPTANCE=ON|OFF`, danach baut nur `app/Main.cpp` neu.
 
 **Hardware-Abnahme vom 12.12.2026 (Build `ebcb303`) · fehlgeschlagen.** Vier Load-Transfers endeten bei 9/15, ohne Rücklesung und ohne EFFECT-Wiederherstellung, meldeten aber „EFFECT-Ziel bestätigt“. Dazu kamen eine unerwartete Dirty-Rückfrage vor Receive (Schritt 07), ein Replace-Dialog bei Schritt 09 und ein abgeschnittener Pfad im Exportdialog. Ursachen und Korrektur: [Zustandsmodell](state-model.md#ux-002--doppelte-presetnamen). Bereits belegt hat die Sitzung: Receive schreibt keine Datei (aus der Sitzung liegt nur die Datei des Save von 20:49 vor), Save legt ein neues Preset an, und das ältere Preset ohne EFFECT-Ziel überträgt vollständig (39/39, `EFFECT-Ziel unverändert (nicht im Preset)`, Rücklesung der Blöcke identisch).
 
@@ -127,7 +129,7 @@ python -B tools/ux001_probe.py run --allow-write --baseline build/ux-001-probe/b
 
 Erwartet: `"status": "transfer verified, original restored"`, `blocks_verified_identical: 4`, `effect_target: "restored and verified"`. Bei `stopped` nennt `error` den Grund; die Rücksicherung läuft trotzdem, sonst am Gerät den Sound hin und zurück wechseln.
 
-**Anwenderabnahme (Rest, ca. 10 min).** Nach der Probe den Abnahmebuild mit `--diagnostics` starten. Leise beginnen; am Gerät nichts speichern.
+**Anwenderabnahme (Rest, ca. 10 min).** Nach der Probe den Abnahmebuild `build/ux-001-acceptance-5c8f4f0/TB-3 Standalone Editor.exe` mit `--diagnostics` starten. Leise beginnen; am Gerät nichts speichern.
 
 1. Verbinden, am Gerät einen Sound A mit hörbarem Effekt wählen, Sequencer **laufen lassen**. Erwartet: kein Dirty-Punkt, der nur durch das laufende Pattern entsteht.
 2. **Receive**. Erwartet: keine Rückfrage, Statuszeile `Receive OK · 4/4 · im Editor, noch nicht gespeichert`. Dann **Save**: genau ein neuer Library-Eintrag, keine Replace-Rückfrage.
