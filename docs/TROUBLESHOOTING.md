@@ -232,7 +232,7 @@ That is intentional in the current build. Use the global **Stop** or **Panic** i
 
 ### Playback tempo does not follow the DAW or TB-3 transport does not start
 
-With clock source Intern, Pattern Lab A/B follows its BPM field. To follow a DAW, set clock source Extern (Device view) and choose a clock input that is not a TB-3 port; `kein Signal` means no `F8` arrives there, a port that cannot be opened is held by another application. For `TB-3 · interner Sequencer`, set the instrument to `MIDI Clock Source = AUTO`; a sent or relayed Start is intentionally shown as unconfirmed.
+With clock source Intern, Pattern Lab A/B follows its BPM field. To follow a DAW, set clock source Extern (Device view) and choose the input of your clock master; `kein Signal` means no `F8` arrives there, a port that cannot be opened is held by another application. For `TB-3 · interner Sequencer`, set the instrument to `MIDI Clock Source = AUTO`; a sent or relayed Start is intentionally shown as unconfirmed.
 
 ### Exported MIDI plays with the wrong channel or Slide behavior
 

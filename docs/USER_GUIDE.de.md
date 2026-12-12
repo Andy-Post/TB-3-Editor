@@ -950,7 +950,7 @@ Vor Bearbeitung oder Playback über Hardware:
 - Das Verhalten auf einem Rechner ohne vorinstallierte WebView2-/VC++-Laufzeit ist ungetestet.
 - Gesamtpatch-Send ist gesperrt; es gibt keine vollständige Geräte-Backup-/Restore-Funktion.
 - Der Fünfblock-Patterntransfer ist nach SYSEX-P6 mit geführtem REALTIME-REC-/Kaltstart-Speichern freigegeben; Hardwarebeleg konkret auf Slot 34, andere Slots nicht einzeln getestet. Keine Pattern-/Tone-Auswahl, Program Change, Firmware oder Reset. TB-3-Transport startet das bereits am Instrument gewählte Pattern ohne Speicherwrite.
-- Externe MIDI Clock braucht einen anderen MIDI-Eingang als die TB-3-Anschlüsse (Windows gibt jeden MIDI-Port nur an eine Anwendung). Eine DAW auf demselben PC benötigt daher ein virtuelles MIDI-Kabel oder ein physisches MIDI-Interface; der Editor installiert keines davon.
+- Externe MIDI Clock kann von jedem physischen oder virtuellen MIDI-Eingang kommen: von einem Gerät wie MX-1 oder TR-8 über USB (unter Windows mit Herstellertreiber) oder von einer DAW auf demselben Rechner über ein virtuelles Kabel (Windows: z. B. loopMIDI, optional; macOS, ungetestet: der integrierte IAC-Treiber, im Audio-MIDI-Setup aktivieren). Der Editor installiert nichts davon.
 - Aktuelle A- und B-Werte bleiben erhalten, Generierungshistory, Masken und manuelle Undo-/Redo-Stapel dagegen nicht.
 - Direkte Zellbearbeitung und `B aus A anlegen` existieren; Ein-Klick-Leerpattern nicht. Neuinterpretation/Fremd sind experimentell und ignorieren Masken.
 - Der eingebettete SMF-Export schreibt immer Quelle A, nicht das zur Wiedergabe gewählte B.

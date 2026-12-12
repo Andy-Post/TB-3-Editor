@@ -217,7 +217,7 @@ Drei getrennte Nachweisstufen; nur die ersten beiden sind (teilweise) erbracht.
 
 **2. Reale Ports und echte Oberfläche (teilweise).**
 - Windows-Eingänge: `StudioRack`, `SG Device I/O`, `TB-3`, `TB-3 CTRL`. StudioRack und SG Device I/O liefern eigene Ausgaben nicht am Eingang zurück (je 24 `F8` gesendet, 0 empfangen); ein Loopback ohne Zusatzsoftware existiert nicht.
-- Die TB-3 sendet auf `TB-3` dauerhaft eigene Clock (gemessen 130 BPM, 260 `F8` in 5 s). Sie ist kein externer Taktgeber und als Clock-Quelle gesperrt.
+- Die TB-3 sendet auf `TB-3` dauerhaft eigene Clock (gemessen 130 BPM, 260 `F8` in 5 s). Sie ist kein externer Taktgeber; an die TB-3 zurückgeleitet wird sie nie (Schleife), A/B darf ihr folgen, wo sich der Port öffnen lässt.
 - Release-Build mit isoliertem Datenordner: Clock-Quelle Extern wählbar, Portliste, Öffnen von `SG Device I/O`, Status `kein Eingang geöffnet` → `kein Signal`, Start ohne TB-3 gesperrt.
 - Offen: Empfang echter `F8` durch den Editor an einem realen Port. Prüfwerkzeuge (nur Eingang): `tools\ux007_clock_probe.ps1` und `tb3_main_component_tests --clock-port "<Name>" <Sekunden>` (produktive `ClockInputPort`/`ExternalClock`).
 
@@ -225,4 +225,19 @@ Drei getrennte Nachweisstufen; nur die ersten beiden sind (teilweise) erbracht.
 
 **Topologie.** `Taktgeber → (eigener Windows-MIDI-Eingang) → Editor → USB-Port TB-3 → TB-3`. Die Clock darf nicht zusätzlich direkt zur TB-3 geführt werden (zwei Taktwege). Auf demselben PC braucht eine DAW dafür ein virtuelles MIDI-Kabel (zusätzliche Software, freigabepflichtig) oder ein physisches Interface; ein anderes Gerät am MIDI-Interface genügt ohne Zusatzsoftware.
 
-**Bewertete Grenzen.** SPP wirkt nur im Stopp (dort sendet der Standard ihn); Positionssprünge im Lauf werden ignoriert. Quellen- und Portwahl werden nicht gespeichert: nicht Teil der Abnahme, konsistent mit den TB-3-Ports, und beim Start wird kein exklusiver Port ungefragt belegt. TB-3-Sequenz und A/B laufen bewusst nicht gleichzeitig (monophones Instrument, Doppeltrigger); beide hängen am selben Taktgeber. `FB` wird an die TB-3 weitergereicht, ihre Reaktion darauf ist ungeprüft.
+**Bewertete Grenzen.** SPP wirkt nur im Stopp (dort sendet der Standard ihn); Positionssprünge im Lauf werden ignoriert. TB-3-Sequenz und A/B laufen bewusst nicht gleichzeitig (monophones Instrument, Doppeltrigger); beide hängen am selben Taktgeber. `FB` wird an die TB-3 weitergereicht, ihre Reaktion darauf ist ungeprüft.
+
+**Persistenz.** Quelle und Port stehen in `clock-source.json` im Datenordner. Wiederherstellung öffnet nur den Eingang; sie schaltet nicht scharf, startet nicht und sendet nichts (Test `UX-007 clock source and port are restored without any start`). Findet sich die Port-Kennung nicht, gilt ein eindeutiger gleicher Portname.
+
+**TB-3-Clock-Eingänge.** Die frühere pauschale Sperre ist entfallen. Gesperrt bleibt nur die Weiterleitung eines TB-3-Eingangs an die TB-3. Ob ein Port doppelt geöffnet werden kann, entscheidet das Betriebssystem.
+
+### Verfügbares Equipment (geprüft 12.12.2026, ohne angeschlossene Geräte)
+
+| Gerät | Als Taktgeber für den Editor | Stand |
+|---|---|---|
+| Roland MX-1 | erste Wahl: USB-MIDI, Master bei MIDI-Clock-Einstellung `InT` (Herstellerangabe) | Treiber installiert, nicht getestet |
+| Roland TR-8 | USB-MIDI oder DIN MIDI OUT | TR-8-Treiber nicht installiert; kein DIN-Interface nachgewiesen |
+| Traktor S4 MK3 / Traktor Pro | Software-zu-Software: benötigt einen virtuellen Port (loopMIDI, nicht installiert) | nicht getestet |
+| Roland TB-3 | Zielgerät; Eigen-Clock ist kein externer Master | gemessen 130 BPM |
+
+Ohne zusätzliche Software steht damit mit MX-1 ein geeigneter Taktgeber bereit. loopMIDI ist nur für Traktor oder eine DAW auf demselben PC nötig (laut Hersteller Windows 7–10, mehrere Anwendungen je Port; hier ungeprüft; Installation freigabepflichtig).

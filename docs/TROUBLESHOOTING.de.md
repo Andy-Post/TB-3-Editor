@@ -232,7 +232,7 @@ Das ist im aktuellen Build beabsichtigt. Verwende globales **Stop** oder **Panic
 
 ### Playback-Tempo folgt nicht der DAW oder TB-3-Transport startet nicht
 
-Mit Clock-Quelle Intern folgt Pattern Lab A/B dem BPM-Feld. Um einer DAW zu folgen: Clock-Quelle Extern (Device-Ansicht) und einen Clock-Eingang wählen, der kein TB-3-Anschluss ist; `kein Signal` heißt, dass dort kein `F8` ankommt, ein nicht zu öffnender Port gehört gerade einer anderen Anwendung. Für `TB-3 · interner Sequencer` am Instrument `MIDI Clock Source = AUTO` einstellen; ein gesendeter oder weitergeleiteter Start erscheint absichtlich als unbestätigt.
+Mit Clock-Quelle Intern folgt Pattern Lab A/B dem BPM-Feld. Um einer DAW zu folgen: Clock-Quelle Extern (Device-Ansicht) und den Eingang des Taktgebers wählen; `kein Signal` heißt, dass dort kein `F8` ankommt, ein nicht zu öffnender Port gehört gerade einer anderen Anwendung. Für `TB-3 · interner Sequencer` am Instrument `MIDI Clock Source = AUTO` einstellen; ein gesendeter oder weitergeleiteter Start erscheint absichtlich als unbestätigt.
 
 ### Exportierte MIDI verwendet falschen Kanal oder anderes Slide-Verhalten
 
