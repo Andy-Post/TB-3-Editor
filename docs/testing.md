@@ -219,6 +219,19 @@ python -B tools/ux001_cc_probe.py transfer --allow-write --baseline <ordner>/cc-
 
 Ergebnis: inkrementell gebaut (Release x64), alle 18 CTest-Fälle bestanden; dazu 10 Python-Tests der beiden UX-001-Proben und 9 aus #1. Gegen den alten Stand lief der neue Replay-Test nicht. Aus dem Code folgt aber, dass er dort an der Blockprüfung scheitert: CC 13 setzt Decay auf 93.
 
+Nach der Nachprüfung (`06d613b`): erneut alle 18 CTest-Fälle bestanden, dazu 12 Python-Tests der UX-001-Proben und 9 aus #1.
+
+**Abnahmebuild aus `06d613b` (ersetzt `5c8f4f0`).** `build/ux-001-acceptance-06d613b/TB-3 Standalone Editor.exe` neben dem Ordner `PatternLab`, SHA-256 `1e4631eff2a332f685579167890df09805f3a82292d619bb2a889e6070a6c721`. Der Fenstertitel lautet `TB-3 Standalone Editor – ABNAHMEBUILD Gesamtpatch-Transfer` (Starttest mit `--offline-data-dir`). Produktbuild aus demselben Stand: `build/public-v0.3.0/TB3Editor_artefacts/Release/TB-3 Standalone Editor.exe`, SHA-256 `3f2b318ca97dc3d8c8d7b0bb5d1efb31611d4cd699d1393b5d4b3933b371e30d`, Fenstertitel ohne Zusatz, Transfer gesperrt. Beide Builds sind lokale Artefakte. Die älteren Abnahmebuilds nicht mehr verwenden.
+
+**Anwenderabnahme (ca. 5 min) · nur noch musikalische Wirkung und Speicherschutz.** Die Geräteseite ist durch Probe und Tests belegt: Blöcke, EFFECT-Ziel, vier Controller, keine überschreibenden CCs, Receive nach Soundwechsel. Offen sind nur Höreindruck und der Schutz der gespeicherten Sounds. Den Editor mit `--diagnostics` starten, leise beginnen und **am Gerät nichts speichern**.
+
+1. Verbinden. Am Gerät einen gespeicherten Sound A wählen, das Pattern laufen lassen und Cutoff, Resonance und Accent auf deutlich hörbare Stellungen drehen. **Receive**, dann **Save**.
+2. Am Gerät einen deutlich anderen Sound B wählen, Pattern weiterlaufen lassen. In Library das Preset aus Schritt 1 wählen, **Load → Übertragen**. Erwartet in der Statuszeile: `… sent · 4/4 blocks verified identical · … · EFFECT-Ziel bestätigt`. **Hörprobe:** Klingt es wie A, mit gleichem Decay, Filter, Accent und Effekt, und wirkt der EFFECT-Regler wie in A? Regler danach nicht berühren: Ein berührter Regler übernimmt sofort seine Stellung.
+3. **Speicherschutz:** Am Gerät einen anderen Sound und danach wieder B wählen. Erwartet: B klingt wie vor Schritt 2, der Load hat den gespeicherten Sound nicht verändert. Ebenso A kurz anwählen: unverändert.
+4. **Export diagnostics.** Rückmeldung: je Schritt OK oder Abweichung, die Statuszeile aus Schritt 2 und den Diagnoseordner.
+
+Der Schutz ungespeicherter Editor-Änderungen beim Load ist durch Regressionstests belegt (`ux001ux002PresetWorkflow`, `ux001HardwareAcceptanceReplay`) und nicht Teil dieser Abnahme.
+
 ### BUG-001 · EFX 1 Tremolo Level
 
 Der Core-Test verwendet `FakeMidiTransport) bei gestoppter Wiedergabe. Er prüft die exakten offiziellen Frames für BPM Sync, Shape, Depth und den auf Tremolo begrenzten Referenzpfad für Level. Ein gültiger Referenzwert ist Voraussetzung für den ersten Edit. Falsche Prüfsummen, unangeforderte Referenzantworten und überholte Rücklesungen übernehmen keinen Gerätewert. Der Test prüft den Erhalt von Level 64 nach einem offiziellen Readback von 0, das konsistente Receive-Patch, einen frischen Soll-/Ist-Konflikt, den Reconnect mit reinen Reads und die unveränderte Slot-9-Adresse für Chorus. Der MainComponent-Test prüft die Konfliktmeldung am Level-Regler und ihr Verschwinden nach einem passenden Readback.
