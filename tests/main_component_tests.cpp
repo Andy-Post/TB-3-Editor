@@ -1425,6 +1425,11 @@ struct FakeTb3Memory {
     void absorb(const std::vector<Bytes>& sent) {
         for (; consumed < sent.size(); ++consumed) {
             const auto& m = sent[consumed];
+            // UX-001 CC probe 12.12.2026 on the TB-3: CC 13 (Env Mod Y) sets PATCH Decay, CC 17 (Effect)
+            // the parameter the EFFECT knob is assigned to (Distortion Drive 0..120 for 0x45).
+            if (m.size() == 3 && m[0] == 0xb1 && m[1] == 13) write({{0x00, 0x20, 0x00, 0x10}}, {m[2]});
+            if (m.size() == 3 && m[0] == 0xb1 && m[1] == 17 && read({{0x10, 0x00, 0x14, 0x06}}, 2) == Bytes({4, 5}))
+                write({{0x00, 0x20, 0x10, 0x02}}, {static_cast<std::uint8_t>(m[2] * 120 / 127)});
             if (m.size() < 14 || m[0] != 0xf0 || m[1] != 0x41 || m[5] != 0x7b || m[6] != 0x12) continue;
             write({{m[7], m[8], m[9], m[10]}}, Bytes(m.begin() + 11, m.end() - 2));
             dt1.push_back(m);
@@ -1721,7 +1726,7 @@ void ux001HardwareAcceptanceReplay(const std::filesystem::path& dir) {
     auto progress = engine.sendProgress();
     auto status = MainComponentProbe::transferStatus(c).getText();
     const int askedAfterFirstLoad = loadAsked; // the connect read before had no saved reference
-    require(!progress.incomplete && progress.complete && progress.sentMessages == 13 && progress.totalMessages == 13,
+    require(!progress.incomplete && progress.complete && progress.sentMessages == 8 && progress.totalMessages == 8,
             "UX-001 replay: transfer not complete (" + std::to_string(progress.sentMessages) + "/"
                 + std::to_string(progress.totalMessages) + "): " + status.toStdString());
     require(progress.verifiedBlocks.size() == 4 && status.contains("4/4 blocks verified identical") && !status.contains("DIFFERENT"),
@@ -1794,7 +1799,7 @@ void ux001HardwareAcceptanceReplay(const std::filesystem::path& dir) {
     transport.close();
     for (const auto& entry : files.searchReport("").entries) std::filesystem::remove(entry.sourcePath);
     std::filesystem::remove_all(library / "Trash");
-    std::cout << "PASS UX-001 hardware acceptance replay (13/13 sent with sequencer values skipped, 4/4 verified, differing and stale "
+    std::cout << "PASS UX-001 hardware acceptance replay (8/8 sent with sequencer and block-overwriting controller values skipped, 4/4 verified, differing and stale "
                  "EFFECT target restored, no unsaved state from sequencer CCs, Receive keeps device changes, workflow logged)\n";
 }
 
@@ -2086,6 +2091,114 @@ void i1CloseAndReopenRestoresPattern(const std::filesystem::path& dir) {
         lab.detachView(page.id);
     }
     std::cout << "PASS I1 close -> reopen restores the same pattern and generator parameters\n";
+}
+
+// Second hardware acceptance 12.12.2026 (build 5c8f4f0), replayed with the preset saved in that session
+// (unchanged file). Receive and Save had stored nine controller values that only the recovery file
+// carried; Load sent them after the four blocks, and CC 13 = 93 overwrote PATCH Decay 127 (read back
+// 93, "3/4 blocks verified"). The fake TB-3 applies CC 13 and CC 17 as measured by ux001_cc_probe.py.
+void ux001ControllerOverwriteReplay(const std::filesystem::path& dir) {
+    std::vector<Bytes> sent;
+    FakeTb3Memory device;
+    device.write({{0x10, 0x00, 0x14, 0x06}}, {4, 5}); // EFFECT knob -> Distortion Drive, as in the session
+    MainComponent c;
+    c.setSize(1280, 760);
+    auto& transport = MainComponentProbe::transport(c);
+    auto& engine = MainComponentProbe::engine(c);
+    auto& state = MainComponentProbe::state(c);
+    auto& log = MainComponentProbe::log(c);
+    const auto pump = [&](int rounds, const std::function<bool()>& done) {
+        for (int round = 0; round < rounds; ++round) {
+            require(transport.flush(), "UX-001 CC replay: fake transport did not flush");
+            device.absorb(sent);
+            for (int guard = 0; guard < 64; ++guard) {
+                const auto pending = engine.pendingRequest();
+                if (!pending) break;
+                transport.injectForTesting(tb3::protocol::encodeDt1(0x10, pending->address, device.read(pending->address, pending->size)));
+                require(transport.flush(), "UX-001 CC replay: fake transport did not flush");
+                device.absorb(sent);
+            }
+            MainComponentProbe::tick(c);
+            if (done && done()) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        return false;
+    };
+    require(transport.openWithSendFunctionForTesting([&](const Bytes& message) { sent.push_back(message); }),
+            "UX-001 CC replay: fake transport did not open");
+    transport.injectForTesting(Bytes{0xf0, 0x7e, 0x10, 0x06, 0x02, 0x41, 0x7b, 0x02, 0x00, 0x00, 0x00, 0x03, 0x01, 0x00, 0xf7});
+    engine.startInitialRead();
+    pump(5, {});
+    require(engine.writesAllowed(), "UX-001 CC replay: fake TB-3 not ready");
+
+    const auto library = dir / "Library";
+    const auto presetPath = library / "ux001-acceptance-5c8f4f0.tb3patch";
+    std::filesystem::copy_file(std::filesystem::path(TB3_TEST_FIXTURE_DIR) / "ux001-acceptance-5c8f4f0.tb3patch", presetPath,
+                               std::filesystem::copy_options::overwrite_existing);
+    tb3::library::PatchLibrary files {library};
+    const auto preset = files.verify(presetPath, {});
+    require(preset.patch.deviceData.performanceSnapshot.size() == 9
+                && preset.patch.deviceData.performanceSnapshot.at("env-mod-y") == 93
+                && preset.patch.deviceData.officialValues.at("patch-decay") == 127,
+            "UX-001 CC replay: fixture is not the preset from the second acceptance session");
+    MainComponentProbe::setConfirms(c, [](const juce::String&) { return true; }, [](const juce::String&) { return true; },
+                                    [](const juce::String&) { return true; }, [](const juce::String&) { return true; });
+    c.releasePatchTransferForAcceptance();
+    MainComponentProbe::refreshLibrary(c);
+
+    // 1. Load -> transfer: the four blocks and only Cutoff, Resonance, Env Mod X and Accent go out.
+    require(MainComponentProbe::selectLibraryPath(c, presetPath), "UX-001 CC replay: preset not listed");
+    const auto firstSent = sent.size();
+    MainComponentProbe::clickLoadAsking(c, [](const juce::String&) { return true; });
+    pump(300, [&] {
+        const auto text = MainComponentProbe::transferStatus(c).getText();
+        return text.contains(juce::String::fromUTF8("EFFECT-Ziel bestätigt")) || text.contains("NICHT");
+    });
+    const auto progress = engine.sendProgress();
+    const auto status = MainComponentProbe::transferStatus(c).getText();
+    require(progress.complete && progress.sentMessages == 8 && progress.totalMessages == 8,
+            "UX-001 CC replay: transfer not 8/8 (" + std::to_string(progress.sentMessages) + "/"
+                + std::to_string(progress.totalMessages) + "): " + status.toStdString());
+    require(progress.verifiedBlocks.size() == 4 && status.contains("4/4 blocks verified identical") && !status.contains("DIFFERENT"),
+            "UX-001 CC replay: blocks not verified: " + status.toStdString());
+    require(device.read({{0x00, 0x20, 0x00, 0x10}}, 1) == Bytes({127}) && device.read({{0x00, 0x20, 0x10, 0x02}}, 1) == Bytes({93}),
+            "UX-001 CC replay: Decay or Distortion Drive on the TB-3 differs from the preset");
+    std::set<std::uint8_t> controllers;
+    for (std::size_t i = firstSent; i < sent.size(); ++i)
+        if (sent[i].size() == 3 && sent[i][0] == 0xb1) controllers.insert(sent[i][1]);
+    require(controllers == std::set<std::uint8_t>({12, 16, 71, 74}),
+            "UX-001 CC replay: the transfer sent other controllers than Env Mod X, Accent, Resonance and Cutoff");
+    require(log.exportText(true).find("Preset send: env-mod-y not sent as CC") != std::string::npos,
+            "UX-001 CC replay: skipped controller values missing from the session log");
+
+    // 2. After Receive, values that only the recovery file carries are no part of the received sound
+    //    or of its Save; a value the TB-3 itself reported in this connection is. A pending local edit
+    //    restored after a restart stays part of a Save without Receive.
+    const auto at = studio::core::Clock::now();
+    for (const auto* id : {"cutoff", "scatter-depth", "scatter-type", "env-mod-y", "tuning"})
+        state.restoreRecovered(id, 42, 42, 42, true, at);
+    require(engine.captureCurrentPatch({}, "no receive").deviceData.performanceSnapshot.at("scatter-depth") == 42,
+            "UX-001 CC replay: Save without Receive lost a restored local value");
+    engine.adoptReceivedControllers();
+    transport.injectForTesting(Bytes{0xb1, 74, 30}); // Cutoff turned on the TB-3
+    pump(1, {});
+    require(engine.receiveAsPatch("received").deviceData.performanceSnapshot.count("scatter-type") == 0,
+            "UX-001 CC replay: Receive took a recovery-only controller value");
+    const auto captured = engine.captureCurrentPatch({}, "captured");
+    require(captured.deviceData.performanceSnapshot.count("cutoff") == 1 && captured.deviceData.performanceSnapshot.at("cutoff") == 30
+                && !captured.deviceData.performanceSnapshot.contains("scatter-depth")
+                && !captured.deviceData.performanceSnapshot.contains("scatter-type")
+                && !captured.deviceData.performanceSnapshot.contains("env-mod-y")
+                && !captured.deviceData.performanceSnapshot.contains("tuning")
+                && captured.completeness == tb3::library::Completeness::Partial,
+            "UX-001 CC replay: recovery-only controller values were captured into a preset");
+
+    engine.setPatchSendReleased(false);
+    transport.close();
+    for (const auto& entry : files.searchReport("").entries) std::filesystem::remove(entry.sourcePath);
+    std::filesystem::remove_all(library / "Trash");
+    std::cout << "PASS UX-001 controller overwrite replay (8/8 sent, 4/4 verified, Decay 127 kept, only CC 12/16/71/74, "
+                 "recovery-only controller values not captured)\n";
 }
 
 void productAndDiagnosticsModes(const std::filesystem::path& dir) {
@@ -2384,6 +2497,7 @@ int main() {
         g2SaveThenLoadLocallyThroughTheUi(dir);
         ux001ux002PresetWorkflow(dir);
         ux001HardwareAcceptanceReplay(dir);
+        ux001ControllerOverwriteReplay(dir);
         productAndDiagnosticsModes(dir);
         require(std::filesystem::exists(dir / "Library" / "working-state.tb3recovery"),
                 "shutdown autosave did not go to the isolated data folder");

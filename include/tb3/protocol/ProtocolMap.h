@@ -76,6 +76,17 @@ struct ParameterDefinition {
         && parameter.liveEndpoint->hostToDevice != core::CapabilityStatus::Available;
 }
 
+// UX-001 CC probe 12.12.2026 (tools/ux001_cc_probe.py, read back from the active sound buffer):
+// CC 74/71/12 change the VCF recall view (Cutoff, Resonance, Env depth) and CC 16 the Accent bytes of
+// the assign view; no official block carries them, so a preset transfer restores them only by CC.
+// CC 13 (Env Mod Y) overwrites PATCH Decay and CC 17 (Effect) the parameter the EFFECT knob is
+// assigned to: sent after the official blocks they replace block bytes. Scatter and Tuning were not
+// sent (no readable byte is known for them, Scatter acts on the pattern playback). A preset
+// transfer therefore sends only these four controller values.
+[[nodiscard]] inline bool presetTransfersByCc(const std::string& id) {
+    return id == "cutoff" || id == "resonance" || id == "env-mod-x" || id == "accent";
+}
+
 struct BlockDefinition {
     BlockId id;
     std::string name;

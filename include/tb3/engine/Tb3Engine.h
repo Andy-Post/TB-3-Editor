@@ -149,6 +149,11 @@ public:
     // Receive: the working state takes the EFFECT target just read from the device (none if unread),
     // so a later Save stores the received target and not the one of a preset loaded before.
     void adoptObservedEffectAssignment();
+    // UX-001 acceptance 12.12.2026: the TB-3 cannot report controller values, so values that only the
+    // recovery file carries are no part of the received sound. Receive records them; Save and
+    // receiveAsPatch leave them out until the device reports them, the editor writes them or a
+    // preset is loaded.
+    void adoptReceivedControllers();
     [[nodiscard]] EffectAssignment effectAssignment() const { return effectAssignment_; }
     // True while a complete Send still has to check/restore the preset's EFFECT target.
     [[nodiscard]] bool effectAssignmentRestorePending() const { return restoreEffectAssignment_.has_value(); }
@@ -300,6 +305,8 @@ private:
     bool tremoloReadTimedOut_ { false };
     EffectAssignment effectAssignment_;
     std::optional<std::uint8_t> effectAssignmentTarget_;
+    std::set<core::ParameterId> receivedWithout_;
+    void dropUnreceivedControllers(library::Patch& patch) const;
     std::optional<std::uint8_t> workingEffectAssignment_;
     std::optional<std::uint8_t> restoreEffectAssignment_;
     void advanceEffectAssignmentRestore();

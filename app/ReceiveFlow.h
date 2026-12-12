@@ -101,6 +101,7 @@ public:
         const auto name = uniquePatchName(baseName.empty() ? std::string("TB-3 Receive") : baseName, entries);
         // The working state now is the device sound, including its EFFECT target.
         engine.adoptObservedEffectAssignment();
+        engine.adoptReceivedControllers();
         outcome.patch = engine.receiveAsPatch(name);
         outcome.result = ReceiveResult::Received;
         return outcome;

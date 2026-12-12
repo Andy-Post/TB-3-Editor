@@ -156,6 +156,64 @@ Erwartet: `blocks_verified_identical: 4`, `effect_target: "restored and verified
 
 Vorher an der TB-3 einmal den Sound wechseln, damit die von der Probe veränderten verdeckten Bytes verworfen werden. Die Geräteseite von Transfer und EFFECT-Wiederherstellung ist durch die Probe belegt. Schritt 3 prüft nur noch den Ablauf im Editor (Statuszeile, Pattern-Werte übersprungen) und die Hörprobe. Rückmeldung: je Schritt OK oder Abweichung, die Statuszeile aus Schritt 3 und den Diagnoseordner. Das Session-Log enthält jetzt die `Workflow:`-Zeilen zu Receive, Load und Save. Nicht mehr Teil der Anwenderabnahme, weil die Sitzung vom 12.12.2026 oder die Regressionstests sie belegen: älteres Preset ohne EFFECT-Ziel, `Nur lokal laden`, kein Transfer nach Reconnect.
 
+**Zweite Anwenderabnahme vom 12.12.2026 (Build `5c8f4f0`) · fehlgeschlagen.** Receive 21:29 und Save 21:30 liefen fehlerfrei. Load 21:31:02 meldete `13/13 sent · 3/4 blocks verified identical`: PATCH Offset 16 (Decay) wurde mit 127 geschrieben und mit 93 zurückgelesen. Die TB-3 klang danach falsch.
+
+Gesicherte Beweisdaten liegen lokal unter `artifacts/ux001-evidence-20261212-213637/` (mit `SHA256SUMS`):
+
+- `session-log.txt` `f1e71c99…ced607`
+- `capability-report.txt` `ac7db8b5…63a249`
+- `Library/patch-51ac8e2faec58198-12.tb3patch` `af01af34…474029`, als Fixture `tests/fixtures/ux001-acceptance-5c8f4f0.tb3patch`
+- `Library/working-state.tb3recovery` `4e549440…c22002`
+
+*Ursache 1 · veraltete Controller-Werte im Preset (Log, Recovery, Code).* Beim Start stellte die Recovery 52 unbestätigte Werte her, darunter alle neun Controller-Werte (`pending: true`). Zwischen Start und Receive meldete die TB-3 keinen dieser CCs. Receive liest nur die vier offiziellen Blöcke und das EFFECT-Ziel. Save übernahm über `capturePatch` jeden `workingValue` ohne Rücksicht auf Konfidenz und Herkunft. So kamen Cutoff 24, Env Mod Y 93, Scatter Type 4, Scatter Depth 76, Effect 99, Tuning 64 usw. aus der Recovery ins Preset.
+
+*Ursache 2 · CCs überschreiben Blockbytes (Hardware).* Load sendete nach den vier DT1-Blöcken neun CCs; erst danach wurde zurückgelesen. `tools/ux001_cc_probe.py` maß je einen CC und las danach alle 16 Sichten zurück. Danach wurde aus der Sicherung wiederhergestellt; jeder Restore ist bytegleich bestätigt.
+
+| CC | Wert | Änderung im aktiven Sound-Puffer |
+|---|---|---|
+| 13 Env Mod Y | 20 | PATCH Offset 16 (Decay) 127 → 20, VCF-Sicht Offset 7 |
+| 17 Effect (Ziel `0x45`) | 110 | Distortion Drive 3 → 103 (offiziell und Sicht; Skala 0–127 → 0–120) |
+| 74 Cutoff | 20 | nur VCF-Sicht Offsets 0–1 (`03 00` → `02 08`) |
+| 71 Resonance | 20 | nur VCF-Sicht Offsets 2–3 |
+| 12 Env Mod X | 20 | nur VCF-Sicht Offsets 4–5 (Env Depth) |
+| 16 Accent | 20 | nur Assign-Sicht Offsets 14–15 (Rohwert = 2 × CC) |
+
+Damit ist der Decay-Befund erklärt: CC 13 = 93 überschrieb Decay 127. Effect 99 ergibt Drive 93 und entsprach zufällig dem Blockwert. Effect wirkt immer auf das Ziel, das gerade auf der TB-3 eingestellt ist. Load stellt das Ziel aber erst nach den CCs wieder her. Bei abweichendem Ziel trifft CC 17 also einen fremden Parameter. Scatter und Tuning wurden nicht gesendet: Für sie ist kein rücklesbares Byte bekannt, ein Write wäre nicht nachweisbar umkehrbar. Scatter wirkt laut Roland auf die Pattern-Wiedergabe; Scatter Type 4 mit Depth 76 verändert das laufende Pattern.
+
+*Reichen die offiziellen Blöcke?* Für Decay und das EFFECT-Ziel ja. Cutoff, Resonance, Env Depth und Accent liegen dagegen nur in den Dope-Robot-Sichten, nicht in einem offiziellen Block. Sie lassen sich nur per CC wiederherstellen.
+
+*Korrektur.*
+
+- Ein Preset-Transfer sendet nur noch Cutoff, Resonance, Env Mod X und Accent als CC (`protocol::presetTransfersByCc`).
+- Env Mod Y, Effect, Scatter Type/Depth und Tuning werden übersprungen und einzeln geloggt (`Preset send: … not sent as CC`).
+- Die Recovery markiert wiederhergestellte Werte (`restoredUnconfirmed`). Jedes spätere Laden, Editieren, Senden oder eine Gerätemeldung hebt die Markierung auf.
+- Receive merkt sich die so markierten Controller-Werte (`adoptReceivedControllers`, Log `Receive: n controller value(s) only restored from the recovery file …`). Receive und das folgende Save lassen sie weg, das Preset ist dann ehrlich `PARTIAL`.
+- Werte, die die TB-3 in der Verbindung gemeldet hat oder die der Editor gesendet hat, bleiben im Preset. Ein Save ohne vorheriges Receive behält auch wiederhergestellte lokale Änderungen.
+
+Bekannte Grenze: Receive liest Cutoff, Resonance, Env Depth und Accent nicht. Sie gelangen nur ins Preset, wenn sie in der Verbindung beobachtet oder gesendet wurden. Ein Lesen der VCF- und Assign-Sicht beim Receive wäre der nächste Schritt; es ist nicht umgesetzt.
+
+*Hardware-Läufe (21:37–21:41, Editor ohne Portbelegung, Sequencer gestoppt).*
+
+- `cc-baseline.json` `595a9215…168ba89`
+- `cc-run-report.jsonl` (CC 13/17) `93d3d25e…acad24a`
+- `cc-panel-report.jsonl` (CC 74/71/12/16) `80a705df…a4e868`
+
+Der Panel-Lauf stoppte nach CC 16: Die Probe stellte die Assign-Sicht damals nicht wieder her. Ein gezielter CC 16 = 36 (Original-Rohwert 72) stellte sie her; danach waren alle 16 Sichten bytegleich zur Sicherung (`cc16-restore-report.jsonl` `226ca154…a1ab4c`). Die Probe stellt Accent seither selbst so wieder her und lehnt einen ungeraden Rohwert ab; hardwarefrei getestet. Am Gerät wurde nichts gespeichert.
+
+```powershell
+python -B tools/ux001_cc_probe.py prepare --baseline <ordner>/cc-baseline.json --report <ordner>/cc-prepare.jsonl
+python -B tools/ux001_cc_probe.py run --allow-write --baseline <ordner>/cc-baseline.json --backup-sha256 <SHA aus prepare> --report <ordner>/cc-run.jsonl
+python -B tools/ux001_cc_probe.py panel --allow-write --baseline <ordner>/cc-baseline.json --backup-sha256 <SHA aus prepare> --report <ordner>/cc-panel.jsonl
+```
+
+*Automatisierte Prüfungen.*
+
+- `tb3_main_component_tests` · `ux001ControllerOverwriteReplay`: echte `MainComponent` mit dem unveränderten Preset dieser Sitzung. Eine Fake-TB-3 wendet CC 13 und CC 17 wie gemessen an. Erwartet: 8/8 gesendet, 4/4 Blöcke identisch, Decay 127 und Drive 93 auf dem Gerät, nur CC 12/16/71/74 gesendet. Nach Receive erscheinen Recovery-Werte nicht im Preset, ein am Gerät gedrehter Cutoff dagegen schon. Ohne Receive bleibt ein wiederhergestellter Wert im Save.
+- `ux001HardwareAcceptanceReplay` erwartet jetzt 8/8 statt 13/13.
+- `tests/ux001_cc_probe_tests.py` prüft die Probe gegen eine simulierte TB-3 mit den gemessenen CC-Wirkungen.
+
+Ergebnis: inkrementell gebaut (Release x64), alle 18 CTest-Fälle bestanden; dazu 10 Python-Tests der beiden UX-001-Proben und 9 aus #1. Gegen den alten Stand lief der neue Replay-Test nicht. Aus dem Code folgt aber, dass er dort an der Blockprüfung scheitert: CC 13 setzt Decay auf 93.
+
 ### BUG-001 · EFX 1 Tremolo Level
 
 Der Core-Test verwendet `FakeMidiTransport) bei gestoppter Wiedergabe. Er prüft die exakten offiziellen Frames für BPM Sync, Shape, Depth und den auf Tremolo begrenzten Referenzpfad für Level. Ein gültiger Referenzwert ist Voraussetzung für den ersten Edit. Falsche Prüfsummen, unangeforderte Referenzantworten und überholte Rücklesungen übernehmen keinen Gerätewert. Der Test prüft den Erhalt von Level 64 nach einem offiziellen Readback von 0, das konsistente Receive-Patch, einen frischen Soll-/Ist-Konflikt, den Reconnect mit reinen Reads und die unveränderte Slot-9-Adresse für Chorus. Der MainComponent-Test prüft die Konfliktmeldung am Level-Regler und ihr Verschwinden nach einem passenden Readback.

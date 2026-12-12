@@ -775,6 +775,7 @@ void Tb3Engine::loadPreset(const library::Patch& patch) {
                   "Preset load rejected; no value changed: " + *problem, std::nullopt});
         throw std::invalid_argument("Preset rejected: " + *problem);
     }
+    receivedWithout_.clear();
     std::vector<std::pair<core::ParameterId, int>> values;
     for (const auto& [id, value] : patch.deviceData.officialValues) {
         if (!state_.contains(id)) continue;
@@ -873,6 +874,28 @@ void Tb3Engine::adoptObservedEffectAssignment() {
     if (effectAssignment_.status == EffectAssignmentStatus::Observed) workingEffectAssignment_ = effectAssignment_.parameterId;
 }
 
+void Tb3Engine::adoptReceivedControllers() {
+    processInbound();
+    receivedWithout_.clear();
+    for (const auto& parameter : registry_.all()) {
+        if (!parameter.cc || !state_.contains(parameter.id)) continue;
+        if (!state_.get(parameter.id).restoredUnconfirmed) continue;
+        receivedWithout_.insert(parameter.id);
+    }
+    if (!receivedWithout_.empty())
+        log_.add({core::Clock::now(), diagnostics::Direction::System, {},
+                  "Receive: " + std::to_string(receivedWithout_.size())
+                      + " controller value(s) only restored from the recovery file are not part of the received sound",
+                  std::nullopt});
+}
+
+void Tb3Engine::dropUnreceivedControllers(library::Patch& patch) const {
+    for (const auto& id : receivedWithout_) {
+        if (!state_.contains(id) || !state_.get(id).restoredUnconfirmed) continue;
+        if (patch.deviceData.performanceSnapshot.erase(id) > 0) patch.completeness = library::Completeness::Partial;
+    }
+}
+
 void Tb3Engine::adoptSavedReference(const library::Patch& patch) {
     processInbound();
     const auto adopt = [&](const std::map<core::ParameterId, int>& values) {
@@ -904,6 +927,7 @@ library::Patch Tb3Engine::captureCurrentPatch(std::string id, std::string name) 
     if (workingEffectAssignment_) patch.deviceData.effectAssignment = workingEffectAssignment_;
     else if (effectAssignment_.status == EffectAssignmentStatus::Observed)
         patch.deviceData.effectAssignment = effectAssignment_.parameterId;
+    dropUnreceivedControllers(patch);
     return patch;
 }
 
@@ -954,13 +978,17 @@ SendProgress Tb3Engine::sendToDevice(const library::Patch& patch) {
     // not counted, instead of ending the transfer after the first of them.
     const auto sendablePerformance = [&](const core::ParameterId& id) {
         return state_.contains(id) && registry_.byId(id).protocol == core::ProtocolClass::Official
-            && !protocol::deviceOutputOnly(registry_.byId(id));
+            && !protocol::deviceOutputOnly(registry_.byId(id)) && protocol::presetTransfersByCc(id);
     };
     for (const auto& [id, _] : patch.deviceData.performanceSnapshot) {
         if (sendablePerformance(id)) ++sendProgress_.totalMessages;
         else if (state_.contains(id) && protocol::deviceOutputOnly(registry_.byId(id)))
             log_.add({core::Clock::now(), diagnostics::Direction::System, {},
                       "Preset send: " + id + " is TB-3 sequencer output, not a sound setting; not sent", std::nullopt});
+        else if (state_.contains(id))
+            log_.add({core::Clock::now(), diagnostics::Direction::System, {},
+                      "Preset send: " + id + " not sent as CC (it overwrites an official block byte or has no "
+                      "verified target in the sound buffer)", std::nullopt});
     }
     // G2 3.4: a logical value for an EFX slot the patch's type does not use is a
     // leftover byte. It is never written as a single value; inside a raw block it
@@ -1140,6 +1168,7 @@ library::Patch Tb3Engine::receiveAsPatch(std::string name) const {
     }
     if (effectAssignment_.status == EffectAssignmentStatus::Observed)
         patch.deviceData.effectAssignment = effectAssignment_.parameterId;
+    dropUnreceivedControllers(patch);
     patch.completeness = library::Completeness::Partial;
     patch.metadata.origin = "Received from device; performance values may be unreadable";
     return patch;
