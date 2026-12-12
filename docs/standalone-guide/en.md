@@ -179,7 +179,7 @@ Shape the sound while a bassline plays: Cutoff changes the filter from darker to
 1. Open Performance and inspect the values and trust lines. A dash means unknown.
 2. Enable Live-Edit only after device identity and the initial read are confirmed.
 3. Change one enabled knob or one axis of the Envelope pad and listen to the result. Try moving Cutoff slowly, then Resonance. Tuning adjusts tuning and can be written; Scatter Type/Depth remain locked without a confirmed write method.
-4. Turn Live-Edit off again for inspection. Whole-patch Send is locked.
+4. Turn Live-Edit off again for inspection. Transfer whole patches with Load or Send.
 
 ### notes
 
@@ -278,14 +278,14 @@ Find, compare and load patches
 
 ### summary
 
-Find a favorite bass sound, compare it with the settings currently shown and load it with Load. Load makes the patch the working state (target). While whole-patch transfer is not released, the sound on the instrument stays unchanged and the status line reports `TB-3 unverändert`.
+Find a favorite bass sound, compare it with the settings currently shown and load it with Load. Load makes the patch the working state (target). With a TB-3 connected, Load asks whether to transfer the patch. Without a transfer the sound on the instrument stays unchanged and the status line reports `TB-3 unverändert`.
 
 ### steps
 
 1. Search Library by name, category, tags or notes.
 2. Use Favorites only to narrow the results if needed.
 3. Select a patch. The comparison shows only differences: Patch is the saved sound setting, Working is the current editor value and Trust shows its confirmation status. For example, spot a different Cutoff value.
-4. Choose Load to validate the patch and adopt its known values. Missing values stay unchanged and without a patch reference. With unsaved changes Load asks first; Cancel changes nothing. The product build sends no MIDI. Only an acceptance build asks whether to transfer the patch to the TB-3 and then verifies it by reading it back.
+4. Choose Load to validate the patch and adopt its known values. Missing values stay unchanged and without a patch reference. With unsaved changes Load asks first; Cancel changes nothing. With a confirmed TB-3, Load asks whether to transfer the patch to the TB-3 and then verifies it by reading it back. Without a connection no MIDI is sent.
 
 ## patch-metadata
 

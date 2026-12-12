@@ -63,7 +63,7 @@ Geöffnete Ports allein bestätigen das Gerät nicht. Bei `Not a TB-3` oder auss
 | Dirty-Punkt | Mindestens ein Wert weicht von der aktuellen gespeicherten Referenz ab. Die Erläuterung erscheint per Tooltip. |
 | `Save` | Speichert den Arbeitszustand in der bestätigten Arbeitsreferenz; ohne gültige Referenz wie `Save As`. Sendet nichts. |
 | `Save As` (`As` in Mini) | Legt aus dem Arbeitszustand immer eine neue Datei mit freier, namensunabhängiger ID an. |
-| `Send` | **In diesem Build deaktiviert.** Gesamtpatch-Transfer ist in Oberfläche und Engine gesperrt. |
+| `Send` | Überträgt den ganzen Arbeitsstand in den aktiven Sound-Puffer der TB-3 und prüft die Blöcke per Rücklesung. Gespeicherte Sounds ändern sich erst, wenn du am Gerät speicherst. |
 | `Receive` | Übernimmt den Hardware-Sound in den Editor: liest alle offiziell lesbaren Blöcke und setzt sie als Arbeitsstand. Es entsteht keine Datei; erst `Save`/`Save As` legt ein neues Preset an. |
 | `Settings` | Öffnet Device; im Full-Layout verfügbar. Device ist immer in der Navigation erreichbar. |
 | Status-Pill | Synchronisations-/Verbindungsübersicht; in Mini ein Punkt mit Tooltip. |
@@ -184,11 +184,11 @@ Da einige Live-CC-Werte nicht per RQ1 gelesen werden können, kann der gespeiche
 ### Laden und vergleichen
 
 - Wähle einen Patch, um `Complete`/`Partial` und den read-only Vergleich `patch / working / trust` zu sehen.
-- **Load** validiert den Patch und macht ihn zum Arbeitsstand (Sollzustand). Bei ungespeicherten Änderungen fragt Load vorher; Abbrechen ändert nichts. Im Produktbuild sendet Load nichts; die Statuszeile meldet `TB-3 unverändert`.
-- Im Abnahmebuild ([Tests](testing.md#ux-001--ux-002--presetverwaltung)) fragt Load einmal und überträgt dann mit Rücklese-Prüfung. Das Ergebnis nennt geprüfte Blöcke und den Zustand des EFFECT-Ziels. Ältere Presets ohne EFFECT-Ziel lassen die Zuordnung am Gerät unverändert.
+- **Load** validiert den Patch und macht ihn zum Arbeitsstand (Sollzustand). Bei ungespeicherten Änderungen fragt Load vorher; Abbrechen ändert nichts. Ohne bestätigte TB-3 sendet Load nichts; die Statuszeile meldet `TB-3 unverändert`.
+- Mit bestätigter TB-3 fragt Load einmal und überträgt dann in den aktiven Sound-Puffer mit Rücklese-Prüfung ([Tests](testing.md#ux-001--ux-002--presetverwaltung)). Als Controller sendet der Transfer nur Cutoff, Resonance, Env Mod X und Accent. Das Ergebnis nennt geprüfte Blöcke und den Zustand des EFFECT-Ziels. Ältere Presets ohne EFFECT-Ziel lassen die Zuordnung am Gerät unverändert.
 - Ein empfangener und gespeicherter Patch heißt `TB-3 Receive <Datum Uhrzeit>`, sofern du den Vorschlag nicht änderst. Gleichnamige Presets zeigt die Liste mit Herkunft, Datum und ID-Ende; `Save As` unter vorhandenem Namen fragt nach.
 - Im Patch fehlende Werte bleiben unverändert, besitzen aber keine Patch-Referenz. Sie werden nicht durch erfundene Defaults ersetzt.
-- Bearbeite danach einzelne Werte per Live-Edit. Gesamtpatch-Send bleibt nicht verfügbar.
+- Bearbeite danach einzelne Werte per Live-Edit. Send überträgt den ganzen Arbeitsstand.
 
 Die Suche umfasst Name, Kategorie, Notizen und Tags. `Favorites only` begrenzt die Liste. Unlesbare Patchdateien werden namentlich gemeldet statt still übersprungen.
 
@@ -478,8 +478,8 @@ Vor Bearbeitung oder Playback über Hardware:
 - Warte auf bestätigte `TB-3`-Identity.
 - Lasse Live-Edit außer bei bewussten Änderungen aus.
 - Behandle Extended Layer als experimentell.
-- Denke daran: Save sendet nichts, Load sendet im Produktbuild nichts, Live-Edit schreibt Einzelwerte sofort.
-- Verlasse dich nicht auf Send: Es ist gesperrt.
+- Denke daran: Save sendet nichts, Load überträgt nur nach Rückfrage, Live-Edit schreibt Einzelwerte sofort.
+- Load-Übertragung und Send ändern nur den aktiven Sound-Puffer; speichere am Gerät, um den Sound zu behalten.
 - Stoppe Playback vor Receive/Read all.
 - Stelle für TB-3-internen-Sequencer-Transport am Instrument `MIDI Clock Source = AUTO` ein und verwende den Editor als einzigen Clock-Master. Steuere dieselben Noten/Clock nicht gleichzeitig aus einer DAW.
 - Bei hängenden Noten oder unerwartetem Verhalten: **Panic → USB trennen → Anwendung schließen**. Datenordner und Diagnose für die Analyse aufbewahren.
@@ -488,7 +488,7 @@ Vor Bearbeitung oder Playback über Hardware:
 
 - U2-Funktionsabnahme auf `3de45ba` bestanden; die dokumentierte Titelleisten-Verzögerung bleibt ein nicht abnahmeblockierender UI-Punkt. Frühere Hardware-Pässe gelten nur für ihre protokollierten Commits.
 - Das Verhalten auf einem Rechner ohne vorinstallierte WebView2-/VC++-Laufzeit ist ungetestet.
-- Gesamtpatch-Send ist gesperrt; es gibt keine vollständige Geräte-Backup-/Restore-Funktion.
+- Es gibt keine vollständige Geräte-Backup-/Restore-Funktion.
 - Der Fünfblock-Patterntransfer ist nach SYSEX-P6 mit geführtem REALTIME-REC-/Kaltstart-Speichern freigegeben; Hardwarebeleg konkret auf Slot 34, andere Slots nicht einzeln getestet. Keine Pattern-/Tone-Auswahl, Program Change, Firmware oder Reset. TB-3-Transport startet das bereits am Instrument gewählte Pattern ohne Speicherwrite.
 - Pattern Lab A/B folgt keiner eingehenden MIDI Clock. Ausgehende `FA`/`F8`/`FC` existieren nur für die Quelle TB-3-interner-Sequencer und verlangen AUTO.
 - Aktuelle A- und B-Werte bleiben erhalten, Generierungshistory, Masken und manuelle Undo-/Redo-Stapel dagegen nicht.

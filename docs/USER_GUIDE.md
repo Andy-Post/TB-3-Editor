@@ -65,7 +65,7 @@ Shape the sound while a bassline plays: Cutoff changes the filter from darker to
 1. Open Performance and inspect the values and trust lines. A dash means unknown.
 2. Enable Live-Edit only after device identity and the initial read are confirmed.
 3. Change one enabled knob or one axis of the Envelope pad and listen to the result. Try moving Cutoff slowly, then Resonance. Tuning adjusts tuning and can be written; Scatter Type/Depth remain locked without a confirmed write method.
-4. Turn Live-Edit off again for inspection. Whole-patch Send is locked.
+4. Turn Live-Edit off again for inspection. Transfer whole patches with Load or Send.
 
 - Trust tells you how reliably the editor knows a value: READ/VERIFIED confirm read values, WRITTEN means only sent, ASSUMED means assumed locally or restored. Check pending changes or conflicts before writing further.
 
@@ -135,12 +135,12 @@ If you like the current sound of your TB-3, use Receive to bring it into the edi
 
 #### Find, compare and load patches
 
-Find a favorite bass sound, compare it with the settings currently shown and load it with Load. Load makes the patch the working state (target). While whole-patch transfer is not released, the sound on the instrument stays unchanged and the status line reports `TB-3 unverändert`.
+Find a favorite bass sound, compare it with the settings currently shown and load it with Load. Load makes the patch the working state (target). With a TB-3 connected, Load asks whether to transfer the patch. Without a transfer the sound on the instrument stays unchanged and the status line reports `TB-3 unverändert`.
 
 1. Search Library by name, category, tags or notes.
 2. Use Favorites only to narrow the results if needed.
 3. Select a patch. The comparison shows only differences: Patch is the saved sound setting, Working is the current editor value and Trust shows its confirmation status. For example, spot a different Cutoff value.
-4. Choose Load to validate the patch and adopt its known values. Missing values stay unchanged and without a patch reference. With unsaved changes Load asks first; Cancel changes nothing. The product build sends no MIDI. Only an acceptance build asks whether to transfer the patch to the TB-3 and then verifies it by reading it back.
+4. Choose Load to validate the patch and adopt its known values. Missing values stay unchanged and without a patch reference. With unsaved changes Load asks first; Cancel changes nothing. With a confirmed TB-3, Load asks whether to transfer the patch to the TB-3 and then verifies it by reading it back. Without a connection no MIDI is sent.
 
 <a id="task-patch-metadata"></a>
 
@@ -525,7 +525,7 @@ Open ports alone are not a confirmed device. If the chip says `Not a TB-3` or id
 | Dirty dot | At least one value differs from the current saved reference. Hover for an explanation. |
 | `Save` | Saves the working state to its confirmed working reference; without a valid reference it behaves like `Save As`. Sends nothing. |
 | `Save As` (`As` in Mini) | Always creates a new file from the working state with a free, name-independent ID. |
-| `Send` | **Disabled in this build.** Whole-patch transfer is locked in both UI and engine. |
+| `Send` | Transfers the whole working state into the TB-3's active sound buffer and verifies the blocks by reading them back. Stored sounds change only when you save on the device. |
 | `Receive` | Takes the hardware sound into the editor: reads all official readable blocks and sets them as the working state. No file is created; only `Save`/`Save As` creates a new preset. |
 | `Settings` | Opens Device; available in the Full layout. Device is always available in the navigation. |
 | Status pill | Synchronization/connection summary; a dot with tooltip in Mini. |
@@ -646,11 +646,11 @@ Because some live CC values cannot be read through RQ1, the saved patch may be m
 ### Load and compare
 
 - Select a patch to see its `Complete`/`Partial` status and a read-only comparison: `patch / working / trust`.
-- **Load** validates the patch and makes it the working state (target). With unsaved changes Load asks first; Cancel changes nothing. In the product build Load sends nothing; the status line reports `TB-3 unverändert`.
-- In the acceptance build ([Tests](testing.md#ux-001--ux-002--presetverwaltung)) Load asks once and then transfers with read-back verification. The result names verified blocks and the EFFECT target state. Older presets without an EFFECT target leave the device assignment unchanged.
+- **Load** validates the patch and makes it the working state (target). With unsaved changes Load asks first; Cancel changes nothing. Without a confirmed TB-3 Load sends nothing; the status line reports `TB-3 unverändert`.
+- With a confirmed TB-3 Load asks once and then transfers into the active sound buffer with read-back verification ([Tests](testing.md#ux-001--ux-002--presetverwaltung)). As controllers the transfer sends only Cutoff, Resonance, Env Mod X and Accent. The result names verified blocks and the EFFECT target state. Older presets without an EFFECT target leave the device assignment unchanged.
 - A received and saved patch is named `TB-3 Receive <date time>` unless you change the proposal. Equally named presets are listed with origin, date and ID tail; `Save As` under an existing name asks first.
 - Values not present in the loaded patch remain as they are but have no patch reference. They are not replaced with invented defaults.
-- After loading, edit individual values through Live-Edit. Whole-patch Send remains unavailable.
+- After loading, edit individual values through Live-Edit. Send transfers the whole working state.
 
 Search covers name, category, notes and tags. `Favorites only` narrows the list. Unreadable patch files are reported by name rather than silently skipped.
 
@@ -940,8 +940,8 @@ Before editing or playing through hardware:
 - Wait for confirmed `TB-3` identity.
 - Keep Live-Edit off except for deliberate changes.
 - Treat Extended Layer as experimental.
-- Remember that Save never sends and Load sends nothing in the product build, while Live-Edit writes individual values immediately.
-- Do not rely on Send: it is locked.
+- Remember that Save never sends and Load transfers only after confirmation, while Live-Edit writes individual values immediately.
+- Load transfers and Send change only the active sound buffer; save on the device to keep the sound.
 - Stop playback before Receive/Read all.
 - For TB-3 internal-sequencer transport, set the instrument to `MIDI Clock Source = AUTO` and make the editor the only clock master. Do not simultaneously drive the same notes/clock from a DAW.
 - For hanging notes or unexpected behavior: **Panic → disconnect USB → close the app**. Preserve the data folder and diagnostics for analysis.
@@ -950,7 +950,7 @@ Before editing or playing through hardware:
 
 - U2 functional acceptance passed on `3de45ba`; the documented title-bar delay remains a non-acceptance-blocking UI issue. Earlier hardware passes belong only to their recorded commits.
 - Clean-machine behavior without preinstalled WebView2/VC++ runtime is untested.
-- Whole-patch Send is locked; there is no full-device backup/restore function.
+- There is no full-device backup/restore function.
 - The five-block pattern transfer is released after SYSEX-P6 with guided REALTIME REC/cold-start saving; hardware evidence is specifically for slot 34, other slots were not individually tested. No pattern/tone selection, Program Change, firmware or reset control. TB-3 transport starts the pattern already selected on the instrument without a memory write.
 - Pattern Lab A/B does not follow incoming MIDI Clock. Outgoing `FA`/`F8`/`FC` exists only for the TB-3 internal-sequencer source and requires AUTO.
 - A and B current values persist, but generation history, masks and manual Undo/Redo stacks do not.

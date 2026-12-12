@@ -105,7 +105,7 @@ ctest --test-dir build/public-v0.3.0 -C Release --output-on-failure --timeout 12
 python -B -m unittest discover -s tests -p bug001_probe_tests.py
 ```
 
-**Abnahmebuild.** Der Produktbuild hält den Gesamtpatch-Transfer gesperrt. Für die Hardware-Abnahme wird derselbe Quellstand mit `-DTB3_PATCH_TRANSFER_ACCEPTANCE=ON` gebaut; der Schalter wirkt nur auf `app/Main.cpp`. Der Fenstertitel zeigt `ABNAHMEBUILD Gesamtpatch-Transfer`.
+**Abnahmebuild (historisch).** Bis zur bestandenen Abnahme vom 12.12.2026 hielt der Produktbuild den Gesamtpatch-Transfer gesperrt. Für die Hardware-Abnahmen wurde derselbe Quellstand mit `-DTB3_PATCH_TRANSFER_ACCEPTANCE=ON` gebaut (Fenstertitel `ABNAHMEBUILD Gesamtpatch-Transfer`). Seit der Freigabe gibt es den Schalter nicht mehr; die Abschnitte unten beschreiben den damaligen Stand.
 
 Abnahmebuild aus `5c8f4f0` (ersetzt `ebcb303`): `build/ux-001-acceptance-5c8f4f0/TB-3 Standalone Editor.exe` neben dem Ordner `PatternLab`, SHA-256 `c9223b61927218caca8760627052773012ce6c105c140b95e5af16384c691bfb`, Fenstertitel mit `ABNAHMEBUILD` (Starttest mit `--offline-data-dir`). Er liegt in einem eigenen Ordner, weil der fehlgeschlagene Abnahmebuild aus `build/ux-001-acceptance/` beim Bauen noch lief; jenen Ordner nicht mehr verwenden. Produktbuild aus demselben Stand: `build/public-v0.3.0/TB3Editor_artefacts/Release/TB-3 Standalone Editor.exe`, SHA-256 `312e77e13a4dcccd668989929c1029fc4f5981b92764515d842b3504f9e07345`, Transfer gesperrt, Fenstertitel ohne Zusatz. Beide Builds sind lokale Artefakte. Umschalten: `cmake -S . -B build/public-v0.3.0 -DTB3_PATCH_TRANSFER_ACCEPTANCE=ON|OFF`, danach baut nur `app/Main.cpp` neu.
 
@@ -231,6 +231,32 @@ Nach der Nachprüfung (`06d613b`): erneut alle 18 CTest-Fälle bestanden, dazu 1
 4. **Export diagnostics.** Rückmeldung: je Schritt OK oder Abweichung, die Statuszeile aus Schritt 2 und den Diagnoseordner.
 
 Der Schutz ungespeicherter Editor-Änderungen beim Load ist durch Regressionstests belegt (`ux001ux002PresetWorkflow`, `ux001HardwareAcceptanceReplay`) und nicht Teil dieser Abnahme.
+
+**Anwenderabnahme vom 12.12.2026 (Build `06d613b`) · bestanden.** Alle vier Schritte wurden bestätigt: Receive und Save von Sound A, Load mit Übertragung auf Sound B samt Hörprobe, Speicherschutz am Gerät sowie Diagnoseexport. Das Session-Log belegt:
+
+- Receive (22:43:17) las die vier Controller aus dem aktiven Sound: `accent=100 cutoff=72 env-mod-x=0 resonance=20`. Fünf nicht lesbare Controller-Werte blieben außerhalb des Presets.
+- Save um 22:43:20 legte `patch-31aa8209b2f1ff56-110.tb3patch` an.
+- Load mit Übertragung um 22:43:53:
+  - `Send finished: 8/8 sent · 4/4 blocks verified identical`, kein Block abweichend, keiner offen oder fehlgeschlagen;
+  - genau die vier Controller-Writes CC 16 = 100, CC 74 = 72, CC 12 = 0, CC 71 = 20, also die beim Receive gelesenen Werte;
+  - danach eine frische Lesung des EFFECT-Ziels: `0x45`, bereits zugewiesen.
+
+Gesicherte Nachweise unter `artifacts/ux001-acceptance-06d613b-20261212/` (mit `SHA256SUMS`):
+
+- `session-log.txt` `c783d055…828961`
+- `capability-report.txt` `acee82e8…847289`
+- `_logs_12-12-26_2.rar` (Export des Anwenders) `01b10258…f21811`
+- `Library/patch-31aa8209b2f1ff56-110.tb3patch` `577bed89…16e8`
+
+**Freigabe im Produkt.** Der Gesamtpatch-Transfer (`Load` mit Übertragung, `Send`) ist im Produkt freigegeben. Der Schalter `TB3_PATCH_TRANSFER_ACCEPTANCE` und der Fenstertitelzusatz entfallen. Die App gibt die Engine beim Start frei (`MainComponent`). Die Engine selbst startet weiter gesperrt; die Tests prüfen das Sperrverhalten mit ausdrücklich gesperrter Engine. `Send` überträgt den Arbeitsstand über denselben geprüften Weg (`sendToDevice`) wie Load. Hörprobe und Abnahme betrafen den Load-Weg.
+
+Regressionstests nach der Freigabe:
+
+- 18/18 CTest-Fälle bestanden, dazu 12 Python-Tests der UX-001-Proben und 9 aus #1.
+- Handbücher neu generiert und validiert, Offline-Browserprüfung DE/EN/FR (Desktop und Mobil) bestanden.
+- Hardwaretests wurden nicht wiederholt: Die Änderung betrifft nur die Freigabe in der App, nicht den Übertragungsweg.
+- Produktbuild: `build/public-v0.3.0/TB3Editor_artefacts/Release/TB-3 Standalone Editor.exe`, SHA-256 `0ca5de0ec6f113edebfd9d665547fdb3652e56ba21e56c285319e5a4c41d5612`, Fenstertitel `TB-3 Standalone Editor` (Starttest mit `--offline-data-dir`). Er ist ein lokales Artefakt, kein Release.
+- PR #13 ist gegen `main` konfliktfrei: `main` hat seit dem Abzweig `a3f5d50` keine neuen Commits.
 
 ### BUG-001 · EFX 1 Tremolo Level
 

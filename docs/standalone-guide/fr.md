@@ -179,7 +179,7 @@ Façonnez le son pendant une ligne de basse : Cutoff assombrit ou éclaircit le 
 1. Ouvrez Performance et lisez les valeurs et leurs états de confiance. Un tiret indique une valeur inconnue.
 2. Activez Live-Edit après confirmation de l’identité et fin de la lecture initiale.
 3. Modifiez un potentiomètre autorisé ou un axe du pavé Envelope et écoutez le résultat. Essayez par exemple Cutoff lentement, puis Resonance. Tuning règle l’accordage et peut être écrit ; Scatter Type/Depth restent verrouillés faute de méthode d’écriture confirmée.
-4. Désactivez Live-Edit pour reprendre la consultation. L’envoi Send du patch entier est verrouillé.
+4. Désactivez Live-Edit pour reprendre la consultation. Load ou Send transfèrent des patches entiers.
 
 ### notes
 
@@ -278,14 +278,14 @@ Trouver, comparer et charger un patch
 
 ### summary
 
-Retrouvez par exemple votre son de basse préféré, comparez-le aux réglages affichés et chargez-le avec Load. Load fait du patch l’état de travail (état visé). Tant que le transfert du patch complet n’est pas autorisé, le son de l’instrument reste inchangé et la ligne d’état indique `TB-3 unverändert`.
+Retrouvez par exemple votre son de basse préféré, comparez-le aux réglages affichés et chargez-le avec Load. Load fait du patch l’état de travail (état visé). Avec une TB-3 connectée, Load demande s’il faut transférer le patch. Sans transfert, le son de l’instrument reste inchangé et la ligne d’état indique `TB-3 unverändert`.
 
 ### steps
 
 1. Recherchez dans Library par nom, catégorie, tags ou notes.
 2. Limitez au besoin la liste avec Favorites only.
 3. Sélectionnez un patch. La comparaison affiche uniquement les écarts : Patch est le réglage enregistré, Working la valeur actuelle dans l’éditeur et Trust son état de confirmation. Repérez par exemple une valeur Cutoff différente.
-4. Choisissez Load pour valider le patch et reprendre les valeurs connues. Les valeurs manquantes restent inchangées et sans référence de patch. En cas de modifications non enregistrées, Load demande d’abord confirmation ; Annuler ne change rien. La version produit n’envoie aucun MIDI. Seule une version de recette demande s’il faut transférer le patch vers la TB-3, puis le vérifie par relecture.
+4. Choisissez Load pour valider le patch et reprendre les valeurs connues. Les valeurs manquantes restent inchangées et sans référence de patch. En cas de modifications non enregistrées, Load demande d’abord confirmation ; Annuler ne change rien. Avec une TB-3 confirmée, Load demande s’il faut transférer le patch vers la TB-3, puis le vérifie par relecture. Sans connexion, aucun MIDI n’est envoyé.
 
 ## patch-metadata
 

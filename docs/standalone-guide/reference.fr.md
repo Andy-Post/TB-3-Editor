@@ -16,7 +16,7 @@ Dans Device, utilisez les ports d’entrée et de sortie du même appareil. Conn
 
 ## 4. En-tête, navigation et états
 
-Les vues Performance, Sound, Effects, Library, Device et Pattern Lab sont disponibles à gauche. Panic reste accessible à tout moment. En mode Mini, la liste et les commandes globales sont abrégées. Settings ouvre les réglages. Save, Save As, Receive et le transport restent globaux. Send (patch entier) est verrouillé.
+Les vues Performance, Sound, Effects, Library, Device et Pattern Lab sont disponibles à gauche. Panic reste accessible à tout moment. En mode Mini, la liste et les commandes globales sont abrégées. Settings ouvre les réglages. Save, Save As, Receive et le transport restent globaux. Send transfère le patch entier vers la TB-3.
 
 | État | Sens |
 |---|---|
@@ -46,7 +46,7 @@ Save As crée une nouvelle identité de patch, indépendante du nom. Save rempla
 
 Rename, Duplicate et Metadata conservent les champs JSON compatibles, les blocs bruts, la provenance et les états des valeurs. Restore remet les octets et le nom de fichier d’origine. Keep both permet de récupérer un fichier sous un autre nom si nécessaire. La corbeille n’a pas de purge automatique.
 
-Receive reprend le son de la TB-3 comme état de travail après lecture complète des blocs officiels, sans créer d’entrée ; le nom proposé est `TB-3 Receive <date heure>`. Seul Save ou Save As crée un nouveau preset, sans jamais remplacer le preset chargé auparavant. Complete concerne les valeurs requises et connues. Un patch reçu et enregistré peut être Partial, par exemple si des CC restent inconnus. Load valide le fichier et ne reprend que les valeurs connues ; en cas de modifications non enregistrées, il demande d’abord confirmation ; la version produit n’envoie aucun message MIDI. Les presets de même nom sont listés avec provenance, date et fin d’ID. La comparaison montre seulement les différences patch/état de travail/confiance.
+Receive reprend le son de la TB-3 comme état de travail après lecture complète des blocs officiels, sans créer d’entrée ; le nom proposé est `TB-3 Receive <date heure>`. Seul Save ou Save As crée un nouveau preset, sans jamais remplacer le preset chargé auparavant. Complete concerne les valeurs requises et connues. Un patch reçu et enregistré peut être Partial, par exemple si des CC restent inconnus. Load valide le fichier et ne reprend que les valeurs connues ; en cas de modifications non enregistrées, il demande d’abord confirmation ; avec une TB-3 confirmée, il propose de transférer le patch dans le tampon de son actif et le vérifie par relecture ; sans connexion, aucun message MIDI n’est envoyé. Les presets de même nom sont listés avec provenance, date et fin d’ID. La comparaison montre seulement les différences patch/état de travail/confiance.
 
 ## 9. Données locales et récupération
 
@@ -125,7 +125,7 @@ Démarrez à faible volume avec le transport arrêté. Sauvegardez avant l’usa
 
 ## 18. Limites actuelles
 
-La compatibilité documentée concerne l’environnement Windows et USB direct testé. Le comportement sur un système sans composants d’exécution préinstallés reste à établir. Send du patch entier est verrouillé. L’éditeur ne fournit pas de sauvegarde/restauration intégrale de l’appareil, sélection de pattern ou de timbre, Program Change, réinitialisation ni mise à jour de micrologiciel. Le transfert SysEx confirmé vise le tampon de pattern déjà sélectionné et suit la mémorisation guidée.
+La compatibilité documentée concerne l’environnement Windows et USB direct testé. Le comportement sur un système sans composants d’exécution préinstallés reste à établir. L’éditeur ne fournit pas de sauvegarde/restauration intégrale de l’appareil, sélection de pattern ou de timbre, Program Change, réinitialisation ni mise à jour de micrologiciel. Le transfert SysEx confirmé vise le tampon de pattern déjà sélectionné et suit la mémorisation guidée.
 
 L’éditeur ne traite pas l’audio et ne contient pas de synthèse autonome dans Pattern Lab. Les patterns A/B ne suivent pas l’horloge MIDI entrante. Tirets, états de confiance et distances de variation décrivent les données disponibles, pas leur qualité musicale. Une source existante est nécessaire pour Generator V5. La validation matérielle publiée vise l’emplacement 34 et les conditions du test enregistré.
 

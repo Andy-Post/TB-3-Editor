@@ -192,9 +192,6 @@ class MainComponent final : public juce::Component, private juce::Timer {
 public:
     explicit MainComponent(bool diagnosticsMode = false);
     ~MainComponent() override;
-    // UX-001 acceptance build only (CMake TB3_PATCH_TRANSFER_ACCEPTANCE): releases the
-    // whole-patch transfer used by Load and Send. The product build never calls it.
-    void releasePatchTransferForAcceptance();
     void paint(juce::Graphics& graphics) override;
     void resized() override;
 
@@ -383,7 +380,6 @@ private:
     // whose EFFECT target is reported with the result.
     juce::String transferLabel_;
     std::optional<tb3::library::Patch> loadTransferPatch_;
-    bool patchTransferAcceptance_ {false};
     studio::core::TimePoint readAllStartedAt_ {};
     int autosaveTicks_ {0};
     bool autosaveFailing_ {false};

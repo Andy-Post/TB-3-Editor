@@ -107,7 +107,7 @@ Many live controls have no confirmed echo. `WRITTEN` means the message was hande
 
 The device reported a value different from your retained intention. The editor keeps the difference visible and does not auto-resolve it by sending your old value.
 
-Compare the patch/working/trust information, reread if necessary and change only the specific parameter you intend. Whole-patch Send cannot be used to force the local state onto the device. The previously recorded `distortion-drive 0 → 109` reconnect difference remains unexplained and should be preserved in diagnostics if reproduced.
+Compare the patch/working/trust information, reread if necessary and change only the specific parameter you intend. A whole-patch transfer writes only the active sound buffer and verifies the official blocks by read-back. The previously recorded `distortion-drive 0 → 109` reconnect difference remains unexplained and should be preserved in diagnostics if reproduced.
 
 ## 4. Editing parameters
 
@@ -133,7 +133,7 @@ Read the device first. Slot labels/ranges cannot be chosen safely until the type
 
 ### Live-Edit changed only one value, not the whole patch
 
-That is correct. Live-Edit writes individual parameters. `Load` sends nothing in the product build, and whole-patch `Send` is locked in this build.
+That is correct. Live-Edit writes individual parameters. `Load` transfers the whole patch only after its confirmation, and whole-patch `Send` only when you press it.
 
 ### A sound appears twice with the same name in Library
 

@@ -179,7 +179,7 @@ Forme den Klang während einer Bassline: Cutoff macht den Filter dunkler oder he
 1. Öffne Performance und lies die angezeigten Werte und Trust-Zeilen. Unbekannte Werte erscheinen als „–“.
 2. Aktiviere Live-Edit erst nach bestätigter Geräte-Identität und abgeschlossener Initiallesung.
 3. Ändere einen freigegebenen Regler oder eine Achse des Envelope-Pads und höre, wie sich der Klang verändert. Probiere etwa langsam Cutoff und dann Resonance. Tuning dient der Stimmung und ist schreibbar; Scatter Type/Depth bleiben ohne bestätigten Schreibweg gesperrt.
-4. Schalte Live-Edit vor dem bloßen Ansehen wieder aus. Gesamtpatch-Send ist gesperrt.
+4. Schalte Live-Edit vor dem bloßen Ansehen wieder aus. Ganze Patches überträgst du mit Load oder Send.
 
 ### notes
 
@@ -278,14 +278,14 @@ Patches finden, vergleichen und laden
 
 ### summary
 
-Finde beispielsweise deinen Lieblingsbass, vergleiche ihn mit den gerade angezeigten Einstellungen und lade ihn mit Load. Load macht den Patch zum Arbeitsstand (Sollzustand). Solange der Gesamtpatch-Transfer nicht freigegeben ist, bleibt der Klang am Instrument unverändert, und die Statuszeile meldet `TB-3 unverändert`.
+Finde beispielsweise deinen Lieblingsbass, vergleiche ihn mit den gerade angezeigten Einstellungen und lade ihn mit Load. Load macht den Patch zum Arbeitsstand (Sollzustand). Mit verbundener TB-3 fragt Load, ob der Patch übertragen werden soll. Ohne Übertragung bleibt der Klang am Instrument unverändert, und die Statuszeile meldet `TB-3 unverändert`.
 
 ### steps
 
 1. Suche in Library nach Name, Kategorie, Tags oder Notes.
 2. Schränke die Treffer bei Bedarf mit Favorites only ein.
 3. Wähle einen Patch. Der Vergleich zeigt nur Unterschiede: Patch ist der gespeicherte Klangwert, Working der aktuell im Editor stehende Wert, Trust sein Bestätigungsstatus. So erkennst du beispielsweise einen anderen Cutoff-Wert.
-4. Wähle Load, um die bekannten Werte nach Validierung zu übernehmen. Fehlende Werte bleiben unverändert und ohne Patch-Referenz. Bei ungespeicherten Änderungen fragt Load vorher; Abbrechen ändert nichts. Im Produktbuild wird kein MIDI gesendet. Nur ein Abnahmebuild fragt, ob der Patch auf die TB-3 übertragen werden soll, und prüft ihn danach per Rücklesung.
+4. Wähle Load, um die bekannten Werte nach Validierung zu übernehmen. Fehlende Werte bleiben unverändert und ohne Patch-Referenz. Bei ungespeicherten Änderungen fragt Load vorher; Abbrechen ändert nichts. Mit bestätigter TB-3 fragt Load, ob der Patch auf die TB-3 übertragen werden soll, und prüft ihn danach per Rücklesung. Ohne Verbindung wird kein MIDI gesendet.
 
 ## patch-metadata
 

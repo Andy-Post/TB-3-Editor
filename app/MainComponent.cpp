@@ -834,6 +834,9 @@ MainComponent::MainComponent(bool diagnosticsMode)
       patternLabView_(patternLab_),
       diagnosticsMode_(diagnosticsMode) {
     tb3::engine::applyRecordedTb3HardwareFindings(capabilities_);
+    // UX-001 user acceptance 12.12.2026 (build 06d613b) passed: the whole-patch transfer (Load ->
+    // transfer, Send) is released in the product. The engine stays locked until released here.
+    engine_.setPatchSendReleased(true);
     extendedLayerPanel_.setCapabilityStatus(
         capabilities_.status("T4.extended.lfo.read"),
         capabilities_.status("T4.extended.vcf.read"),
@@ -1855,12 +1858,6 @@ void MainComponent::loadPatch() {
     transferStatus_.setText(juce::String::fromUTF8(
         (tb3::ui::loadLocalStatusText(mode, loaded.metadata.name) + tb3::ui::partialNote(loaded)).c_str()), juce::dontSendNotification);
     transferStatus_.setTooltip(juce::String::fromUTF8(tb3::ui::loadLocalDetailText(mode, loaded).c_str()));
-}
-
-void MainComponent::releasePatchTransferForAcceptance() {
-    patchTransferAcceptance_ = true;
-    engine_.setPatchSendReleased(true);
-    logo_.setTooltip(juce::String::fromUTF8("ABNAHMEBUILD: Gesamtpatch-Transfer für die Hardware-Abnahme freigegeben (UX-001)"));
 }
 
 void MainComponent::sendPatch() {

@@ -1161,11 +1161,13 @@ void g2ExtendedParametersLiveInTheSoundView(MainComponent& c) {
     std::cout << "PASS Extended safety + 21 parameters in Sound, six combined official controls, none in Device\n";
 }
 
-// The G3 hardware candidate keeps the whole-patch Send locked.
+// A locked engine keeps the whole-patch Send locked (the product releases it since the UX-001
+// acceptance; the lock remains as the engine's safety net).
 void g2SendIsLocked(MainComponent& c) {
+    require(MainComponentProbe::engine(c).patchSendReleased(), "Send: the product did not release the whole-patch send");
+    MainComponentProbe::engine(c).setPatchSendReleased(false);
     MainComponentProbe::tick(c);
     auto& button = MainComponentProbe::sendButton(c);
-    require(!MainComponentProbe::engine(c).patchSendReleased(), "Send: the app released the whole-patch send");
     require(!button.isEnabled(), "Send: button enabled although the whole-patch send is not released");
     require(button.getTooltip().contains("nicht freigegeben") && button.getTooltip().contains("Gesperrt"),
             "Send: locked button does not say why: " + button.getTooltip().toStdString());
@@ -1184,7 +1186,10 @@ void g2SendIsLocked(MainComponent& c) {
     require(!button.isEnabled(), "Send: button enabled after a tick with open ports");
     MainComponentProbe::transport(c).close();
     MainComponentProbe::transferStatus(c).setText({}, juce::dontSendNotification);
-    std::cout << "PASS G3 candidate: Send button locked with reason; click handler sends 0 bytes\n";
+    MainComponentProbe::engine(c).setPatchSendReleased(true);
+    MainComponentProbe::tick(c);
+    require(MainComponentProbe::sendButton(c).isEnabled(), "Send: button stays disabled after the release");
+    std::cout << "PASS Send released in the product; a locked engine disables Send with reason and sends 0 bytes\n";
 }
 
 // G2 6.2: every name the registry can show fits the narrowest control of the grid.
@@ -1509,8 +1514,10 @@ void ux001ux002PresetWorkflow(const std::filesystem::path& dir) {
         [&](const juce::String&) { ++transferAsked; return allowTransfer; });
     MainComponentProbe::refreshLibrary(c);
 
-    // 1. Product build: Load is local only, says so, and sends nothing although a TB-3 is ready.
-    require(!engine.patchSendReleased(), "UX-001 product build released the transfer");
+    // 1. Locked engine (the product releases it; the lock stays the engine's safety net): Load is
+    //    local only, says so, and sends nothing although a TB-3 is ready.
+    require(engine.patchSendReleased(), "UX-001: the product did not release the whole-patch transfer");
+    engine.setPatchSendReleased(false);
     require(MainComponentProbe::selectLibraryPath(c, plain.sourcePath), "UX-001 G2 preset not listed");
     pump(1, {});
     const auto sentBeforeLoad = sent.size();
@@ -1605,8 +1612,9 @@ void ux001ux002PresetWorkflow(const std::filesystem::path& dir) {
             "UX-002 equally named presets are not distinguishable: " + items.joinIntoString(" | ").toStdString());
     require(fileBytes(plain.sourcePath) == plainBytes, "UX-002 duplicate save changed the original");
 
-    // 7. Acceptance release: Load asks once, transfers, verifies every block and restores the EFFECT target.
-    c.releasePatchTransferForAcceptance();
+    // 7. Released transfer (product since the UX-001 acceptance): Load asks once, transfers, verifies
+    //    every block and restores the EFFECT target.
+    engine.setPatchSendReleased(true);
     allowTransfer = true;
     require(MainComponentProbe::selectLibraryPath(c, effect.sourcePath), "UX-001 EFFECT preset not listed");
     MainComponentProbe::clickLoad(c);
@@ -1709,7 +1717,7 @@ void ux001HardwareAcceptanceReplay(const std::filesystem::path& dir) {
         [&](const juce::String&) { return true; },
         [&](const juce::String&) { ++receiveAsked; return true; },
         [&](const juce::String&) { return true; });
-    c.releasePatchTransferForAcceptance();
+    require(engine.patchSendReleased(), "UX-001: the product did not release the whole-patch transfer");
     MainComponentProbe::refreshLibrary(c);
     sequencerStep(127);
 
@@ -1900,9 +1908,9 @@ void i1PlaybackLockedIsZeroBytes(MainComponent& c) {
     for (int i = 0; i < 20; ++i) MainComponentProbe::tick(c);
     (void)MainComponentProbe::transport(c).flush();
     require(bytes == 0, "I1: bytes left without identity/release: " + std::to_string(bytes.load()));
-    // The whole-patch Send is locked independently of Pattern Lab playback.
+    // Released whole-patch Send: without Pattern Lab playback it is available and shows no pattern lock.
     MainComponentProbe::tick(c);
-    require(!MainComponentProbe::sendButton(c).isEnabled()
+    require(MainComponentProbe::sendButton(c).isEnabled()
                 && !MainComponentProbe::sendButton(c).getTooltip().contains("Pattern Lab"),
             "I1: Send shows the pattern lock although no pattern plays");
     lab.setHardwarePlaybackReleased(false);
@@ -2144,7 +2152,7 @@ void ux001ControllerOverwriteReplay(const std::filesystem::path& dir) {
             "UX-001 CC replay: fixture is not the preset from the second acceptance session");
     MainComponentProbe::setConfirms(c, [](const juce::String&) { return true; }, [](const juce::String&) { return true; },
                                     [](const juce::String&) { return true; }, [](const juce::String&) { return true; });
-    c.releasePatchTransferForAcceptance();
+    require(engine.patchSendReleased(), "UX-001: the product did not release the whole-patch transfer");
     MainComponentProbe::refreshLibrary(c);
 
     // 1. Load -> transfer: the four blocks and only Cutoff, Resonance, Env Mod X and Accent go out.
@@ -2298,8 +2306,8 @@ void productAndDiagnosticsModes(const std::filesystem::path& dir) {
                                     static_cast<juce::Component*>(&MainComponentProbe::panicButton(c))})
                 require(component->isVisible() && !component->getBounds().isEmpty(),
                         "normal mode removed a regular user function");
-            require(!MainComponentProbe::sendButton(c).isEnabled(),
-                    "normal mode bypasses the whole-patch send lock");
+            require(MainComponentProbe::sendButton(c).isEnabled() == MainComponentProbe::engine(c).patchSendReleased(),
+                    "normal mode does not follow the whole-patch send release");
             requireNoOverlap(c, "normal mode");
             requireNoOverlap(MainComponentProbe::devicePanel(c), "normal mode device");
         }
@@ -2438,7 +2446,8 @@ void productAndDiagnosticsModes(const std::filesystem::path& dir) {
         MainComponentProbe::clickLiveEdit(c);
         require(MainComponentProbe::testHost(c).isEnabled(), "diagnostics Live-Edit does not enable the test host");
         MainComponentProbe::clickLiveEdit(c);
-        require(!MainComponentProbe::sendButton(c).isEnabled(), "diagnostics mode bypasses the send lock");
+        require(MainComponentProbe::sendButton(c).isEnabled() == MainComponentProbe::engine(c).patchSendReleased(),
+                "diagnostics mode does not follow the whole-patch send release");
         requireNoOverlap(c, "diagnostics mode");
         requireNoOverlap(MainComponentProbe::devicePanel(c), "diagnostics mode device");
 

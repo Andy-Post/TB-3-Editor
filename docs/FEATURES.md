@@ -57,8 +57,8 @@ Current acceptance evidence: final U2-FIX2 on 26 November 2026, **FIX2.01–FIX2
 - A knob requires a four-pixel drag threshold; a shaky click does not write. Dragging uses integer steps without jumps at the threshold or when Shift changes. Holding Shift enables fine adjustment with at least six times the normal pointer travel per step.
 - The mouse wheel scrolls the containing view and never changes parameter values.
 - Unsupported output directions and read-only Extended parameters remain disabled.
-- Loading a library patch is local and atomic; it produces no MIDI writes.
-- Whole-patch `Send` is deliberately disabled in both UI and engine in this build. The button and its tooltip say so. Individual supported values can still be written through Live-Edit.
+- Loading a library patch is atomic; it writes MIDI only after the transfer confirmation.
+- Whole-patch `Send` transfers the working state into the active sound buffer with read-back verification (released after the UX-001 user acceptance of 12 Dec 2026). The engine keeps a lock that the app releases; while locked, button and tooltip say so. Individual supported values can still be written through Live-Edit.
 
 ### Value state and trust indicators
 
@@ -80,7 +80,7 @@ Official DT1 single-value writes schedule a verify RQ1 of the containing block a
 
 - `Receive`, `Read all readable` and general block reads are disabled during pattern playback.
 - Deliberate single-value writes and their verify reads remain possible during playback.
-- Whole-patch `Send` is disabled independently of playback.
+- Whole-patch transfer (`Load` with transfer, `Send`) is locked during pattern playback.
 - Disconnect, connection-generation changes and shutdown stop playback and discard unsent events. There is no Note On replay after reconnect.
 - `Stop` sends pending Note Off messages and All Notes Off (CC123); `Panic` additionally sends All Sound Off (CC120).
 
@@ -106,7 +106,7 @@ All live endpoints use MIDI channel 2 and UI values 0–127. The corresponding i
 
 The seven controller addresses can respond to RQ1, but their replies do not track physical control changes reliably enough to serve as live state. The editor therefore relies on actual incoming CC for these live values.
 
-**EFFECT-Ziel lesen** in Performance reads the target ID assigned to the physical EFFECT knob for the active sound. Selected IDs show a name from the Dope Robot reference. Other IDs appear as unknown with their raw value. This is a snapshot, so read again after changing sounds. With Live-Edit and a known original target, **Assign target** changes the target in the active sound buffer. The editor first re-reads the current target, writes only the two assignment bytes and confirms with a full-block read. The assignment only becomes permanent when saved on the device. Unknown original targets stay locked. The target is part of local presets (optional field): Receive reads it once, and Save and Load carry it. Restoring it on the device after a Send is implemented but inactive while whole-patch Send is locked. Its release and hardware acceptance follow with [Issue #5](https://github.com/Andy-Post/TB-3-Editor/issues/5). Older presets without a target never change the device assignment. CC17 still controls the EFFECT knob value. [Protocol and evidence](protocol.md#effect-regler-zuordnung-ux-009)
+**EFFECT-Ziel lesen** in Performance reads the target ID assigned to the physical EFFECT knob for the active sound. Selected IDs show a name from the Dope Robot reference. Other IDs appear as unknown with their raw value. This is a snapshot, so read again after changing sounds. With Live-Edit and a known original target, **Assign target** changes the target in the active sound buffer. The editor first re-reads the current target, writes only the two assignment bytes and confirms with a full-block read. The assignment only becomes permanent when saved on the device. Unknown original targets stay locked. The target is part of local presets (optional field): Receive reads it once, and Save and Load carry it. After a complete whole-patch transfer the editor reads the active target again and restores the preset's target through the same verified path ([Issue #5](https://github.com/Andy-Post/TB-3-Editor/issues/5), user acceptance passed on 12 Dec 2026). Older presets without a target never change the device assignment. CC17 still controls the EFFECT knob value. [Protocol and evidence](protocol.md#effect-regler-zuordnung-ux-009)
 
 ## 4. Sound parameters
 
@@ -216,7 +216,7 @@ The Extended VCF Cutoff/Resonance values are stored patch values and are not the
 - `Trash`/`Restore` preserve original bytes and filenames across restarts; restore conflicts offer `Keep both` or `Abort`. There is no automatic purge.
 - Search covers name, category, notes and tags. `Favorites only` filters the list. Unreadable files and invalid symlink/reparse/traversal targets are reported or rejected.
 - `Complete`/`Partial` indicates whether values required by the patch registry are known, not whether a patch sounds good or all hardware directions are verified.
-- `Load` validates the complete patch first, then makes it the working state (target). The product build writes no MIDI; the status line reports `TB-3 unverändert` and names partial presets. Only an acceptance build (`TB3_PATCH_TRANSFER_ACCEPTANCE=ON`) offers, after one confirmation, the verified transfer into the active sound buffer including restore of the stored EFFECT target; older presets without a target never change the assignment. With unsaved changes (dirty dot, including a received sound not yet saved) Load asks first; Cancel changes nothing. No transfer after reconnect. Missing values remain unchanged and unreferenced rather than receiving invented defaults.
+- `Load` validates the complete patch first, then makes it the working state (target). Without a confirmed TB-3 it writes no MIDI; the status line reports `TB-3 unverändert` and names partial presets. With a confirmed TB-3 it offers, after one confirmation, the verified transfer into the active sound buffer: the four official blocks with read-back, as controllers only Cutoff, Resonance, Env Mod X and Accent (Env Mod Y and Effect would overwrite block bytes), then restore of the stored EFFECT target; older presets without a target never change the assignment. With unsaved changes (dirty dot, including a received sound not yet saved) Load asks first; Cancel changes nothing. No transfer after reconnect. Missing values remain unchanged and unreferenced rather than receiving invented defaults.
 - Equally named presets are listed with origin (`Receive`/`Editor`), creation date and ID tail. `Save As` under an existing name needs confirmation. New files get `createdAt`.
 - Comparison lists only differences as `patch / working / trust`. It never sends values.
 - There is no general patch import/export file dialog. `.tb3patch` files can be copied into/out of the Library folder manually; after copying while the app runs, trigger a library refresh by changing the search/filter or restart the app.
@@ -387,7 +387,6 @@ Available only with `--diagnostics` unless noted:
 
 ## Explicitly not implemented or not released
 
-- Whole-patch Send (implemented internally for acceptance testing but locked in the product).
 - Pattern selection, Program Change, tone change, factory reset, firmware or bootloader operations. The explicitly confirmed current-buffer pattern transfer is documented separately above.
 - Audio processing, a TB-3 sound engine, a DAW, an internal synth in the embedded Pattern Lab.
 - Pattern Lab A/B playback following incoming MIDI Clock. Outgoing `FA`/`F8`/`FC` exists only for the TB-3 internal-sequencer source.

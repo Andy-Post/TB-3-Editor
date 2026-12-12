@@ -107,7 +107,7 @@ Viele Live-Controls besitzen kein bestätigtes Echo. `WRITTEN` bedeutet Übergab
 
 Das Gerät meldete einen anderen Wert als deine erhaltene Absicht. Der Editor zeigt den Unterschied und löst ihn nicht durch automatisches Senden deines alten Werts.
 
-Vergleiche Patch/Working/Trust, lies bei Bedarf erneut und ändere nur den ausdrücklich gewünschten Parameter. Gesamtpatch-Send kann den lokalen Zustand nicht auf das Gerät erzwingen. Die früher protokollierte Reconnect-Differenz `distortion-drive 0 → 109` ist weiterhin ungeklärt und sollte bei erneutem Auftreten in der Diagnose erhalten bleiben.
+Vergleiche Patch/Working/Trust, lies bei Bedarf erneut und ändere nur den ausdrücklich gewünschten Parameter. Eine Gesamtpatch-Übertragung schreibt nur den aktiven Sound-Puffer und prüft die offiziellen Blöcke per Rücklesung. Die früher protokollierte Reconnect-Differenz `distortion-drive 0 → 109` ist weiterhin ungeklärt und sollte bei erneutem Auftreten in der Diagnose erhalten bleiben.
 
 ## 4. Parameter bearbeiten
 
@@ -133,7 +133,7 @@ Lies zuerst das Gerät. Slotnamen/-bereiche können ohne bekannten Typ nicht sic
 
 ### Live-Edit änderte nur einen Wert statt des ganzen Patches
 
-Das ist korrekt. Live-Edit schreibt einzelne Parameter. `Load` sendet im Produktbuild nichts, und Gesamtpatch-`Send` ist in diesem Build gesperrt.
+Das ist korrekt. Live-Edit schreibt einzelne Parameter. `Load` überträgt den ganzen Patch nur nach seiner Rückfrage, Gesamtpatch-`Send` nur auf Knopfdruck.
 
 ### Ein Sound steht zweimal mit gleichem Namen in der Library
 

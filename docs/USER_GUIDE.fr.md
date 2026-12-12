@@ -65,7 +65,7 @@ Façonnez le son pendant une ligne de basse : Cutoff assombrit ou éclaircit le 
 1. Ouvrez Performance et lisez les valeurs et leurs états de confiance. Un tiret indique une valeur inconnue.
 2. Activez Live-Edit après confirmation de l’identité et fin de la lecture initiale.
 3. Modifiez un potentiomètre autorisé ou un axe du pavé Envelope et écoutez le résultat. Essayez par exemple Cutoff lentement, puis Resonance. Tuning règle l’accordage et peut être écrit ; Scatter Type/Depth restent verrouillés faute de méthode d’écriture confirmée.
-4. Désactivez Live-Edit pour reprendre la consultation. L’envoi Send du patch entier est verrouillé.
+4. Désactivez Live-Edit pour reprendre la consultation. Load ou Send transfèrent des patches entiers.
 
 - Trust indique à quel point l’éditeur connaît une valeur : READ/VERIFIED confirment les valeurs lues, WRITTEN signifie seulement envoyée, ASSUMED supposée localement ou restaurée. Vérifiez les modifications en attente ou les conflits avant toute nouvelle écriture.
 
@@ -135,12 +135,12 @@ Si le son actuel de votre TB-3 vous plaît, utilisez Receive pour l’amener dan
 
 #### Trouver, comparer et charger un patch
 
-Retrouvez par exemple votre son de basse préféré, comparez-le aux réglages affichés et chargez-le avec Load. Load fait du patch l’état de travail (état visé). Tant que le transfert du patch complet n’est pas autorisé, le son de l’instrument reste inchangé et la ligne d’état indique `TB-3 unverändert`.
+Retrouvez par exemple votre son de basse préféré, comparez-le aux réglages affichés et chargez-le avec Load. Load fait du patch l’état de travail (état visé). Avec une TB-3 connectée, Load demande s’il faut transférer le patch. Sans transfert, le son de l’instrument reste inchangé et la ligne d’état indique `TB-3 unverändert`.
 
 1. Recherchez dans Library par nom, catégorie, tags ou notes.
 2. Limitez au besoin la liste avec Favorites only.
 3. Sélectionnez un patch. La comparaison affiche uniquement les écarts : Patch est le réglage enregistré, Working la valeur actuelle dans l’éditeur et Trust son état de confirmation. Repérez par exemple une valeur Cutoff différente.
-4. Choisissez Load pour valider le patch et reprendre les valeurs connues. Les valeurs manquantes restent inchangées et sans référence de patch. En cas de modifications non enregistrées, Load demande d’abord confirmation ; Annuler ne change rien. La version produit n’envoie aucun MIDI. Seule une version de recette demande s’il faut transférer le patch vers la TB-3, puis le vérifie par relecture.
+4. Choisissez Load pour valider le patch et reprendre les valeurs connues. Les valeurs manquantes restent inchangées et sans référence de patch. En cas de modifications non enregistrées, Load demande d’abord confirmation ; Annuler ne change rien. Avec une TB-3 confirmée, Load demande s’il faut transférer le patch vers la TB-3, puis le vérifie par relecture. Sans connexion, aucun MIDI n’est envoyé.
 
 <a id="task-patch-metadata"></a>
 
@@ -480,7 +480,7 @@ Dans Device, utilisez les ports d’entrée et de sortie du même appareil. Conn
 
 ## 4. En-tête, navigation et états
 
-Les vues Performance, Sound, Effects, Library, Device et Pattern Lab sont disponibles à gauche. Panic reste accessible à tout moment. En mode Mini, la liste et les commandes globales sont abrégées. Settings ouvre les réglages. Save, Save As, Receive et le transport restent globaux. Send (patch entier) est verrouillé.
+Les vues Performance, Sound, Effects, Library, Device et Pattern Lab sont disponibles à gauche. Panic reste accessible à tout moment. En mode Mini, la liste et les commandes globales sont abrégées. Settings ouvre les réglages. Save, Save As, Receive et le transport restent globaux. Send transfère le patch entier vers la TB-3.
 
 | État | Sens |
 |---|---|
@@ -510,7 +510,7 @@ Save As crée une nouvelle identité de patch, indépendante du nom. Save rempla
 
 Rename, Duplicate et Metadata conservent les champs JSON compatibles, les blocs bruts, la provenance et les états des valeurs. Restore remet les octets et le nom de fichier d’origine. Keep both permet de récupérer un fichier sous un autre nom si nécessaire. La corbeille n’a pas de purge automatique.
 
-Receive reprend le son de la TB-3 comme état de travail après lecture complète des blocs officiels, sans créer d’entrée ; le nom proposé est `TB-3 Receive <date heure>`. Seul Save ou Save As crée un nouveau preset, sans jamais remplacer le preset chargé auparavant. Complete concerne les valeurs requises et connues. Un patch reçu et enregistré peut être Partial, par exemple si des CC restent inconnus. Load valide le fichier et ne reprend que les valeurs connues ; en cas de modifications non enregistrées, il demande d’abord confirmation ; la version produit n’envoie aucun message MIDI. Les presets de même nom sont listés avec provenance, date et fin d’ID. La comparaison montre seulement les différences patch/état de travail/confiance.
+Receive reprend le son de la TB-3 comme état de travail après lecture complète des blocs officiels, sans créer d’entrée ; le nom proposé est `TB-3 Receive <date heure>`. Seul Save ou Save As crée un nouveau preset, sans jamais remplacer le preset chargé auparavant. Complete concerne les valeurs requises et connues. Un patch reçu et enregistré peut être Partial, par exemple si des CC restent inconnus. Load valide le fichier et ne reprend que les valeurs connues ; en cas de modifications non enregistrées, il demande d’abord confirmation ; avec une TB-3 confirmée, il propose de transférer le patch dans le tampon de son actif et le vérifie par relecture ; sans connexion, aucun message MIDI n’est envoyé. Les presets de même nom sont listés avec provenance, date et fin d’ID. La comparaison montre seulement les différences patch/état de travail/confiance.
 
 ## 9. Données locales et récupération
 
@@ -589,7 +589,7 @@ Démarrez à faible volume avec le transport arrêté. Sauvegardez avant l’usa
 
 ## 18. Limites actuelles
 
-La compatibilité documentée concerne l’environnement Windows et USB direct testé. Le comportement sur un système sans composants d’exécution préinstallés reste à établir. Send du patch entier est verrouillé. L’éditeur ne fournit pas de sauvegarde/restauration intégrale de l’appareil, sélection de pattern ou de timbre, Program Change, réinitialisation ni mise à jour de micrologiciel. Le transfert SysEx confirmé vise le tampon de pattern déjà sélectionné et suit la mémorisation guidée.
+La compatibilité documentée concerne l’environnement Windows et USB direct testé. Le comportement sur un système sans composants d’exécution préinstallés reste à établir. L’éditeur ne fournit pas de sauvegarde/restauration intégrale de l’appareil, sélection de pattern ou de timbre, Program Change, réinitialisation ni mise à jour de micrologiciel. Le transfert SysEx confirmé vise le tampon de pattern déjà sélectionné et suit la mémorisation guidée.
 
 L’éditeur ne traite pas l’audio et ne contient pas de synthèse autonome dans Pattern Lab. Les patterns A/B ne suivent pas l’horloge MIDI entrante. Tirets, états de confiance et distances de variation décrivent les données disponibles, pas leur qualité musicale. Une source existante est nécessaire pour Generator V5. La validation matérielle publiée vise l’emplacement 34 et les conditions du test enregistré.
 
