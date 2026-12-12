@@ -1707,17 +1707,85 @@ void externalClockTests() {
         std::filesystem::remove_all(root);
     });
 
-    run("UX-007/safety: TB-3 transport source refused, port closed refused, disconnect disarms, reconnect never restarts", [armed] {
+    run("UX-007/relay: the TB-3 sequencer gets exactly the external FA/F8/FC, nothing generated, nothing after Stop", [armed] {
+        const auto root = freshDir("ux007-relay");
+        EngineRig rig;
+        Controller c(rig.engine, rig.transport, root, 2, false);
+        ScriptedView view(c);
+        armed(c, view, rig);
+        c.setPlaybackSource("TB3");
+        const auto base = rig.transport.sent().size();
+        auto t = Clock::now();
+        const auto in = [&](std::uint8_t byte) {
+            t += std::chrono::milliseconds(20);
+            const Bytes message {byte};
+            c.onClockInput(message, t);
+            c.tick(t);
+        };
+        const auto since = [&](std::size_t from) {
+            const auto all = rig.transport.sent();
+            return std::vector<Bytes>(all.begin() + static_cast<std::ptrdiff_t>(from), all.end());
+        };
+        in(0xf8);
+        require(rig.transport.sent().size() == base, "clock forwarded before Play");
+        c.play(t);
+        require(c.playing() && c.externalRelaying() && rig.transport.sent().size() == base, "Play did not only arm the relay");
+        std::vector<Bytes> expected {{0xf8}, {0xfa}};
+        in(0xf8);
+        in(0xfa);
+        for (int i = 0; i < 12; ++i) { in(0xf8); expected.push_back({0xf8}); }
+        in(0xfc);
+        expected.push_back({0xfc});
+        require(since(base) == expected, "relay is not a 1:1 copy of the external clock");
+        c.stop();
+        const auto stopped = rig.transport.sent().size();
+        in(0xfa);
+        in(0xf8);
+        require(!c.playing() && rig.transport.sent().size() == stopped, "forwarded after the user's Stop");
+
+        c.play(t); // clock loss: one FC, relay stays armed
+        in(0xf8);
+        const auto beforeLoss = rig.transport.sent().size();
+        c.tick(t + std::chrono::milliseconds(700));
+        c.tick(t + std::chrono::milliseconds(720));
+        require(since(beforeLoss) == std::vector<Bytes> {{0xfc}} && c.externalRelaying(), "clock loss did not send one FC");
+
+        rig.engine.disconnect();
+        c.tick(t);
+        require(!c.playing() && !c.externalRelaying(), "relay survived the disconnect");
+        rig.connect();
+        const auto reconnect = rig.transport.sent().size();
+        in(0xfa);
+        in(0xf8);
+        require(rig.transport.sent().size() == reconnect, "relay resumed after reconnect");
+        std::filesystem::remove_all(root);
+    });
+
+    run("UX-007/SPP: Continue from a song position joins on the matching loop boundary", [armed] {
+        const auto root = freshDir("ux007-spp");
+        EngineRig rig;
+        Controller c(rig.engine, rig.transport, root, 2, false);
+        ScriptedView view(c);
+        armed(c, view, rig);
+        ExternalSim sim {c, Clock::now()};
+        c.play(sim.t);
+        const auto base = rig.transport.sent().size();
+        sim.send({0xf2, 3, 0}); // 3 sixteenths = clock 18 of a 24-clock loop
+        sim.send({0xfb});
+        sim.clocks(6); // positions 18..23
+        require(pitchesSince(rig, base).empty(), "joined before the song's loop boundary");
+        sim.clocks(1);
+        require(pitchesSince(rig, base) == std::vector<int> {40}, "did not join at song position 24");
+        std::filesystem::remove_all(root);
+    });
+
+    run("UX-007/safety: port closed refused, disconnect disarms, reconnect never restarts", [armed] {
         const auto root = freshDir("ux007-safety");
         EngineRig rig;
         Controller c(rig.engine, rig.transport, root, 2, false);
         ScriptedView view(c);
         armed(c, view, rig);
         const auto base = rig.transport.sent().size();
-        c.setPlaybackSource("TB3");
-        c.play();
-        require(!c.playing() && rig.transport.sent().size() == base && c.lastStatus().error, "TB3 source ran under external clock");
-        c.setPlaybackSource("A");
         c.setClockPortOpen(false);
         c.play();
         require(!c.playing() && rig.transport.sent().size() == base, "armed without a clock port");

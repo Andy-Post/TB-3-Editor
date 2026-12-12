@@ -257,7 +257,9 @@ private:
     // I1: native Pattern Lab instance (own folder, separate from the Library).
     tb3::patternlab::Controller patternLab_;
     // UX-007: input-only clock port, independent of the TB-3 connection.
-    ClockInputPort clockPort_ {patternLab_.externalClock()};
+    ClockInputPort clockPort_ {
+        [this](std::span<const std::uint8_t> message, std::chrono::steady_clock::time_point at) { patternLab_.onClockInput(message, at); },
+        [this] { patternLab_.externalClock().reset(); }};
 
     juce::Label logo_;
     juce::Label deviceChip_;

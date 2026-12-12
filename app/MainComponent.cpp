@@ -1338,9 +1338,11 @@ void MainComponent::refreshTransportControls() {
     playbackSource_.setItemEnabled(3, patternLab_.hasCandidate());
     const auto label = source == "TB3" ? juce::String::fromUTF8("TB-3 · interner Sequencer") : juce::String::fromUTF8("Pattern Lab · ") + source;
     const bool external = patternLab_.clockSource() == tb3::patternlab::Controller::ClockSource::External;
-    const auto state = playing && source == "TB3" ? " · START GESENDET · UNBESTÄTIGT"
+    auto state = playing && source == "TB3" ? " · START GESENDET · UNBESTÄTIGT"
                      : playing && external && !patternLab_.externalFollowing() ? " · BEREIT · wartet auf externen Start"
                      : playing ? (external ? " · LÄUFT (extern)" : " · LÄUFT") : " · bereit/gestoppt";
+    // The TB-3 transport under external sync is a relay: armed, nothing is confirmed by the device.
+    if (external && playing && source == "TB3") state = " · CLOCK-WEITERLEITUNG · UNBESTÄTIGT";
     playbackStatus_.setText(label + juce::String::fromUTF8(state) + (external ? juce::String::fromUTF8(" · ") + patternLab_.externalStatus().text : juce::String()),
                             juce::dontSendNotification);
     refreshClockStatus();
@@ -1428,12 +1430,12 @@ void MainComponent::openClockPort() {
         clockNote_ = juce::String::fromUTF8("Kein Clock-Eingang gew\xC3\xA4hlt");
         return;
     }
-    // Windows MIDI inputs are single-client: the TB-3 input is never also the clock input.
-    const auto tb3Input = transport_.isOpen() ? std::optional<std::string>(engine_.sessionInputId())
-                                              : tb3::ui::selectedPortId(inputSelection_, inputPorts_);
-    if (tb3Input && *tb3Input == *id) {
+    // The TB-3 sends its own idle clock: as a source it would be no external master, and relayed
+    // back to the instrument it would loop. Windows inputs are single-client anyway.
+    if (juce::String::fromUTF8(clockSelection_.chosenName.c_str()).containsIgnoreCase("TB-3")
+        || (transport_.isOpen() && engine_.sessionInputId() == *id)) {
         clockPort_.close();
-        clockNote_ = juce::String::fromUTF8("Dieser Port ist der TB-3-Eingang \xE2\x80\x93 anderen Port f\xC3\xBCr die Clock w\xC3\xA4hlen");
+        clockNote_ = juce::String::fromUTF8("TB-3-Anschl\xC3\xBCsse sind kein externer Taktgeber (Eigen-Clock, Schleifengefahr) \xE2\x80\x93 anderen Port w\xC3\xA4hlen");
         return;
     }
     if (!clockPort_.isOpen() || clockPort_.identifier() != *id) {

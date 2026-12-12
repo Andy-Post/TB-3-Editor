@@ -43,7 +43,7 @@ Controller::Controller(engine::Tb3Engine& engine, studio::midi::IMidiTransport& 
                        std::filesystem::path storeDirectory, std::uint8_t channel, bool diagnosticsMode)
     : engine_(engine), store_(std::move(storeDirectory)), player_(engine, channel), hardwareClock_(clockTransport),
       bridge_([this](const juce::String& type, const juce::var& payload) { return handle(type, payload); }),
-      diagnosticsMode_(diagnosticsMode) {
+      diagnosticsMode_(diagnosticsMode), relayTransport_(clockTransport) {
     startupLoad_ = store_.load();
     dto_ = startupLoad_.dto;
     candidateDto_ = startupLoad_.candidateDto;
@@ -370,6 +370,7 @@ void Controller::finishRecordingTest(tb3::pattern::StopReason reason, bool faile
 }
 
 void Controller::stopHardware(tb3::pattern::StopReason reason, bool allSoundOff) {
+    stopRelay(); // first: no relayed F8/FA can follow the FC below
     hardwareClock_.stop();
     if (!hardwarePlaying_) return;
     if (engine_.connectionGeneration() == hardwareGeneration_ && engine_.writesAllowed()) {
@@ -772,23 +773,20 @@ void Controller::setClockSource(ClockSource source) {
     clockSource_ = source;
     if (hasPattern()) player_.updatePattern(playerPattern());
     report(source == ClockSource::External
-               ? u8("Clock-Quelle Extern \xC2\xB7 der Editor sendet keine eigene Clock; Pattern Lab A/B folgt F8/Start/Stop vom Clock-Eingang")
+               ? u8("Clock-Quelle Extern \xC2\xB7 der Editor erzeugt keine eigene Clock; A/B folgt dem Clock-Eingang, TB-3-Sequencer erh\xC3\xA4lt ihn weitergeleitet")
                : u8("Clock-Quelle Intern \xC2\xB7 Pattern Lab nutzt die eigene Zeitbasis"), false);
     emitPlaybackState();
 }
 
 void Controller::playExternal(Clock::time_point now) {
-    if (playbackSource_ == "TB3") {
-        if (!diagnosticsMode_) player_.setHardwarePlaybackReleased(false);
-        report(u8("TB-3-Transport nicht m\xC3\xB6glich: Clock-Quelle ist Extern. Der Editor sendet dann keine eigene Clock "
-                  "(sonst zwei konkurrierende Takte) \xC2\xB7 Quelle A/B w\xC3\xA4hlen oder Clock-Quelle Intern"), true);
-        emitPlaybackState();
-        return;
-    }
     if (!clockPortOpen_) {
         if (!diagnosticsMode_) player_.setHardwarePlaybackReleased(false);
         report(u8("Externe Clock: kein Clock-Eingang ge\xC3\xB6" "ffnet (Device \xE2\x86\x92 Clock-Eingang w\xC3\xA4hlen)"), true);
         emitPlaybackState();
+        return;
+    }
+    if (playbackSource_ == "TB3") {
+        startRelay();
         return;
     }
     const auto snap = externalClock_.snapshot(now);
@@ -804,6 +802,41 @@ void Controller::playExternal(Clock::time_point now) {
     report(joinPending_ ? u8("Pattern Lab ") + playbackSource_ + u8(" wartet auf die n\xC3\xA4" "chste Loop-Grenze der laufenden externen Clock")
                         : u8("Pattern Lab ") + playbackSource_ + u8(" bereit \xC2\xB7 wartet auf externen Start (FA/FB)"), false);
     emitPlaybackState();
+}
+
+void Controller::onClockInput(std::span<const std::uint8_t> message, Clock::time_point now) {
+    externalClock_.onMessage(message, now);
+    if (message.size() != 1 || (message[0] != 0xf8 && message[0] != 0xfa && message[0] != 0xfb && message[0] != 0xfc)) return;
+    std::lock_guard lock(relayMutex_);
+    if (relayEnabled_ && !relayTransport_.send(message)) relayFailed_ = true;
+}
+
+void Controller::startRelay() {
+    if (!diagnosticsMode_) player_.setHardwarePlaybackReleased(true);
+    if (const auto refusal = engine_.beginPatternPlayback()) {
+        if (!diagnosticsMode_) player_.setHardwarePlaybackReleased(false);
+        report(u8("TB-3-Transport abgelehnt, nichts gesendet: ") + u8(*refusal), true);
+        emitPlaybackState();
+        return;
+    }
+    hardwareGeneration_ = engine_.connectionGeneration();
+    hardwarePlaying_ = true;
+    relaying_ = true;
+    relaySawSignal_ = false;
+    relayFailed_ = false;
+    {
+        std::lock_guard lock(relayMutex_);
+        relayEnabled_ = true;
+    }
+    report(u8("Externe Clock wird an die TB-3 weitergeleitet \xC2\xB7 TB-3 auf AUTO stellen \xC2\xB7 "
+              "sie startet mit dem n\xC3\xA4" "chsten externen Start (FA)"), false);
+    emitPlaybackState();
+}
+
+void Controller::stopRelay() {
+    std::lock_guard lock(relayMutex_);
+    relayEnabled_ = false;
+    relaying_ = false;
 }
 
 void Controller::startFollowing(std::int64_t originTicks, std::int64_t position) {
@@ -930,7 +963,8 @@ Controller::ExternalStatus Controller::externalStatus(Clock::time_point now) con
     }
     status.text = u8("Clock: extern \xC2\xB7 ") + (snap.bpm > 0.0 ? juce::String(snap.bpm, 1) + u8(" BPM") : u8("Tempo wird ermittelt"))
                 + u8(" \xC2\xB7 Transport ") + (snap.running ? u8("l\xC3\xA4uft") : u8("steht"))
-                + (following_ ? u8(" \xC2\xB7 Pattern folgt") : armed_ ? u8(" \xC2\xB7 wartet auf Start") : juce::String());
+                + (relaying_ ? u8(" \xC2\xB7 an TB-3 weitergeleitet")
+                             : following_ ? u8(" \xC2\xB7 Pattern folgt") : armed_ ? u8(" \xC2\xB7 wartet auf Start") : juce::String());
     return status;
 }
 
@@ -974,8 +1008,21 @@ void Controller::tick(Clock::time_point now) {
                 break;
         }
     }
+    if (relaying_ && !clockPortOpen_) {
+        stopHardware(tb3::pattern::StopReason::Disconnected);
+        report(u8("Clock-Eingang geschlossen \xC2\xB7 TB-3 gestoppt, kein automatischer Neustart"), true);
+    } else if (relaying_) {
+        const bool signal = externalClock_.snapshot(now).signal;
+        if (relaySawSignal_ && !signal) { // halt the instrument once; the relay stays armed
+            const std::array<std::uint8_t, 1> stopMessage {0xfc};
+            engine_.sendPatternMessage(stopMessage);
+            report(u8("Externe Clock verloren \xC2\xB7 FC an die TB-3, wartet auf neuen Start"), false);
+        }
+        relaySawSignal_ = signal;
+    }
     if (hardwarePlaying_ && (engine_.connectionGeneration() != hardwareGeneration_ || !engine_.writesAllowed()
-                             || !engine_.patternPlaybackActive() || !hardwareClock_.running())) {
+                             || !engine_.patternPlaybackActive() || relayFailed_.load()
+                             || (!relaying_ && !hardwareClock_.running()))) {
         stopHardware(tb3::pattern::StopReason::Disconnected);
         report(u8("TB-3-Transport beendet \xC2\xB7 Verbindung oder Clock-Ausgabe verloren, kein automatischer Neustart"), true);
     }

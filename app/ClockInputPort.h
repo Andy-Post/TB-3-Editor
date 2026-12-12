@@ -9,13 +9,17 @@
 
 #include <juce_audio_devices/juce_audio_devices.h>
 
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
 
 class ClockInputPort final : private juce::MidiInputCallback {
 public:
-    explicit ClockInputPort(tb3::pattern::ExternalClock& clock) : clock_(clock) {}
+    // onMessage runs on the MIDI input thread; onClose forgets stale transport state.
+    using Handler = std::function<void(std::span<const std::uint8_t>, tb3::pattern::ExternalClock::Clock::time_point)>;
+    ClockInputPort(Handler onMessage, std::function<void()> onClose)
+        : onMessage_(std::move(onMessage)), onClose_(std::move(onClose)) {}
     ~ClockInputPort() override { close(); }
 
     bool open(const std::string& identifier) {
@@ -37,7 +41,7 @@ public:
         }
         if (device) device->stop();
         device.reset();
-        clock_.reset();
+        onClose_();
     }
     [[nodiscard]] bool isOpen() const {
         std::lock_guard lock(mutex_);
@@ -50,11 +54,12 @@ public:
 
 private:
     void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& message) override {
-        clock_.onMessage({message.getRawData(), static_cast<std::size_t>(message.getRawDataSize())},
-                         tb3::pattern::ExternalClock::Clock::now());
+        onMessage_({message.getRawData(), static_cast<std::size_t>(message.getRawDataSize())},
+                   tb3::pattern::ExternalClock::Clock::now());
     }
 
-    tb3::pattern::ExternalClock& clock_;
+    Handler onMessage_;
+    std::function<void()> onClose_;
     mutable std::mutex mutex_;
     std::unique_ptr<juce::MidiInput> input_;
     std::string identifier_;

@@ -18,8 +18,10 @@
 
 #include <juce_core/juce_core.h>
 
+#include <atomic>
 #include <functional>
 #include <memory>
+#include <mutex>
 
 namespace tb3::patternlab {
 
@@ -78,7 +80,12 @@ public:
         bool following { false };
         double bpm { 0.0 };
     };
+    // The TB-3 transport source relays the external FA/FB/FC/F8 to the TB-3 unchanged, so its
+    // internal sequencer and the A/B patterns share one master. Never both at once.
     void setClockSource(ClockSource source);
+    // Entry point of the clock input (MIDI thread): updates the clock state and relays.
+    void onClockInput(std::span<const std::uint8_t> message, Clock::time_point now);
+    [[nodiscard]] bool externalRelaying() const { return relaying_; }
     [[nodiscard]] ClockSource clockSource() const { return clockSource_; }
     // The MainComponent reports whether the dedicated clock input port is open.
     void setClockPortOpen(bool open) { clockPortOpen_ = open; }
@@ -149,6 +156,8 @@ private:
     void startFollowing(std::int64_t originTicks, std::int64_t position);
     void stopFollowing(const juce::String& message);
     void disarmExternal();
+    void startRelay();
+    void stopRelay();
     [[nodiscard]] juce::var selectedPattern() const;
     [[nodiscard]] tb3::pattern::PatternData checkedExportPattern(const juce::String& source) const;
     enum class PendingPatternAction { None, DirectTransfer, PitchProbe };
@@ -184,6 +193,12 @@ private:
     ClockSource clockSource_ { ClockSource::Internal };
     tb3::pattern::ExternalClock externalClock_;
     bool clockPortOpen_ { false };
+    studio::midi::IMidiTransport& relayTransport_;
+    std::mutex relayMutex_;
+    bool relayEnabled_ { false };          // guarded by relayMutex_
+    std::atomic<bool> relayFailed_ { false };
+    bool relaying_ { false };
+    bool relaySawSignal_ { false };
     bool armed_ { false };
     bool following_ { false };
     bool joinPending_ { false };

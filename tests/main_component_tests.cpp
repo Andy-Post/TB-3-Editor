@@ -9,12 +9,14 @@
 #include <juce_events/juce_events.h>
 
 #include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
 #include <map>
+#include <mutex>
 #include <set>
 #include <stdexcept>
 #include <thread>
@@ -1888,7 +1890,50 @@ void productAndDiagnosticsModes(const std::filesystem::path& dir) {
 
 } // namespace
 
-int main() {
+// UX-007 real-port check (manual, not part of the test run): receives on a real Windows MIDI
+// input through the production ClockInputPort/ExternalClock for some seconds. Input only.
+int clockPortCheck(const juce::String& name, int seconds) {
+    juce::ScopedJuceInitialiser_GUI juce;
+    tb3::pattern::ExternalClock clock;
+    std::mutex mutex;
+    std::vector<tb3::pattern::ExternalClock::Clock::time_point> stamps;
+    ClockInputPort port(
+        [&](std::span<const std::uint8_t> message, tb3::pattern::ExternalClock::Clock::time_point at) {
+            clock.onMessage(message, at);
+            if (message.size() == 1 && message[0] == 0xf8) {
+                std::lock_guard lock(mutex);
+                stamps.push_back(at);
+            }
+        },
+        [] {});
+    for (const auto& device : juce::MidiInput::getAvailableDevices()) {
+        if (device.name != name) continue;
+        if (!port.open(device.identifier.toStdString())) {
+            std::cerr << "FAIL port busy: " << name << std::endl;
+            return 1;
+        }
+        std::this_thread::sleep_for(std::chrono::seconds(seconds));
+        const auto snap = clock.snapshot(tb3::pattern::ExternalClock::Clock::now());
+        port.close();
+        std::lock_guard lock(mutex);
+        double low = 1e9, high = 0.0;
+        for (std::size_t i = 1; i < stamps.size(); ++i) {
+            const double ms = std::chrono::duration<double, std::milli>(stamps[i] - stamps[i - 1]).count();
+            low = std::min(low, ms);
+            high = std::max(high, ms);
+        }
+        std::cout << "port " << name << ": F8=" << snap.clocks << " start=" << snap.startCount << " stop=" << snap.stopCount
+                  << " signal=" << snap.signal << " bpm=" << snap.bpm << " interval ms min=" << (stamps.size() > 1 ? low : 0.0)
+                  << " max=" << high << std::endl;
+        return snap.clocks > 0 ? 0 : 1;
+    }
+    std::cerr << "FAIL port not present: " << name << std::endl;
+    return 1;
+}
+
+int main(int argc, char** argv) {
+    if (argc == 4 && juce::String(argv[1]) == "--clock-port")
+        return clockPortCheck(juce::String::fromUTF8(argv[2]), juce::String(argv[3]).getIntValue());
     std::filesystem::path dir;
     try {
         dir = isolatedDataDir();
