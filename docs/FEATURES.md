@@ -40,7 +40,10 @@ Current acceptance evidence: final U2-FIX2 on 26 November 2026, **FIX2.01–FIX2
 
 - The global source selector and Start/Stop are available on every editor tab; Panic remains separate in the navigation.
 - Pattern Lab A and B switch at the next loop boundary without a second player. Crossing from TB-3 to A/B or back stops the old source and requires a new conscious Start.
-- Pattern Lab A/B uses the PatternPlayer's internal tempo scheduler and Note On/Off only; it does not generate MIDI Clock and does not follow incoming Clock.
+- With clock source **Intern** (default), Pattern Lab A/B uses the PatternPlayer's own tempo and Note On/Off only, without MIDI Clock.
+- With clock source **Extern** (Device view, own input-only clock port) the editor receives `F8`/`FA`/`FB`/`FC` itself and shows signal, tempo and transport. Play only arms: A/B starts on the next external Start (step 1 on the first `F8` after `FA`), or joins a running transport at the next loop boundary; 6 clocks per step (8 for triplet grids), so tempo changes and the A/B swap stay in phase. Song Position Pointer is honoured while stopped. `FC`, 500 ms without clock, Stop or a lost connection end the notes; nothing restarts by itself. TB-3 ports are refused as clock source.
+- With clock source **Extern** and source `TB-3 · interner Sequencer`, Play relays the external `FA`/`FB`/`FC`/`F8` unchanged to the TB-3 (AUTO), which starts with the next external Start. One master only: the editor generates no clock, and either the TB-3 sequencer or A/B plays, never both. Clock loss sends one `FC`.
+- Clock source and clock port are chosen per session (like the TB-3 ports) and are not stored.
 - For `TB-3 · interner Sequencer`, Start sends `FA`, then a dedicated clock thread sends `F8` at 24 PPQN using the global Pattern Lab tempo. Stop sends `FC` and ends the clock plus All Notes Off; Panic additionally sends All Sound Off.
 - The TB-3 must be set to `MIDI Clock Source = AUTO`. `INTERNAL` does not follow this external tempo. Start the pattern already selected on the instrument; no pattern memory is written.
 - A sent TB-3 Start is displayed as `START GESENDET · UNBESTÄTIGT`, because the device provides no playback-state acknowledgement.
@@ -388,7 +391,7 @@ Available only with `--diagnostics` unless noted:
 - Whole-patch Send (implemented internally for acceptance testing but locked in the product).
 - Pattern selection, Program Change, tone change, factory reset, firmware or bootloader operations. The explicitly confirmed current-buffer pattern transfer is documented separately above.
 - Audio processing, a TB-3 sound engine, a DAW, an internal synth in the embedded Pattern Lab.
-- Pattern Lab A/B playback following incoming MIDI Clock. Outgoing `FA`/`F8`/`FC` exists only for the TB-3 internal-sequencer source.
+- MIDI Clock output to other devices or ports (clock thru beyond the TB-3), and MIDI Clock over the same Windows port as the TB-3 connection.
 - One-click blank-pattern generation. Direct per-step editing and `B aus A anlegen` are implemented.
 - General patch import/export dialogs, cloud accounts, telemetry, pattern marketplace or machine learning.
 - Claims for TB-03, TB-303, PLUG-OUT variants, macOS, Linux or untested connection topologies.

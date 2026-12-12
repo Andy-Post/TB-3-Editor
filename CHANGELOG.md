@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- External MIDI Clock ([Issue #3](https://github.com/Andy-Post/TB-3-Editor/issues/3)): selectable clock source and independent input-only clock port; Pattern Lab A/B follows `F8`/`FA`/`FB`/`FC` phase-locked; the TB-3 sequencer source relays the external clock to the TB-3 instead of generating one. Musical user acceptance with a real external master is pending.
 - Performance can reassign the physical EFFECT knob target in the active sound buffer (Live-Edit, known original target): preflight read, a two-byte write and a full-block read-back verification. User acceptance confirmed that the knob then controls VCF Cutoff and that the original target can be restored. The target is stored as an optional preset field (Receive reads it once) and carried by Save and Load. The restore after Send uses the same verified path but is inactive while whole-patch Send is locked; its release and hardware acceptance belong to [Issue #5](https://github.com/Andy-Post/TB-3-Editor/issues/5). Older presets without it never write.
 
 ## 0.3.0 — R1+R2 standalone release

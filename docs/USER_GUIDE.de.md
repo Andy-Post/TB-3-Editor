@@ -324,7 +324,7 @@ Lass die TB-3 ihre eigenen gespeicherten Patterns zum Tempo des Editors spielen.
 3. Drücke bewusst erneut Start. Die Clock gibt der TB-3 das Tempo von Pattern Lab vor (24 MIDI-Taktimpulse pro Viertelnote, 24 PPQN). Der Status meldet den gesendeten Start als unbestätigt: Prüfe am Gerät, ob es tatsächlich spielt.
 4. Drücke Stop, um Transport und Clock zu beenden. Panic sendet zusätzlich All Sound Off.
 
-- Der Editor folgt keiner eingehenden DAW-Clock. Nach Start oder Reconnect gibt es kein automatisches Playback.
+- Um stattdessen einer DAW oder einem anderen Taktgeber zu folgen: Device → **Clock-Quelle: Extern**, dessen **Clock-Eingang** wählen, Start drücken (schaltet scharf) und dann den Taktgeber starten. Zum nötigen MIDI-Weg siehe die aktuellen Einschränkungen. Nach Start oder Reconnect gibt es kein automatisches Playback.
 
 <a id="task-smf-export"></a>
 
@@ -950,7 +950,7 @@ Vor Bearbeitung oder Playback über Hardware:
 - Das Verhalten auf einem Rechner ohne vorinstallierte WebView2-/VC++-Laufzeit ist ungetestet.
 - Gesamtpatch-Send ist gesperrt; es gibt keine vollständige Geräte-Backup-/Restore-Funktion.
 - Der Fünfblock-Patterntransfer ist nach SYSEX-P6 mit geführtem REALTIME-REC-/Kaltstart-Speichern freigegeben; Hardwarebeleg konkret auf Slot 34, andere Slots nicht einzeln getestet. Keine Pattern-/Tone-Auswahl, Program Change, Firmware oder Reset. TB-3-Transport startet das bereits am Instrument gewählte Pattern ohne Speicherwrite.
-- Pattern Lab A/B folgt keiner eingehenden MIDI Clock. Ausgehende `FA`/`F8`/`FC` existieren nur für die Quelle TB-3-interner-Sequencer und verlangen AUTO.
+- Externe MIDI Clock braucht einen anderen MIDI-Eingang als die TB-3-Anschlüsse (Windows gibt jeden MIDI-Port nur an eine Anwendung). Eine DAW auf demselben PC benötigt daher ein virtuelles MIDI-Kabel oder ein physisches MIDI-Interface; der Editor installiert keines davon.
 - Aktuelle A- und B-Werte bleiben erhalten, Generierungshistory, Masken und manuelle Undo-/Redo-Stapel dagegen nicht.
 - Direkte Zellbearbeitung und `B aus A anlegen` existieren; Ein-Klick-Leerpattern nicht. Neuinterpretation/Fremd sind experimentell und ignorieren Masken.
 - Der eingebettete SMF-Export schreibt immer Quelle A, nicht das zur Wiedergabe gewählte B.

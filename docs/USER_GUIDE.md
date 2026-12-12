@@ -324,7 +324,7 @@ Let the TB-3 play its own stored patterns at the editor’s tempo. MIDI Clock pr
 3. Deliberately press Start again. Clock gives the TB-3 the Pattern Lab tempo (24 MIDI timing pulses per quarter note, 24 PPQN). Status reports the sent start as unconfirmed: check whether the device actually plays.
 4. Press Stop to end transport and clock. Panic also sends All Sound Off.
 
-- The editor does not follow incoming DAW clock. There is no automatic playback on startup or reconnect.
+- To follow a DAW or other master instead: Device → **Clock-Quelle: Extern**, pick its **Clock-Eingang**, press Start (arms) and then start the master. See [Current limitations](#18-current-limitations) for the required MIDI route. There is no automatic playback on startup or reconnect.
 
 <a id="task-smf-export"></a>
 
@@ -912,7 +912,7 @@ Choose a source whose density, note vocabulary and articulation resemble the des
 
 The embedded export uses the **TB-03/TB-3 profile**: one loop, 96 PPQ, velocities 64/127, 50% gate, 10% slide overlap, current BPM and CC#102 around slide targets. The file uses MIDI channel 1 in the SMF profile; when routing it back to the TB-3, configure the DAW track for the instrument's actual **channel 2** or transpose/reassign the channel in the DAW.
 
-Stop native Pattern Lab playback before letting a DAW play the same notes, otherwise notes can be doubled. Pattern Lab A/B does not follow incoming DAW MIDI Clock. The separate TB-3 internal-sequencer source can instead send `FA`/`F8`/`FC` at the Pattern Lab BPM with the TB-3 set to AUTO. Use exactly one clock master and avoid competing note/clock paths.
+Stop native Pattern Lab playback before letting a DAW play the same notes, otherwise notes can be doubled. In clock source Extern, Pattern Lab A/B follows the DAW clock over its own clock input. The separate TB-3 internal-sequencer source can instead send `FA`/`F8`/`FC` at the Pattern Lab BPM with the TB-3 set to AUTO. Use exactly one clock master and avoid competing note/clock paths.
 
 ## 16. Diagnostics
 
@@ -950,7 +950,7 @@ Before editing or playing through hardware:
 - Clean-machine behavior without preinstalled WebView2/VC++ runtime is untested.
 - Whole-patch Send is locked; there is no full-device backup/restore function.
 - The five-block pattern transfer is released after SYSEX-P6 with guided REALTIME REC/cold-start saving; hardware evidence is specifically for slot 34, other slots were not individually tested. No pattern/tone selection, Program Change, firmware or reset control. TB-3 transport starts the pattern already selected on the instrument without a memory write.
-- Pattern Lab A/B does not follow incoming MIDI Clock. Outgoing `FA`/`F8`/`FC` exists only for the TB-3 internal-sequencer source and requires AUTO.
+- External MIDI Clock needs a MIDI input other than the TB-3 ports (Windows gives each MIDI port to one application). A DAW on the same PC therefore needs a virtual MIDI cable or a physical MIDI interface; the editor installs neither.
 - A and B current values persist, but generation history, masks and manual Undo/Redo stacks do not.
 - Direct per-cell editing and `B aus A anlegen` exist; one-click blank-pattern generation does not. Neuinterpretation/Fremd are experimental and ignore masks.
 - Embedded SMF export always writes source A, not selected playback B.
