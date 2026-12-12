@@ -95,6 +95,8 @@ Bezug: [#4](https://github.com/Andy-Post/TB-3-Editor/issues/4), [#5](https://git
 
 **Ergebnis vom 12.12.2026.** Windows Release x64, inkrementell in `build/public-v0.3.0` (zwei MSBuild-Jobs, ein Compiler-Job je Projekt). Alle 18 CTest-Fälle bestanden (18,9 s), ebenso die 9 hardwarefreien Diagnose-Tests aus #1. `TEMP`/`TMP` zeigten wie bei UX-009 auf einen beschreibbaren Ordner im Workspace. Während der Entwicklung hingen zwei Läufe an nativen Dialogen ohne Message-Loop (Duplikat-Rückfrage in einem veralteten R1-Objekt, Receive-Abschlussdialog); der Abschlussdialog ist seither wie die Rückfragen injizierbar, das Produktverhalten ist unverändert.
 
+**Nach der unabhängigen Prüfung (12.12.2026, Commit `ebcb303`).** Receive schreibt keine Datei mehr, Load schützt ungespeicherte Änderungen. Erneut alle 18 CTest-Fälle bestanden (9,1 s) und die 9 Diagnose-Tests aus #1; die vier betroffenen Tests melden ihre PASS-Zeilen. Ein Zwischenlauf schlug fehl, weil der Test den Dirty-Punkt vor dem nächsten UI-Tick prüfte; der Test wartet seither einen Tick.
+
 ```powershell
 cmake --build build/public-v0.3.0 --config Release --parallel 2 -- /p:CL_MPCount=1 /p:MultiProcessorCompilation=false /nr:false
 ctest --test-dir build/public-v0.3.0 -C Release --output-on-failure --timeout 120
@@ -103,7 +105,7 @@ python -B -m unittest discover -s tests -p bug001_probe_tests.py
 
 **Abnahmebuild.** Der Produktbuild hält den Gesamtpatch-Transfer gesperrt. Für die Hardware-Abnahme wird derselbe Quellstand mit `-DTB3_PATCH_TRANSFER_ACCEPTANCE=ON` gebaut; der Schalter wirkt nur auf `app/Main.cpp`. Der Fenstertitel zeigt `ABNAHMEBUILD Gesamtpatch-Transfer`.
 
-Abnahmebuild aus `d12ed745d833`: `build/ux-001-acceptance/TB-3 Standalone Editor.exe` neben dem Ordner `PatternLab`, SHA-256 `853eae8af208093c796b7643a0f0c61e4844e36bb2f4d8ea791824f710d55e20`, Fenstertitel mit `ABNAHMEBUILD` (Starttest mit `--offline-data-dir`). Produktbuild aus demselben Stand: `build/public-v0.3.0/TB3Editor_artefacts/Release/TB-3 Standalone Editor.exe`, SHA-256 `db3b12fa3dc67288601d7143bcbdb25111d213d2c0c7b3725778c182508df6d0`, Transfer gesperrt. Beide Builds sind lokale Artefakte. Umschalten: `cmake -S . -B build/public-v0.3.0 -DTB3_PATCH_TRANSFER_ACCEPTANCE=ON|OFF`, danach baut nur `app/Main.cpp` neu.
+Abnahmebuild aus `ebcb303` (ersetzt den Stand aus `d12ed745d833`): `build/ux-001-acceptance/TB-3 Standalone Editor.exe` neben dem Ordner `PatternLab`, SHA-256 `f4d48e529f2eb2c7ed6574ed37cb5b0ad57c7924d6b6ed4603421c8860ce7f6a`, Fenstertitel mit `ABNAHMEBUILD` (Starttest mit `--offline-data-dir`). Produktbuild aus demselben Stand: `build/public-v0.3.0/TB3Editor_artefacts/Release/TB-3 Standalone Editor.exe`, SHA-256 `8bdad5bb79ed059ee2f76cd6b2af84c8bcd3e4dd3a84d815a95e7bf67b4527b4`, Transfer gesperrt, Fenstertitel ohne Zusatz. Beide Builds sind lokale Artefakte. Umschalten: `cmake -S . -B build/public-v0.3.0 -DTB3_PATCH_TRANSFER_ACCEPTANCE=ON|OFF`, danach baut nur `app/Main.cpp` neu.
 
 **Anwenderabnahme (eine Sitzung, ca. 25 min).** Leise beginnen, TB-3-Sequencer gestoppt, keine andere MIDI-Anwendung. Am Gerät während der Abnahme nichts speichern: Load schreibt nur den aktiven Sound-Puffer, ein Soundwechsel am Gerät verwirft ihn wieder. Abnahmebuild mit `--diagnostics` starten.
 
