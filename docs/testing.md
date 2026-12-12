@@ -186,30 +186,35 @@ Damit ist der Decay-Befund erklärt: CC 13 = 93 überschrieb Decay 127. Effect 9
 
 - Ein Preset-Transfer sendet nur noch Cutoff, Resonance, Env Mod X und Accent als CC (`protocol::presetTransfersByCc`).
 - Env Mod Y, Effect, Scatter Type/Depth und Tuning werden übersprungen und einzeln geloggt (`Preset send: … not sent as CC`).
-- Die Recovery markiert wiederhergestellte Werte (`restoredUnconfirmed`). Jedes spätere Laden, Editieren, Senden oder eine Gerätemeldung hebt die Markierung auf.
-- Receive merkt sich die so markierten Controller-Werte (`adoptReceivedControllers`, Log `Receive: n controller value(s) only restored from the recovery file …`). Receive und das folgende Save lassen sie weg, das Preset ist dann ehrlich `PARTIAL`.
-- Werte, die die TB-3 in der Verbindung gemeldet hat oder die der Editor gesendet hat, bleiben im Preset. Ein Save ohne vorheriges Receive behält auch wiederhergestellte lokale Änderungen.
+- Receive liest Cutoff, Resonance und Env Depth aus der VCF-Sicht (`10 00 0A 00`) und Accent aus der Assign-Sicht (`10 00 14 00`) des aktiven Sounds, nur per RQ1 (CC-Wert = Rohwert / 2, Log `Receive controllers read from the active sound: …`). Es übernimmt sie als Gerätewerte.
+- Alle übrigen Controller-Werte (Env Mod Y, Effect, Scatter, Tuning) gehören nicht zum empfangenen Sound. Receive und das folgende Save lassen sie weg, solange sie sich nicht erneut ändern oder ein Preset geladen wird. Das Preset ist dann ehrlich `PARTIAL`. Scheitert das Controller-Lesen, fehlen auch die vier Werte.
+- Ein Save ohne vorheriges Receive behält wiederhergestellte lokale Änderungen.
 
-Bekannte Grenze: Receive liest Cutoff, Resonance, Env Depth und Accent nicht. Sie gelangen nur ins Preset, wenn sie in der Verbindung beobachtet oder gesendet wurden. Ein Lesen der VCF- und Assign-Sicht beim Receive wäre der nächste Schritt; es ist nicht umgesetzt.
+**Nachprüfung auf Basis von `9b58b29`: Soundwechsel in derselben Verbindung.** Die erste Korrektur schloss nur Werte aus, die allein aus der Recovery stammten. Werte eines zuvor gewählten Sounds blieben möglich: Die TB-3 sendet beim Soundwechsel keine Controller-CCs. Das Log belegt das. Load um 21:31:02 sendete CC 12 = 3 (Rohwert 6); bis zur Probe-Sicherung um 21:36 wechselte der Sound, und die Env Depth stand danach auf Rohwert 0. Von der TB-3 kam in der Zeit kein CC 12, nur Effect-Reglerbewegungen und Realtime. Der Editor hätte 3 behalten und mit dem nächsten Receive/Save gespeichert. Deshalb liest Receive die vier Werte jetzt selbst (siehe oben).
 
 *Hardware-Läufe (21:37–21:41, Editor ohne Portbelegung, Sequencer gestoppt).*
 
 - `cc-baseline.json` `595a9215…168ba89`
 - `cc-run-report.jsonl` (CC 13/17) `93d3d25e…acad24a`
 - `cc-panel-report.jsonl` (CC 74/71/12/16) `80a705df…a4e868`
+- Round trip (22:05) `transfer-run-220545.jsonl` `28fad722…979d00`, Sicherung `transfer-baseline-220545.json` (identisch mit `cc-baseline.json`)
 
 Der Panel-Lauf stoppte nach CC 16: Die Probe stellte die Assign-Sicht damals nicht wieder her. Ein gezielter CC 16 = 36 (Original-Rohwert 72) stellte sie her; danach waren alle 16 Sichten bytegleich zur Sicherung (`cc16-restore-report.jsonl` `226ca154…a1ab4c`). Die Probe stellt Accent seither selbst so wieder her und lehnt einen ungeraden Rohwert ab; hardwarefrei getestet. Am Gerät wurde nichts gespeichert.
+
+**Hardware-Round-Trip Receive → Load (22:05) · bestanden.** `ux001_cc_probe.py transfer` liest Sound A wie Receive: offizielle Blöcke, EFFECT-Ziel `04 05`, Cutoff 24, Resonance 33, Env Mod X 0, Accent 36. Danach macht es den Puffer zu einem anderen Sound B (CC 13 für Decay, die vier Controller, Ziel `03 06`). Anschließend lädt es A in der Reihenfolge des Editors: vier DT1-Blöcke, CC 16/74/12/71, Rücklesung, Wiederherstellung des EFFECT-Ziels. Ergebnis: 4/4 Blöcke identisch, Ziel `04 05`, alle vier Controller gleich A, **keine Abweichung zu A in allen 16 Sichten**. Danach Rücksicherung bytegleich, keine verdeckten Abweichungen.
 
 ```powershell
 python -B tools/ux001_cc_probe.py prepare --baseline <ordner>/cc-baseline.json --report <ordner>/cc-prepare.jsonl
 python -B tools/ux001_cc_probe.py run --allow-write --baseline <ordner>/cc-baseline.json --backup-sha256 <SHA aus prepare> --report <ordner>/cc-run.jsonl
 python -B tools/ux001_cc_probe.py panel --allow-write --baseline <ordner>/cc-baseline.json --backup-sha256 <SHA aus prepare> --report <ordner>/cc-panel.jsonl
+python -B tools/ux001_cc_probe.py transfer --allow-write --baseline <ordner>/cc-baseline.json --backup-sha256 <SHA aus prepare> --report <ordner>/cc-transfer.jsonl
 ```
 
 *Automatisierte Prüfungen.*
 
-- `tb3_main_component_tests` · `ux001ControllerOverwriteReplay`: echte `MainComponent` mit dem unveränderten Preset dieser Sitzung. Eine Fake-TB-3 wendet CC 13 und CC 17 wie gemessen an. Erwartet: 8/8 gesendet, 4/4 Blöcke identisch, Decay 127 und Drive 93 auf dem Gerät, nur CC 12/16/71/74 gesendet. Nach Receive erscheinen Recovery-Werte nicht im Preset, ein am Gerät gedrehter Cutoff dagegen schon. Ohne Receive bleibt ein wiederhergestellter Wert im Save.
+- `tb3_main_component_tests` · `ux001ControllerOverwriteReplay`: echte `MainComponent` mit dem unveränderten Preset dieser Sitzung. Eine Fake-TB-3 wendet CC 13 und CC 17 wie gemessen an. Erwartet: 8/8 gesendet, 4/4 Blöcke identisch, Decay 127 und Drive 93 auf dem Gerät, nur CC 12/16/71/74 gesendet. Nach Receive erscheinen Recovery-Werte nicht im Preset, ein danach am Gerät gedrehter Cutoff dagegen schon. Ohne Receive bleibt ein wiederhergestellter Wert im Save. Soundwechsel ohne CC: Werte von Sound A (Reglerbewegungen, Pad, EFFECT) erscheinen nicht im Receive-Preset von Sound B; es enthält genau die vier aus dem Puffer gelesenen Werte.
 - `ux001HardwareAcceptanceReplay` erwartet jetzt 8/8 statt 13/13.
+- `tb3_ui_tests` · Receive-Ablauf: nach dem EFFECT-Ziel genau zwei weitere RQ1 (VCF-Sicht, Assign-Sicht), kein Write.
 - `tests/ux001_cc_probe_tests.py` prüft die Probe gegen eine simulierte TB-3 mit den gemessenen CC-Wirkungen.
 
 Ergebnis: inkrementell gebaut (Release x64), alle 18 CTest-Fälle bestanden; dazu 10 Python-Tests der beiden UX-001-Proben und 9 aus #1. Gegen den alten Stand lief der neue Replay-Test nicht. Aus dem Code folgt aber, dass er dort an der Blockprüfung scheitert: CC 13 setzt Decay auf 93.

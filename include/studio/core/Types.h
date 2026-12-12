@@ -49,9 +49,6 @@ struct ParameterState {
     // AC5/R08 (decision A): the value was not part of the last loaded patch. It
     // has no reference and is not dirty until it is changed locally again.
     bool outsideReference { false };
-    // UX-001: the value comes only from the recovery file; neither the device nor the editor has
-    // confirmed or written it since. Cleared by any preset load, edit, write or device observation.
-    bool restoredUnconfirmed { false };
     TimePoint lastChangedAt {};
     std::vector<HistoryEntry> history;
 };

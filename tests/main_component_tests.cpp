@@ -1780,7 +1780,8 @@ void ux001HardwareAcceptanceReplay(const std::filesystem::path& dir) {
     require(replaceAsked == 0 && entries.size() == before + 1 && saved != entries.end()
                 && !saved->patch.deviceData.performanceSnapshot.contains("pattern-accent")
                 && !saved->patch.deviceData.performanceSnapshot.contains("pattern-slide")
-                && saved->patch.deviceData.performanceSnapshot.contains("effect"),
+                && !saved->patch.deviceData.performanceSnapshot.contains("effect")
+                && saved->patch.deviceData.performanceSnapshot.contains("cutoff"),
             "UX-001 replay: Save after Receive did not create a clean new preset");
     require(logText().find("cancelled at the unsaved-changes question") != std::string::npos
                 && logText().find("Workflow: Save created the new preset") != std::string::npos,
@@ -2193,12 +2194,45 @@ void ux001ControllerOverwriteReplay(const std::filesystem::path& dir) {
                 && captured.completeness == tb3::library::Completeness::Partial,
             "UX-001 CC replay: recovery-only controller values were captured into a preset");
 
+    // 3. Same connection, other sound: the TB-3 sends no CC when a sound is selected. Values of the
+    //    earlier sound (a knob turned there, a value the Load wrote) must not reach the received
+    //    preset; Receive reads Cutoff, Resonance, Env Mod X and Accent from the active buffer.
+    device.write({{0x10, 0x00, 0x0a, 0x00}}, {0x03, 0x00, 0x04, 0x02, 0x00, 0x06}); // sound A: 24, 33, 3
+    device.write({{0x10, 0x00, 0x14, 0x0e}}, {0x04, 0x08});                         // Accent 36
+    transport.injectForTesting(Bytes{0xb1, 74, 100}); // Cutoff turned on sound A
+    transport.injectForTesting(Bytes{0xb1, 13, 50});  // ENV MOD pad Y on sound A
+    transport.injectForTesting(Bytes{0xb1, 17, 60});  // EFFECT knob on sound A
+    pump(1, {});
+    device.write({{0x10, 0x00, 0x0a, 0x00}}, {0x01, 0x04, 0x07, 0x0b, 0x00, 0x00}); // sound B: 10, 61 (raw 123), 0
+    device.write({{0x10, 0x00, 0x14, 0x0e}}, {0x0a, 0x00});                         // Accent 80
+    MainComponentProbe::receiveButton(c).onClick();
+    require(MainComponentProbe::receiveActive(c), "UX-001 CC replay: Receive did not start");
+    pump(80, [&] { return !MainComponentProbe::receiveActive(c); });
+    require(!MainComponentProbe::receiveActive(c) && MainComponentProbe::receivedUnsaved(c),
+            "UX-001 CC replay: Receive did not finish");
+    const auto before = files.searchReport("").entries.size();
+    MainComponentProbe::clickSave(c);
+    auto entries = files.searchReport("").entries;
+    const auto received = std::find_if(entries.begin(), entries.end(), [&](const auto& e) {
+        return e.patch.metadata.name == MainComponentProbe::patchName(c).getText().toStdString(); });
+    require(entries.size() == before + 1 && received != entries.end(), "UX-001 CC replay: Save after Receive created no preset");
+    const auto& performance = received->patch.deviceData.performanceSnapshot;
+    require(performance == std::map<studio::core::ParameterId, int>({{"accent", 80}, {"cutoff", 10}, {"env-mod-x", 0}, {"resonance", 61}}),
+            "UX-001 CC replay: the received preset carries controller values of the earlier sound:" + [&] {
+                std::string text;
+                for (const auto& [id, value] : performance) text += " " + id + "=" + std::to_string(value);
+                return text;
+            }());
+    require(log.exportText(true).find("Receive controllers read from the active sound: accent=80 cutoff=10 env-mod-x=0 resonance=61")
+                != std::string::npos,
+            "UX-001 CC replay: controller read missing from the session log");
+
     engine.setPatchSendReleased(false);
     transport.close();
     for (const auto& entry : files.searchReport("").entries) std::filesystem::remove(entry.sourcePath);
     std::filesystem::remove_all(library / "Trash");
     std::cout << "PASS UX-001 controller overwrite replay (8/8 sent, 4/4 verified, Decay 127 kept, only CC 12/16/71/74, "
-                 "recovery-only controller values not captured)\n";
+                 "recovery-only controller values not captured, Receive after a sound change reads the active controllers)\n";
 }
 
 void productAndDiagnosticsModes(const std::filesystem::path& dir) {

@@ -14,8 +14,8 @@
 // the engine sends the RQ1s of startInitialRead, including the Tremolo Level reference when
 // applicable. After a complete read it also reads the EFFECT knob target once (RQ1 only), so the
 // working state carries it; if that read is unavailable or unanswered, it carries none.
-// Values that are not readable via official RQ1 (CC-only performance values) may stay unknown,
-// exactly as for "Read all readable".
+// Then it reads Cutoff, Resonance, Env Mod X and Accent from the active sound buffer (RQ1 only).
+// Other controller values cannot be read and are no part of the received sound.
 // UX-001/UX-002 (review): Receive only takes the hardware sound into the editor. It never writes
 // a library file; only Save / Save As create a preset. The received working state gets its own
 // proposed name (the given base name, made unique against the library) and no saved reference,
@@ -51,6 +51,7 @@ public:
         if (active_ || !canStart(engine, connected)) return false;
         startedAt_ = studio::core::Clock::now();
         assignmentPhase_ = false;
+        controllerPhase_ = false;
         generation_ = engine.connectionGeneration();
         engine.startInitialRead();
         active_ = engine.connectionState() == studio::core::ConnectionState::Reading;
@@ -73,6 +74,8 @@ public:
         if (engine.connectionState() == studio::core::ConnectionState::Reading) return std::nullopt;
         if (assignmentPhase_ && engine.effectAssignment().status == engine::EffectAssignmentStatus::Reading)
             return std::nullopt;
+        if (controllerPhase_ && engine.receiveControllerStatus() == engine::ReceiveControllerStatus::Reading)
+            return std::nullopt;
         active_ = false;
         outcome.summary = summarizeReadAll(engine.registry(), state, engine.extendedLayerEnabled(), startedAt_);
         // R2 F05: completeness is bound to this read cycle. Every official block
@@ -91,7 +94,15 @@ public:
                 return std::nullopt;
             }
         }
+        if (!controllerPhase_) {
+            controllerPhase_ = true;
+            if (engine.requestReceiveControllers()) {
+                active_ = true;
+                return std::nullopt;
+            }
+        }
         assignmentPhase_ = false;
+        controllerPhase_ = false;
         std::vector<library::LibraryEntry> entries;
         try {
             entries = library.searchReport("").entries;
@@ -110,6 +121,7 @@ public:
 private:
     bool active_ { false };
     bool assignmentPhase_ { false };
+    bool controllerPhase_ { false };
     studio::core::TimePoint startedAt_ {};
     std::uint64_t generation_ { 0 };
 };

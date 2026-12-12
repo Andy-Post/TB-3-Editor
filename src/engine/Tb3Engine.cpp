@@ -26,6 +26,11 @@ constexpr std::uint32_t effectAssignmentSize = 2;
 constexpr protocol::Address effectAssignmentBlock {{0x10, 0x00, 0x14, 0x00}};
 constexpr std::uint32_t effectAssignmentBlockSize = 0x12;
 constexpr std::size_t effectAssignmentOffset = 6;
+// UX-001 CC probe 12.12.2026: Cutoff, Resonance and Env depth are nibble pairs at offsets 0, 2, 4
+// of the VCF view, Accent at offset 14 of the assign view; each raw value is 2 x the CC value.
+constexpr protocol::Address receiveVcfView {{0x10, 0x00, 0x0a, 0x00}};
+constexpr std::uint32_t receiveVcfViewSize = 0x0b;
+constexpr std::size_t receiveAccentOffset = 14;
 
 std::string effectTargetHex(std::uint8_t target) {
     constexpr char digits[] = "0123456789ABCDEF";
@@ -874,24 +879,80 @@ void Tb3Engine::adoptObservedEffectAssignment() {
     if (effectAssignment_.status == EffectAssignmentStatus::Observed) workingEffectAssignment_ = effectAssignment_.parameterId;
 }
 
+bool Tb3Engine::requestReceiveControllers() {
+    processInbound();
+    receiveControllerValues_.clear();
+    receiveControllerStatus_ = ReceiveControllerStatus::Failed;
+    if (!transport_.isOpen() || !writesAllowed() || pending_ || patternPlaybackActive_) return false;
+    return sendReceiveControllerRead(receiveVcfView, receiveVcfViewSize);
+}
+
+bool Tb3Engine::sendReceiveControllerRead(const protocol::Address& address, std::uint32_t size) {
+    const auto frame = protocol::encodeRq1(protocol::defaultDeviceId, address, size);
+    const auto now = std::chrono::steady_clock::now();
+    const PendingRequest request {nextRequestId_++, RequestKind::ReadReceiveControllers, std::nullopt, address, size,
+                                  now, now + policy_.requestTimeout, 0};
+    if (!transport_.send(frame)) {
+        receiveControllerStatus_ = ReceiveControllerStatus::Failed;
+        log_.add({core::Clock::now(), diagnostics::Direction::System, {}, "Receive controller RQ1 could not be sent", request.id});
+        return false;
+    }
+    pending_ = request;
+    receiveControllerStatus_ = ReceiveControllerStatus::Reading;
+    noteOutput(frame, "RQ1 Receive controllers " + address.hex(), request.id);
+    return true;
+}
+
+void Tb3Engine::applyReceiveControllers(const protocol::Address& address, const std::vector<std::uint8_t>& data,
+                                        std::uint64_t requestId) {
+    const auto pair = [&](std::size_t offset) -> std::optional<int> {
+        if (offset + 1 >= data.size() || data[offset] > 15 || data[offset + 1] > 15) return std::nullopt;
+        return (data[offset] << 4 | data[offset + 1]) / 2;
+    };
+    const auto fail = [&](const std::string& what) {
+        receiveControllerValues_.clear();
+        receiveControllerStatus_ = ReceiveControllerStatus::Failed;
+        log_.add({core::Clock::now(), diagnostics::Direction::System, {}, "Receive controllers: " + what, requestId});
+    };
+    if (address == receiveVcfView) {
+        const auto cutoff = pair(0), resonance = pair(2), envModX = pair(4);
+        if (!cutoff || !resonance || !envModX) return fail("invalid VCF view nibbles");
+        receiveControllerValues_ = {{"cutoff", *cutoff}, {"resonance", *resonance}, {"env-mod-x", *envModX}};
+        if (!sendReceiveControllerRead(effectAssignmentBlock, effectAssignmentBlockSize)) fail("assign view RQ1 not sent");
+        return;
+    }
+    const auto accent = pair(receiveAccentOffset);
+    if (!accent) return fail("invalid Accent nibbles");
+    receiveControllerValues_["accent"] = *accent;
+    receiveControllerStatus_ = ReceiveControllerStatus::Read;
+    std::string text = "Receive controllers read from the active sound:";
+    for (const auto& [id, value] : receiveControllerValues_) text += " " + id + "=" + std::to_string(value);
+    log_.add({core::Clock::now(), diagnostics::Direction::System, {}, text, requestId});
+}
+
 void Tb3Engine::adoptReceivedControllers() {
     processInbound();
     receivedWithout_.clear();
+    const bool read = receiveControllerStatus_ == ReceiveControllerStatus::Read;
     for (const auto& parameter : registry_.all()) {
-        if (!parameter.cc || !state_.contains(parameter.id)) continue;
-        if (!state_.get(parameter.id).restoredUnconfirmed) continue;
-        receivedWithout_.insert(parameter.id);
+        if (!parameter.cc || !state_.contains(parameter.id) || protocol::deviceOutputOnly(parameter)) continue;
+        const auto value = receiveControllerValues_.find(parameter.id);
+        if (read && value != receiveControllerValues_.end())
+            state_.observe(parameter.id, value->second, core::ValueProvenance::DeviceDt1, core::ObservationScope::Stored);
+        else
+            receivedWithout_.insert(parameter.id);
     }
-    if (!receivedWithout_.empty())
-        log_.add({core::Clock::now(), diagnostics::Direction::System, {},
-                  "Receive: " + std::to_string(receivedWithout_.size())
-                      + " controller value(s) only restored from the recovery file are not part of the received sound",
-                  std::nullopt});
+    receivedAt_ = core::Clock::now();
+    log_.add({core::Clock::now(), diagnostics::Direction::System, {},
+              "Receive: " + std::to_string(receivedWithout_.size())
+                  + " controller value(s) not readable from the active sound are not part of the received sound"
+                  + (read ? std::string() : std::string(" (controller read failed)")),
+              std::nullopt});
 }
 
 void Tb3Engine::dropUnreceivedControllers(library::Patch& patch) const {
     for (const auto& id : receivedWithout_) {
-        if (!state_.contains(id) || !state_.get(id).restoredUnconfirmed) continue;
+        if (!state_.contains(id) || state_.get(id).lastChangedAt > receivedAt_) continue;
         if (patch.deviceData.performanceSnapshot.erase(id) > 0) patch.completeness = library::Completeness::Partial;
     }
 }
@@ -1186,7 +1247,11 @@ void Tb3Engine::advanceRequests(std::chrono::steady_clock::time_point now) {
         pending_.reset();
         log_.add({core::Clock::now(), diagnostics::Direction::System, {},
                   "Timeout request=" + std::to_string(expired.id) + " address=" + expired.address.hex(), expired.id});
-        if (expired.kind == RequestKind::ReadTremoloLevel)
+        if (expired.kind == RequestKind::ReadReceiveControllers) {
+            receiveControllerValues_.clear();
+            receiveControllerStatus_ = ReceiveControllerStatus::Failed;
+        }
+        else if (expired.kind == RequestKind::ReadTremoloLevel)
             expireTremoloLevelRead(expired);
         else if (isEffectAssignmentRequest(expired.kind)) {
             effectAssignment_ = {EffectAssignmentStatus::TimedOut};
@@ -1421,6 +1486,15 @@ void Tb3Engine::onMessage(std::span<const std::uint8_t> bytes) {
         return;
     }
 
+    if (pending_ && pending_->kind == RequestKind::ReadReceiveControllers
+        && pending_->address == decoded.message->address && decoded.message->data.size() == pending_->size) {
+        const auto request = *pending_;
+        pending_.reset();
+        noteInput(bytes, "Receive controllers DT1", request.id);
+        applyReceiveControllers(decoded.message->address, decoded.message->data, request.id);
+        advanceRequests(std::chrono::steady_clock::now());
+        return;
+    }
     if (decoded.message->address == effectAssignmentAddress || decoded.message->address == effectAssignmentBlock) {
         if (pending_ && isEffectAssignmentRequest(pending_->kind)
             && pending_->address == decoded.message->address

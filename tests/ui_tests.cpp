@@ -230,6 +230,15 @@ void receiveRunsReadAllOnceWithoutFile() {
                 && transport.sent().back() == tb3::protocol::encodeRq1(tb3::protocol::defaultDeviceId, {{0x10, 0x00, 0x14, 0x06}}, 2),
             "Receive did not send exactly one EFFECT target RQ1 after the block reads");
     answer(1);
+    // UX-001: then Cutoff/Resonance/Env depth (VCF view) and Accent (assign view), read-only.
+    require(!flow.poll(engine, state, library, true, "Untitled") && flow.active(),
+            "Receive did not wait for the controller reads");
+    require(transport.sent().back() == tb3::protocol::encodeRq1(tb3::protocol::defaultDeviceId, {{0x10, 0x00, 0x0a, 0x00}}, 0x0b),
+            "Receive did not read the VCF view");
+    answer(1);
+    require(transport.sent().back() == tb3::protocol::encodeRq1(tb3::protocol::defaultDeviceId, {{0x10, 0x00, 0x14, 0x00}}, 0x12),
+            "Receive did not read the assign view");
+    answer(1);
     const auto outcome = flow.poll(engine, state, library, true, "Untitled");
     require(outcome && outcome->patch && outcome->patch->deviceData.effectAssignment == std::optional<std::uint8_t>(0)
                 && engine.workingEffectAssignment() == std::optional<std::uint8_t>(0),
@@ -245,7 +254,7 @@ void receiveRunsReadAllOnceWithoutFile() {
     require(tb3::ui::receiveStatusText(*outcome).find("noch nicht gespeichert") != std::string::npos
                 && tb3::ui::receiveDetailText(*outcome).find("Save oder Save As") != std::string::npos,
             "Receive feedback does not say that nothing was saved yet");
-    require(transport.sent().size() == sentBefore + sent.size() + 1, "Receive sent MIDI after completion");
+    require(transport.sent().size() == sentBefore + sent.size() + 3, "Receive sent MIDI after completion");
 
     // Incomplete read: the last block times out, nothing is stored, no success message.
     require(flow.start(engine, true), "second Receive did not start");

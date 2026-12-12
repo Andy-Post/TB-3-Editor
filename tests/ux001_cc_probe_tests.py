@@ -52,8 +52,12 @@ class MeasuredTb3:
             elif cc == 16:
                 self.blocks["assign"][14:16] = nibbles
         elif data[0] == 0xF0:
-            name = ADDRESS[bytes(data[7:11])]
-            self.blocks[name][:] = data[11:-2]
+            address, payload = bytes(data[7:11]), data[11:-2]
+            if address == ux009_probe.ASSIGNMENT:
+                self.blocks["assign"][6:8] = payload
+                return
+            name = ADDRESS[address]
+            self.blocks[name][:] = payload
             # The official block and its recall view hold the same Decay and Drive bytes.
             if name == "patch_roland":
                 self.blocks["vcf"][7] = data[11 + 16]
@@ -92,6 +96,27 @@ class ControllerProbeTests(unittest.TestCase):
         self.original = {name: bytes(data) for name, data in self.device.blocks.items()}
         with self.assertRaisesRegex(probe.ProbeError, "odd"):
             probe.run(self.device, b"id", self.original, {"accent": 16}, exact=True)
+
+    def test_transfer_round_trip_restores_sound_a_and_the_backup(self):
+        result = probe.transfer(self.device, b"id", self.original)
+        self.assertEqual(result["status"], "transfer verified, original restored")
+        self.assertEqual(result["controllers_after_load"], {"accent": 36, "cutoff": 24, "env-mod-x": 0, "resonance": 0})
+        self.assertEqual({name: bytes(data) for name, data in self.device.blocks.items()}, self.original)
+        load = [data[1] for stage, data in self.device.sent if stage.startswith("load/") and data[0] == 0xB1]
+        self.assertEqual(load, [16, 74, 12, 71])
+
+    def test_transfer_reports_a_controller_the_load_did_not_restore(self):
+        send = self.device.send
+
+        def drop_cutoff(data, stage, restore=False):
+            if stage == "load/cutoff":
+                return
+            send(data, stage, restore)
+
+        self.device.send = drop_cutoff
+        result = probe.transfer(self.device, b"id", self.original)
+        self.assertEqual(result["status"], "transfer differs from sound A")
+        self.assertEqual({name: bytes(data) for name, data in self.device.blocks.items()}, self.original)
 
     def test_scatter_and_tuning_are_never_sent(self):
         probe.run(self.device, b"id", self.original)

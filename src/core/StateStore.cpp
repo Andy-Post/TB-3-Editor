@@ -119,7 +119,6 @@ std::map<ParameterId, ParameterState> StateStore::snapshot() const {
 void StateStore::setFromPreset(const ParameterId& id, int value, TimePoint at) {
     std::lock_guard lock(mutex_);
     auto& state = require(id);
-    state.restoredUnconfirmed = false;
     state.workingValue = value;
     state.presetReferenceValue = value;
     state.intendedValue = value;
@@ -141,7 +140,6 @@ void StateStore::setIntended(const ParameterId& id, int value, ValueSource sourc
                              ValueProvenance provenance, TimePoint at) {
     std::lock_guard lock(mutex_);
     auto& state = require(id);
-    state.restoredUnconfirmed = false;
     state.workingValue = value;
     state.intendedValue = value;
     state.source = source;
@@ -162,7 +160,6 @@ void StateStore::markWriteSent(const ParameterId& id, int value, ValueSource sou
                                ValueProvenance provenance, TimePoint at) {
     std::lock_guard lock(mutex_);
     auto& state = require(id);
-    state.restoredUnconfirmed = false;
     state.workingValue = value;
     state.intendedValue = value;
     state.source = source;
@@ -191,7 +188,6 @@ void StateStore::observe(const ParameterId& id, int value, ValueProvenance prove
         && state.observedDeviceScope == scope && !state.intendedValue) {
         return;
     }
-    state.restoredUnconfirmed = false;
     const auto oldIntended = state.intendedValue;
     state.observedDeviceValue = value;
     state.workingValue = value;
@@ -242,7 +238,6 @@ void StateStore::restoreRecovered(const ParameterId& id, int working, std::optio
     if (pending && !intended) throw std::invalid_argument("Recovered pending value needs an intended value");
     std::lock_guard lock(mutex_);
     auto& state = require(id);
-    state.restoredUnconfirmed = true;
     state.workingValue = working;
     state.observedDeviceValue.reset();
     state.observedDeviceProvenance.reset();
