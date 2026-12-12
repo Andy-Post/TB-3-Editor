@@ -1715,6 +1715,10 @@ void externalClockTests() {
         armed(c, view, rig);
         c.setPlaybackSource("TB3");
         const auto base = rig.transport.sent().size();
+        c.setClockPortOpen(true, true); // the TB-3's own clock must never be relayed back to it
+        c.play();
+        require(!c.playing() && c.lastStatus().error && rig.transport.sent().size() == base, "TB-3 own clock relayed");
+        c.setClockPortOpen(true);
         auto t = Clock::now();
         const auto in = [&](std::uint8_t byte) {
             t += std::chrono::milliseconds(20);

@@ -244,6 +244,9 @@ private:
     void refreshTransportControls();
     void applyClockSource();
     void openClockPort();
+    // Clock source and port survive a restart; restoring never arms or starts anything.
+    void saveClockSettings() const;
+    void restoreClockSettings();
     void refreshClockStatus();
     void updateViewport();
 

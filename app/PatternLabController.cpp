@@ -778,6 +778,15 @@ void Controller::setClockSource(ClockSource source) {
     emitPlaybackState();
 }
 
+void Controller::setClockPortOpen(bool open, bool tb3OwnPort) {
+    clockPortOpen_ = open;
+    clockPortIsTb3_ = tb3OwnPort;
+    if (!open) { // forward nothing from now on; the next tick stops the TB-3 once
+        std::lock_guard lock(relayMutex_);
+        relayEnabled_ = false;
+    }
+}
+
 void Controller::playExternal(Clock::time_point now) {
     if (!clockPortOpen_) {
         if (!diagnosticsMode_) player_.setHardwarePlaybackReleased(false);
@@ -786,6 +795,12 @@ void Controller::playExternal(Clock::time_point now) {
         return;
     }
     if (playbackSource_ == "TB3") {
+        if (clockPortIsTb3_) {
+            if (!diagnosticsMode_) player_.setHardwarePlaybackReleased(false);
+            report(u8("Keine Weiterleitung der TB-3-eigenen Clock an die TB-3 (Schleife) \xC2\xB7 externen Taktgeber als Clock-Eingang w\xC3\xA4hlen"), true);
+            emitPlaybackState();
+            return;
+        }
         startRelay();
         return;
     }

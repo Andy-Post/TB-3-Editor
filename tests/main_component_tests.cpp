@@ -23,6 +23,8 @@
 #include <vector>
 
 struct MainComponentProbe {
+    static juce::ComboBox& clockSource(MainComponent& c) { return c.clockSourceBox_; }
+    static juce::Label& clockStatus(MainComponent& c) { c.refreshClockStatus(); return c.clockStatus_; }
     static studio::core::StateStore& state(MainComponent& c) { return c.state_; }
     static tb3::engine::Tb3Engine& engine(MainComponent& c) { return c.engine_; }
     static studio::diagnostics::SessionLog& log(MainComponent& c) { return c.log_; }
@@ -1888,6 +1890,30 @@ void productAndDiagnosticsModes(const std::filesystem::path& dir) {
     useDataDir(dir);
 }
 
+// UX-007: clock source and port survive a restart; a missing port is named, nothing starts.
+void ux007ClockSettingsRestoreWithoutStart(const std::filesystem::path& dir) {
+    using ClockSource = tb3::patternlab::Controller::ClockSource;
+    const juce::File file(juce::String((dir / "clock-source.json").wstring().c_str()));
+    require(file.replaceWithText("{\"source\":\"external\",\"portId\":\"ux007-missing\",\"portName\":\"UX007 Missing Port\"}"),
+            "settings not written");
+    {
+        MainComponent c(false);
+        auto& lab = MainComponentProbe::patternLab(c);
+        require(MainComponentProbe::clockSource(c).getSelectedId() == 2 && lab.clockSource() == ClockSource::External,
+                "external clock source not restored");
+        require(!lab.playing() && !lab.externalArmed() && !lab.externalRelaying(), "restore started or armed playback");
+        require(MainComponentProbe::clockStatus(c).getText().contains("UX007 Missing Port"), "missing port not named");
+        MainComponentProbe::clockSource(c).setSelectedId(1, juce::sendNotificationSync);
+        require(lab.clockSource() == ClockSource::Internal, "source not switched back");
+    }
+    const auto saved = juce::JSON::parse(file.loadFileAsString());
+    require(saved.getProperty("source", "").toString() == "internal"
+                && saved.getProperty("portName", "").toString() == "UX007 Missing Port",
+            "choice not saved");
+    file.deleteFile();
+    std::cout << "PASS UX-007 clock source and port are restored without any start" << std::endl;
+}
+
 } // namespace
 
 // UX-007 real-port check (manual, not part of the test run): receives on a real Windows MIDI
@@ -1972,6 +1998,7 @@ int main(int argc, char** argv) {
             bug001TremoloLevelExplainsReadbackMismatch(fresh);
         }
         ux009EffectAssignmentOnPerformance();
+        ux007ClockSettingsRestoreWithoutStart(dir);
         g23ReadValuesShowTurquoiseTrustLine(dir);
         h2FileChangesOnlyEfx1AndNoController(dir);
         o6MiniLayoutSavesAndOffersReceive(dir);

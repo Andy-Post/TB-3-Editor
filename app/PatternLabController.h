@@ -88,7 +88,8 @@ public:
     [[nodiscard]] bool externalRelaying() const { return relaying_; }
     [[nodiscard]] ClockSource clockSource() const { return clockSource_; }
     // The MainComponent reports whether the dedicated clock input port is open.
-    void setClockPortOpen(bool open) { clockPortOpen_ = open; }
+    // tb3OwnPort: the input carries the TB-3's own clock; A/B may follow it, the relay may not.
+    void setClockPortOpen(bool open, bool tb3OwnPort = false);
     [[nodiscard]] tb3::pattern::ExternalClock& externalClock() { return externalClock_; }
     [[nodiscard]] bool externalArmed() const { return armed_; }
     [[nodiscard]] bool externalFollowing() const { return following_; }
@@ -193,6 +194,7 @@ private:
     ClockSource clockSource_ { ClockSource::Internal };
     tb3::pattern::ExternalClock externalClock_;
     bool clockPortOpen_ { false };
+    bool clockPortIsTb3_ { false };
     studio::midi::IMidiTransport& relayTransport_;
     std::mutex relayMutex_;
     bool relayEnabled_ { false };          // guarded by relayMutex_
