@@ -46,7 +46,7 @@ Save As crée une nouvelle identité de patch, indépendante du nom. Save rempla
 
 Rename, Duplicate et Metadata conservent les champs JSON compatibles, les blocs bruts, la provenance et les états des valeurs. Restore remet les octets et le nom de fichier d’origine. Keep both permet de récupérer un fichier sous un autre nom si nécessaire. La corbeille n’a pas de purge automatique.
 
-Receive crée une seule entrée après lecture complète des blocs officiels. Complete concerne les valeurs requises et connues. Une lecture réussie peut donner un patch Partial, par exemple si des CC restent inconnus. Load locally valide le fichier et ne reprend que les valeurs connues sans message MIDI. La comparaison montre seulement les différences patch/état de travail/confiance.
+Receive crée une seule entrée après lecture complète des blocs officiels. Complete concerne les valeurs requises et connues. Une lecture réussie peut donner un patch Partial, par exemple si des CC restent inconnus. Le patch reçu s’appelle `TB-3 Receive <date heure>` et devient l’état de travail. Load valide le fichier et ne reprend que les valeurs connues ; la version produit n’envoie aucun message MIDI. Les presets de même nom sont listés avec provenance, date et fin d’ID. La comparaison montre seulement les différences patch/état de travail/confiance.
 
 ## 9. Données locales et récupération
 

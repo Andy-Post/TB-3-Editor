@@ -104,7 +104,7 @@ Extended Layer reveals additional filter (VCF) and modulation (LFO) settings. Th
 
 - [Save the working state as a patch](#task-patch-save)
 - [Receive a patch from the TB-3](#task-patch-receive)
-- [Find, compare and load patches locally](#task-patch-find)
+- [Find, compare and load patches](#task-patch-find)
 - [Name, tag and duplicate patches](#task-patch-metadata)
 - [Trash and restore a patch](#task-patch-restore)
 - [Back up patch files and recover a session](#task-data-recovery)
@@ -125,22 +125,22 @@ Save a sound you like as a patch, a sound preset on your computer. Save As creat
 
 #### Receive a patch from the TB-3
 
-If you like the current sound of your TB-3, use Receive to capture its readable settings as a new patch on your computer. The file is created only after all official data blocks have been read.
+If you like the current sound of your TB-3, use Receive to capture its readable settings as a new patch on your computer. The file is created only after all official data blocks have been read. The new patch is named `TB-3 Receive <date time>`, never takes the name of a preset loaded before and becomes the working state. A later Save therefore updates exactly this patch.
 
 1. Connect the TB-3, wait for identity confirmation and stop playback.
-2. Click Receive to bring the sound settings from the TB-3 to the computer. Wait for the completion message before looking for the new patch.
+2. Click Receive to bring the sound settings from the TB-3 to the computer. With unsaved changes the editor asks first. Wait for the completion message before looking for the new patch.
 3. Find the new entry in Library. Incomplete reads, invalid data and timeouts save no file. A successfully received patch can still be Partial.
 
 <a id="task-patch-find"></a>
 
-#### Find, compare and load patches locally
+#### Find, compare and load patches
 
-Find a favorite bass sound, compare it with the settings currently shown and load it into the editor for preparation. Load locally does not change the sound on the instrument.
+Find a favorite bass sound, compare it with the settings currently shown and load it with Load. Load makes the patch the working state (target). While whole-patch transfer is not released, the sound on the instrument stays unchanged and the status line reports `TB-3 unverändert`.
 
 1. Search Library by name, category, tags or notes.
 2. Use Favorites only to narrow the results if needed.
 3. Select a patch. The comparison shows only differences: Patch is the saved sound setting, Working is the current editor value and Trust shows its confirmation status. For example, spot a different Cutoff value.
-4. Choose Load locally to validate the patch and adopt known values locally. It sends no MIDI. Missing values stay unchanged and without a patch reference.
+4. Choose Load to validate the patch and adopt its known values. Missing values stay unchanged and without a patch reference. The product build sends no MIDI. Only an acceptance build asks whether to transfer the patch to the TB-3 and then verifies it by reading it back.
 
 <a id="task-patch-metadata"></a>
 
@@ -521,12 +521,12 @@ Open ports alone are not a confirmed device. If the chip says `Not a TB-3` or id
 | `TB-3 EDITOR` | Product label. |
 | Device chip | `No device`, `Ports open · identity pending`, `TB-3` or `Not a TB-3`. Only confirmed `TB-3` authorizes writes. |
 | `Live-Edit` (`Live` in Mini) | Switches between view-only selection and deliberate individual parameter writes. Off at every startup. |
-| Patch name | Name used by `Save` and `Receive`. |
+| Patch name | Name used by `Save`. `Receive` assigns its own name (`TB-3 Receive <date time>`). |
 | Dirty dot | At least one value differs from the current saved reference. Hover for an explanation. |
 | `Save` | Saves the working state to its confirmed working reference; without a valid reference it behaves like `Save As`. Sends nothing. |
 | `Save As` (`As` in Mini) | Always creates a new file from the working state with a free, name-independent ID. |
 | `Send` | **Disabled in this build.** Whole-patch transfer is locked in both UI and engine. |
-| `Receive` | Reads all official readable blocks and saves one patch only after a complete read. |
+| `Receive` | Takes over the hardware sound: reads all official readable blocks and, only after a complete read, saves one new uniquely named patch that becomes the working state. |
 | `Settings` | Opens Device; available in the Full layout. Device is always available in the navigation. |
 | Status pill | Synchronization/connection summary; a dot with tooltip in Mini. |
 | Global transport row | Start/Stop, playback status and source selection: `TB-3 · interner Sequencer`, `Pattern Lab · Quelle A` or `Pattern Lab · Kandidat B`. B is enabled only when it exists. |
@@ -636,7 +636,7 @@ Saving is local only and sends nothing to the TB-3. New IDs are random and indep
 ### Receive a patch from the TB-3
 
 1. Stop Pattern Lab playback.
-2. Enter a name for the received patch.
+2. With unsaved changes the editor asks first, because Receive replaces the working state.
 3. Choose **Receive** and wait for the completion dialog.
 4. Only a complete official-block read produces a new `patch-…` file. An incomplete read or disconnect saves nothing.
 5. The new patch appears selected in **Library**.
@@ -646,7 +646,9 @@ Because some live CC values cannot be read through RQ1, the patch may be marked 
 ### Load and compare
 
 - Select a patch to see its `Complete`/`Partial` status and a read-only comparison: `patch / working / trust`.
-- **Load locally** validates and loads the patch into the editor without sending anything.
+- **Load** validates the patch and makes it the working state (target). In the product build Load sends nothing; the status line reports `TB-3 unverändert`.
+- In the acceptance build ([Tests](testing.md#ux-001--ux-002--presetverwaltung)) Load asks once and then transfers with read-back verification. The result names verified blocks and the EFFECT target state. Older presets without an EFFECT target leave the device assignment unchanged.
+- The received patch is named `TB-3 Receive <date time>`. Equally named presets are listed with origin, date and ID tail; `Save As` under an existing name asks first.
 - Values not present in the loaded patch remain as they are but have no patch reference. They are not replaced with invented defaults.
 - After loading, edit individual values through Live-Edit. Whole-patch Send remains unavailable.
 
@@ -938,7 +940,7 @@ Before editing or playing through hardware:
 - Wait for confirmed `TB-3` identity.
 - Keep Live-Edit off except for deliberate changes.
 - Treat Extended Layer as experimental.
-- Remember that Save and Load locally do not send, while Live-Edit writes individual values immediately.
+- Remember that Save never sends and Load sends nothing in the product build, while Live-Edit writes individual values immediately.
 - Do not rely on Send: it is locked.
 - Stop playback before Receive/Read all.
 - For TB-3 internal-sequencer transport, set the instrument to `MIDI Clock Source = AUTO` and make the editor the only clock master. Do not simultaneously drive the same notes/clock from a DAW.

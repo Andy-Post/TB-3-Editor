@@ -133,7 +133,11 @@ Lies zuerst das Gerät. Slotnamen/-bereiche können ohne bekannten Typ nicht sic
 
 ### Live-Edit änderte nur einen Wert statt des ganzen Patches
 
-Das ist korrekt. Live-Edit schreibt einzelne Parameter. `Load locally` sendet nichts, und Gesamtpatch-`Send` ist in diesem Build gesperrt.
+Das ist korrekt. Live-Edit schreibt einzelne Parameter. `Load` sendet im Produktbuild nichts, und Gesamtpatch-`Send` ist in diesem Build gesperrt.
+
+### Ein Sound steht zweimal mit gleichem Namen in der Library
+
+Bis zu UX-002 speicherte `Receive` den Gerätesound unter dem Namen des zuvor nur lokal geladenen Presets. Der zweite Eintrag zeigt deshalb den tatsächlichen Hardwarezustand (z. B. EFX1 Bypass statt Tremolo). Beide Dateien sind intakt. Vergleiche sie in der Library, benenne den Hardware-Eintrag um oder verschiebe ihn in den Papierkorb. Neue Receives heißen `TB-3 Receive <Datum Uhrzeit>`.
 
 ### Extended-Werte lassen sich nicht bearbeiten
 

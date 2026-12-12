@@ -133,7 +133,11 @@ Read the device first. Slot labels/ranges cannot be chosen safely until the type
 
 ### Live-Edit changed only one value, not the whole patch
 
-That is correct. Live-Edit writes individual parameters. `Load locally` sends nothing, and whole-patch `Send` is locked in this build.
+That is correct. Live-Edit writes individual parameters. `Load` sends nothing in the product build, and whole-patch `Send` is locked in this build.
+
+### A sound appears twice with the same name in Library
+
+Before UX-002, `Receive` stored the device sound under the name of the preset that had only been loaded locally. The second entry therefore shows the actual hardware state (e.g. EFX1 Bypass instead of Tremolo). Both files are intact. Compare them in Library, rename the hardware entry or move it to Trash. New receives are named `TB-3 Receive <date time>`.
 
 ### Extended values cannot be edited
 

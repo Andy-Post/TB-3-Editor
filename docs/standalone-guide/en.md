@@ -262,30 +262,30 @@ Receive a patch from the TB-3
 
 ### summary
 
-If you like the current sound of your TB-3, use Receive to capture its readable settings as a new patch on your computer. The file is created only after all official data blocks have been read.
+If you like the current sound of your TB-3, use Receive to capture its readable settings as a new patch on your computer. The file is created only after all official data blocks have been read. The new patch is named `TB-3 Receive <date time>`, never takes the name of a preset loaded before and becomes the working state. A later Save therefore updates exactly this patch.
 
 ### steps
 
 1. Connect the TB-3, wait for identity confirmation and stop playback.
-2. Click Receive to bring the sound settings from the TB-3 to the computer. Wait for the completion message before looking for the new patch.
+2. Click Receive to bring the sound settings from the TB-3 to the computer. With unsaved changes the editor asks first. Wait for the completion message before looking for the new patch.
 3. Find the new entry in Library. Incomplete reads, invalid data and timeouts save no file. A successfully received patch can still be Partial.
 
 ## patch-find
 
 ### title
 
-Find, compare and load patches locally
+Find, compare and load patches
 
 ### summary
 
-Find a favorite bass sound, compare it with the settings currently shown and load it into the editor for preparation. Load locally does not change the sound on the instrument.
+Find a favorite bass sound, compare it with the settings currently shown and load it with Load. Load makes the patch the working state (target). While whole-patch transfer is not released, the sound on the instrument stays unchanged and the status line reports `TB-3 unverändert`.
 
 ### steps
 
 1. Search Library by name, category, tags or notes.
 2. Use Favorites only to narrow the results if needed.
 3. Select a patch. The comparison shows only differences: Patch is the saved sound setting, Working is the current editor value and Trust shows its confirmation status. For example, spot a different Cutoff value.
-4. Choose Load locally to validate the patch and adopt known values locally. It sends no MIDI. Missing values stay unchanged and without a patch reference.
+4. Choose Load to validate the patch and adopt its known values. Missing values stay unchanged and without a patch reference. The product build sends no MIDI. Only an acceptance build asks whether to transfer the patch to the TB-3 and then verifies it by reading it back.
 
 ## patch-metadata
 
