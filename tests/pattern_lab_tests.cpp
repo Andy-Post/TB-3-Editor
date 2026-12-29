@@ -722,6 +722,72 @@ void controllerTests() {
         std::filesystem::remove_all(root);
     });
 
+    run("UX-007 F-02: partial BPM input never slows or stops the running TB-3 clock", [] {
+        const auto root = freshDir("ux007-f02-bpm");
+        EngineRig rig;
+        rig.connect();
+        Controller c(rig.engine, rig.transport, root, 2);
+        c.setHardwarePlaybackReleased(true);
+        ScriptedView view(c);
+        view.send("hello", obj({{"side", "web"}, {"maxVersion", 1}}));
+        const auto save = [&](double tempo) {
+            auto a = noteDto("source-a", {36, 38, 40, 41});
+            a.getDynamicObject()->setProperty("tempo", tempo);
+            const auto reply = view.send("savePattern", obj({{"pattern", a}, {"slot", "A"}}));
+            require(reply["ok"].equals(true), "savePattern refused: " + json(reply).toStdString());
+        };
+        save(125.0);
+        c.setPlaybackSource("TB3");
+        const auto start = rig.transport.sent().size();
+        c.play();
+        require(c.hardwareClockRunning(), "TB-3 clock did not start");
+        // What the BPM field delivered while "139" was typed over "125": 1 -> 13 -> 139. At 1 BPM the
+        // next F8 would be due after 2.5 s, at 13 BPM after 192 ms: the TB-3 shows "---" and stops.
+        for (const double partial : {1.0, 13.0}) {
+            save(partial);
+            const auto before = rig.transport.sent().size();
+            std::this_thread::sleep_for(std::chrono::milliseconds(400));
+            const auto clocks = rig.transport.sent().size() - before; // 125 BPM: about 20
+            require(clocks >= 10, "partial tempo " + std::to_string(partial) + " starved the clock: "
+                                      + std::to_string(clocks) + " F8 in 400 ms");
+        }
+        save(300.0);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        const auto before = rig.transport.sent().size();
+        std::this_thread::sleep_for(std::chrono::milliseconds(400));
+        require(rig.transport.sent().size() - before >= 30, "a complete tempo was not taken over by the running clock");
+        const auto all = rig.transport.sent();
+        require(c.playing() && std::count(all.begin() + static_cast<std::ptrdiff_t>(start), all.end(), Bytes {0xfa}) == 1
+                    && std::count(all.begin() + static_cast<std::ptrdiff_t>(start), all.end(), Bytes {0xfc}) == 0,
+                "BPM input stopped or restarted the transport");
+        c.stop();
+        std::filesystem::remove_all(root);
+    });
+
+    run("UX-007 F-02: partial BPM input keeps the tempo of a playing software pattern", [] {
+        const auto root = freshDir("ux007-f02-software");
+        EngineRig rig;
+        rig.connect();
+        Controller c(rig.engine, rig.transport, root, 2);
+        c.setHardwarePlaybackReleased(true);
+        ScriptedView view(c);
+        view.send("hello", obj({{"side", "web"}, {"maxVersion", 1}}));
+        const auto save = [&](double tempo) {
+            auto a = noteDto("source-a", {36, 38, 40, 41});
+            a.getDynamicObject()->setProperty("tempo", tempo);
+            view.send("savePattern", obj({{"pattern", a}, {"slot", "A"}}));
+        };
+        save(120.0); // 4 steps = 500 ms per loop
+        const auto t0 = Clock::now();
+        c.play(t0);
+        save(1.0);
+        for (int ms = 0; ms <= 1900; ms += 10) c.tick(t0 + std::chrono::milliseconds(ms));
+        require(c.player().notesOn() == 16, "partial tempo reached the playing pattern: "
+                                                + std::to_string(c.player().notesOn()) + " notes instead of 16");
+        c.stop();
+        std::filesystem::remove_all(root);
+    });
+
     run("U2-FIX2/transport: FA + independent 24 PPQN clock, global tempo and safe stop paths", [] {
         const auto root = freshDir("u2-fix2-hardware-transport");
         EngineRig rig;

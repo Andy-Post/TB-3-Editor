@@ -158,6 +158,7 @@ juce::var Controller::handle(const juce::String& type, const juce::var& payload)
         playbackSlot_ = slot;
         playbackSource_ = nextPlaybackSource;
         stateDelivered_ = true;
+        activeTempo_ = transportTempo();
         player_.updatePattern(playerPattern());
         if (hardwarePlaying_) hardwareClock_.setTempo(transportTempo());
         if (removedSelectedCandidate) report(u8("Kandidat B entfernt \xC2\xB7 Wiedergabequelle A"), false);
@@ -188,7 +189,9 @@ juce::var Controller::handle(const juce::String& type, const juce::var& payload)
 }
 
 double Controller::transportTempo() const {
-    return static_cast<double>(playbackDto_.getProperty("tempo", 120.0));
+    constexpr double fieldMin = 40.0, fieldMax = 300.0;
+    const auto tempo = static_cast<double>(playbackDto_.getProperty("tempo", 120.0));
+    return playing() && (tempo < fieldMin || tempo > fieldMax) ? activeTempo_ : tempo;
 }
 
 juce::var Controller::selectedPattern() const {
@@ -212,6 +215,7 @@ void Controller::setPlaybackSource(const juce::String& source) {
     if (source != "TB3") {
         playbackSlot_ = source;
         playbackDto_ = selectedPattern();
+        activeTempo_ = transportTempo();
         player_.updatePattern(playerPattern());
     }
     try {
@@ -251,6 +255,8 @@ void Controller::play(Clock::time_point now) {
         return;
     }
     if (!diagnosticsMode_) player_.setHardwarePlaybackReleased(true);
+    if (playbackSource_ != "TB3") playbackDto_ = selectedPattern();
+    activeTempo_ = transportTempo();
     if (playbackSource_ == "TB3") {
         if (const auto refusal = engine_.beginPatternPlayback()) {
             if (!diagnosticsMode_) player_.setHardwarePlaybackReleased(false);
@@ -282,7 +288,6 @@ void Controller::play(Clock::time_point now) {
         emitPlaybackState();
         return;
     }
-    playbackDto_ = selectedPattern();
     const auto outcome = player_.play(playerPattern(), now);
     if (!diagnosticsMode_ && !outcome.started && !player_.cleanupPending()) player_.setHardwarePlaybackReleased(false);
     if (outcome.started)
@@ -758,6 +763,7 @@ tb3::pattern::PatternData Controller::playerPattern() const {
     // virtual time of one fixed reference tempo, so A and B (and a loop-boundary swap) stay
     // phase-locked whatever their stored tempo is. The external tempo only moves the ticks.
     if (clockSource_ == ClockSource::External) pattern.tempoBpm = 120.0;
+    else if (playbackDto_.hasProperty("tempo")) pattern.tempoBpm = transportTempo();
     return pattern;
 }
 

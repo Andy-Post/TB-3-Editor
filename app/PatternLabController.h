@@ -149,6 +149,8 @@ private:
     void afterReceive();
     void stopHardware(tb3::pattern::StopReason reason, bool allSoundOff = false);
     void finishRecordingTest(tb3::pattern::StopReason reason, bool failed);
+    // The tempo in use. While playing, a stored tempo outside the BPM field's range is a partly typed
+    // value ("1", "13" on the way to "139") and the active tempo is kept (F-02).
     [[nodiscard]] double transportTempo() const;
     [[nodiscard]] tb3::pattern::PatternData playerPattern() const;
     [[nodiscard]] Clock::time_point virtualTime(std::int64_t ticks) const;
@@ -173,6 +175,7 @@ private:
     juce::var playbackDto_;
     juce::String playbackSlot_ { "A" };
     juce::String playbackSource_ { "A" };
+    double activeTempo_ { 120.0 };
     bool hardwarePlaying_ { false };
     bool recordingTestActive_ { false };
     std::uint64_t recordingSkippedLateAtStart_ { 0 };
