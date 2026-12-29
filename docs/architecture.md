@@ -21,6 +21,8 @@ Während Pattern-Playback sind Receive, Read all readable und manuelle allgemein
 
 ## Lokale Dateipfade
 
+`PatternStore` trennt die A/B-Recovery (`tb3-pattern-project` Version 2 in `current/previous.tb3pattern`) von benannten Einzel-Pattern-Dateien (`tb3-pattern` Version 1). Letztere enthalten genau ein vollständiges DTO samt kompatiblen unbekannten Feldern und Herkunftsslot. `PatternLabController::saveNamedPattern` schreibt atomar ohne Pattern-/Playback-Mutation; `loadNamedPattern` validiert und speichert den neuen Arbeitsstand, bevor nur das ausdrücklich gewählte A oder B ersetzt und an die WebView übergeben wird. Die Dateizuordnung ist sitzungsbezogen. Die UI bestätigt Datei-Replace und das Ersetzen eines belegten Arbeitsbereichs getrennt; kein Pfad ruft Engine- oder Transport-Sends auf.
+
 Die Step-Anleitung und der PRM-Export sind getrennt. Die Anleitung validiert das aktuelle A/B und schreibt ohne Backup nur eine Markdown-Datei. Der PRM-Export validiert alle 64 Backup-Dateien samt Hashes, Zielslot und neuem leerem Ausgabeordner, erhält die geprüfte Zielvorlage und schreibt nur PRM und Manifest. Beide Pfade besitzen keine MIDI-Ausgabe.
 
 Die Library trennt markierten `LibraryEntry`, Arbeitsreferenz und lokalen Engine-Arbeitszustand. Neue Dateien erhalten namensunabhängige IDs und werden no-clobber atomar angelegt. Replace verlangt den erwarteten Digest, sichert Originalbytes unter `Library/Trash` und prüft den Digest unmittelbar vor dem atomaren Commit erneut. Metadatenupdates erhalten das übrige JSON-Dokument; Papierkorb und Restore bewegen Originalbytes. Diese Dateiaktionen besitzen keinen MIDI-Transport.

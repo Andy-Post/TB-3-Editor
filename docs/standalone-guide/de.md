@@ -387,7 +387,7 @@ Pattern- oder Projekt-JSON laden
 
 1. Wähle LOAD und eine .apl.json oder .apl-project.json.
 2. Prüfe Quelle A im Raster. Wenn du ein Projekt geöffnet hast, stehen gegebenenfalls auch frühere Versionen im Verlauf bereit.
-3. Sichere bei Bedarf den nativen Arbeitsstand current.tb3pattern. Version 2 speichert A/B, ausgewählten Slot und Quelle, Tempo und Generatorparameter. Version 1 bleibt lesbar.
+3. Für eine benannte Datei wähle im nativen A/B-Feld das Ziel und nutze Pattern Save As… oder Pattern Load…. Save aktualisiert die zugeordnete Datei nach Bestätigung; Load ersetzt einen belegten Arbeitsbereich nur nach Bestätigung und lässt Gegenpattern, Wiedergabe und KEEP-Kontext unverändert. Diese lokalen Aktionen senden kein MIDI/SysEx. Sichere bei Bedarf zusätzlich den nativen Arbeitsstand current.tb3pattern. Version 2 speichert A/B, ausgewählten Slot und Quelle, Tempo und Generatorparameter. Version 1 bleibt lesbar. Benannte .tb3pattern-Dateien sind davon, von Sound-Presets, SMF/PRM und Hardwaretransfer getrennt.
 
 ### notes
 

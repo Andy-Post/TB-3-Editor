@@ -435,11 +435,145 @@ void storeTests() {
                 "invalid candidate damaged the saved project");
         std::filesystem::remove_all(root);
     });
+
+    run("UX-006/store: named A/B files roundtrip every DTO field without recovery state", [] {
+        const auto root = freshDir("named-store-roundtrip");
+        PatternStore store(root / "PatternLab");
+        auto a = dto(17, 64, 137.25);
+        a.getDynamicObject()->setProperty("stepsPerBeat", 3);
+        a["meta"].getDynamicObject()->setProperty("name", juce::String::fromUTF8("A – vollständig"));
+        for (int i = 0; i < 64; ++i) {
+            auto* step = a["steps"][i].getDynamicObject();
+            step->setProperty("e", i % 3 == 0 ? "n" : i % 3 == 1 ? "t" : "r");
+            step->setProperty("p", (127 - i) % 128);
+            step->setProperty("a", i % 2 == 0);
+            step->setProperty("s", i % 5 == 0);
+        }
+        auto b = dto(23, 1, 40.5);
+        b.getDynamicObject()->setProperty("stepsPerBeat", 16);
+        b["steps"][0].getDynamicObject()->setProperty("a", false);
+        b["steps"][0].getDynamicObject()->setProperty("s", true);
+        const auto aPath = root / "named" / "A – full.tb3pattern";
+        const auto bPath = root / "named" / "B.tb3pattern";
+        store.saveNamed(aPath, a, "A", false);
+        store.saveNamed(bPath, b, "B", false);
+        const auto loadedA = store.loadNamed(aPath);
+        const auto loadedB = store.loadNamed(bPath);
+        require(loadedA.slot == "A" && loadedB.slot == "B", "named slots changed");
+        require(json(loadedA.dto) == json(a) && json(loadedB.dto) == json(b), "named DTO roundtrip was lossy");
+        require(loadedA.dto["length"].equals(64) && loadedA.dto["stepsPerBeat"].equals(3)
+                    && loadedA.dto["tempo"].equals(137.25) && loadedA.dto["ext"]["futureField"] == "kept",
+                "length, grid, tempo or extension data changed");
+        for (int i = 0; i < 64; ++i) {
+            require(json(loadedA.dto["steps"][i]) == json(a["steps"][i]), "step event/pitch/accent/slide changed at " + std::to_string(i));
+        }
+        const auto document = parse(PatternStore::encodeNamed(a, "A"));
+        require(document["format"] == "tb3-pattern" && document["version"].equals(1)
+                    && !document.hasProperty("candidatePattern") && !document.hasProperty("source")
+                    && document.hasProperty("slot"),
+                "named envelope is not the versioned single-pattern format");
+        require(!std::filesystem::exists(store.currentPath()) && !std::filesystem::exists(store.previousPath())
+                    && !std::filesystem::exists(root / "Library"),
+                "named save touched recovery or sound presets");
+        std::filesystem::remove_all(root);
+    });
+
+    run("UX-006/store: no-clobber, confirmed atomic replace and strict named-file validation", [] {
+        const auto root = freshDir("named-store-overwrite");
+        PatternStore store(root);
+        const auto path = root / "one.tb3pattern";
+        store.saveNamed(path, dto(1), "A", false);
+        bool refused = false;
+        try { store.saveNamed(path, dto(2), "A", false); } catch (const std::runtime_error&) { refused = true; }
+        require(refused && store.loadNamed(path).dto["generator"]["seed"].equals(1), "unconfirmed overwrite changed the file");
+        store.setFaultInjectorForTesting([](tb3::library::SaveStage stage) { return stage != tb3::library::SaveStage::Replace; });
+        bool failed = false;
+        try { store.saveNamed(path, dto(3), "A", true); } catch (const tb3::library::SaveError&) { failed = true; }
+        require(failed && store.loadNamed(path).dto["generator"]["seed"].equals(1), "failed replace damaged the named file");
+        store.setFaultInjectorForTesting({});
+        store.saveNamed(path, dto(4), "A", true);
+        require(store.loadNamed(path).dto["generator"]["seed"].equals(4), "confirmed replace did not commit");
+        for (const auto* invalid : {
+                 R"({"format":"tb3-pattern","version":2,"slot":"A","pattern":{}})",
+                 R"({"format":"tb3-pattern","version":1,"slot":"C","pattern":{}})",
+                 R"({"format":"tb3-pattern-project","version":2,"pattern":{}})"}) {
+            bool rejected = false;
+            try { (void)PatternStore::decodeNamed(juce::String(invalid)); } catch (const std::runtime_error&) { rejected = true; }
+            require(rejected, std::string("invalid named document accepted: ") + invalid);
+        }
+        std::filesystem::remove_all(root);
+    });
 }
 
 // ---------------------------------------------------------------- controller
 
 void controllerTests() {
+    run("UX-006/controller: A/B named save/load are lossless, independent and send zero MIDI", [] {
+        const auto root = freshDir("named-controller");
+        EngineRig rig;
+        rig.connect();
+        Controller c(rig.engine, rig.transport, root / "PatternLab", 2);
+        ScriptedView view(c);
+        view.send("hello", obj({{"side", "web"}, {"maxVersion", 1}}));
+        const auto originalA = dto(51, 16, 121.5);
+        const auto originalB = dto(52, 12, 132.0);
+        const auto changedA = dto(61, 8, 141.0);
+        const auto changedB = dto(62, 20, 142.0);
+        require(view.send("savePattern", obj({{"pattern", originalA}, {"candidatePattern", originalB}, {"slot", "B"}}))["ok"].equals(true),
+                "initial A/B setup failed");
+        const auto aPath = root / "A-name.tb3pattern";
+        const auto bPath = root / "B-name.tb3pattern";
+        const auto recoveryFile = juce::File(juce::String(c.store().currentPath().wstring().c_str()));
+        const auto recoveryBefore = recoveryFile.loadFileAsString();
+        const auto before = rig.transport.sent().size();
+        require(c.saveNamedPattern("A", aPath, false) && c.saveNamedPattern("B", bPath, false),
+                "named saves failed: " + c.lastStatus().text.toStdString());
+        require(json(PatternStore(root).loadNamed(aPath).dto) == json(originalA)
+                    && json(PatternStore(root).loadNamed(bPath).dto) == json(originalB),
+                "controller did not save the complete selected DTOs");
+        require(c.namedPatternPath("A") == aPath && c.namedPatternPath("B") == bPath, "Save As references missing");
+        require(recoveryFile.loadFileAsString() == recoveryBefore, "named save rewrote the recovery project");
+        require(c.playbackSource() == "B" && c.playbackSlot() == "B", "named save changed playback selection");
+
+        require(view.send("savePattern", obj({{"pattern", changedA}, {"candidatePattern", changedB}, {"slot", "B"}}))["ok"].equals(true),
+                "A/B edit setup failed");
+        require(!c.loadNamedPattern(aPath, "A", false), "cancelled Load replaced A");
+        require(json(c.patternDto()) == json(changedA) && json(c.candidatePatternDto()) == json(changedB),
+                "cancelled Load changed working patterns");
+        require(c.loadNamedPattern(aPath, "A", true), "confirmed A load failed: " + c.lastStatus().text.toStdString());
+        require(json(c.patternDto()) == json(originalA) && json(c.candidatePatternDto()) == json(changedB)
+                    && c.playbackSource() == "B" && json(c.playbackPatternDto()) == json(changedB),
+                "A load changed B, playback selection or KEEP-independent candidate state");
+        require(json(view.lastOf("loadPattern")["payload"]["pattern"]) == json(originalA)
+                    && json(view.lastOf("loadPattern")["payload"]["candidatePattern"]) == json(changedB)
+                    && view.lastOf("loadPattern")["payload"]["source"] == "B",
+                "WebView did not receive the independent loaded state");
+
+        c.setPlaybackSource("A");
+        require(c.loadNamedPattern(bPath, "B", true), "confirmed B load failed: " + c.lastStatus().text.toStdString());
+        require(json(c.patternDto()) == json(originalA) && json(c.candidatePatternDto()) == json(originalB)
+                    && c.playbackSource() == "A" && json(c.playbackPatternDto()) == json(originalA),
+                "B load changed A or playback selection");
+        const auto recovered = PatternStore(root / "PatternLab").load();
+        require(recovered.status == LoadStatus::Loaded && json(recovered.dto) == json(originalA)
+                    && json(recovered.candidateDto) == json(originalB) && recovered.playbackSource == "A",
+                "named load did not persist the complete independent A/B state");
+        require(!c.saveNamedPattern("A", aPath, false) && json(PatternStore(root).loadNamed(aPath).dto) == json(originalA),
+                "controller Save bypassed overwrite consent");
+
+        const auto broken = root / "broken.tb3pattern";
+        { std::ofstream out(broken, std::ios::binary); out << "{"; }
+        const auto beforeFailureA = json(c.patternDto());
+        const auto beforeFailureB = json(c.candidatePatternDto());
+        require(!c.loadNamedPattern(broken, "A", true) && !c.loadNamedPattern(c.store().currentPath(), "A", true),
+                "corrupt or recovery file was accepted as a named pattern");
+        require(json(c.patternDto()) == beforeFailureA && json(c.candidatePatternDto()) == beforeFailureB,
+                "failed named load partially replaced the working state");
+        require(rig.transport.sent().size() == before, "named save/load emitted MIDI or SysEx");
+        require(!std::filesystem::exists(root / "Library"), "named pattern actions touched sound presets");
+        std::filesystem::remove_all(root);
+    });
+
     run("I1/function chain: generate -> vary -> save -> close -> reopen -> same pattern/params -> SMF out -> SMF in -> preview -> stop", [] {
         const auto root = freshDir("chain");
         EngineRig rig;

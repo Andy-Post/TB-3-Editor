@@ -105,6 +105,9 @@ PatternLabComponent::PatternLabComponent(tb3::patternlab::Controller& controller
     directTransferButton_.setButtonText(u8("Aktuellen Slot lesen\xE2\x80\xA6"));
     probeReadButton_.setButtonText(u8("Slot-34-RQ1"));
     probeWriteButton_.setButtonText(u8("Pitch-DT1\xE2\x80\xA6"));
+    patternSlot_.addItem("A", 1);
+    patternSlot_.addItem("B", 2);
+    patternSlot_.setSelectedId(1, juce::dontSendNotification);
     transferSource_.addItem("A", 1);
     transferSource_.addItem("B", 2);
     transferSource_.setSelectedId(1, juce::dontSendNotification);
@@ -113,6 +116,7 @@ PatternLabComponent::PatternLabComponent(tb3::patternlab::Controller& controller
                                     + " (" + juce::String(slot) + ")", slot);
     transferTarget_.setSelectedId(34, juce::dontSendNotification);
     for (auto* c : std::initializer_list<juce::Component*> {&playButton_, &stopButton_, &releaseToggle_,
+                                                            &patternSlot_, &savePatternButton_, &savePatternAsButton_, &loadPatternButton_,
                                                             &exportButton_, &importButton_, &reloadButton_, &recordingButton_,
                                                             &transferSource_, &transferTarget_, &stepGuideButton_, &exportPrmButton_, &importPrmButton_,
                                                             &directTransferButton_, &probeReadButton_, &probeWriteButton_, &status_, &unavailable_})
@@ -137,6 +141,10 @@ PatternLabComponent::PatternLabComponent(tb3::patternlab::Controller& controller
     };
     playButton_.onClick = [this] { controller_.play(); refreshControls(); };
     stopButton_.onClick = [this] { controller_.stop(); refreshControls(); };
+    savePatternButton_.onClick = [this] { savePattern(); };
+    savePatternAsButton_.onClick = [this] { choosePatternSaveAs(); };
+    loadPatternButton_.onClick = [this] { choosePatternLoad(); };
+    patternSlot_.onChange = [this] { refreshControls(); };
     exportButton_.onClick = [this] { chooseExport(); };
     importButton_.onClick = [this] { chooseImport(); };
     reloadButton_.onClick = [this] { recreateView(); };
@@ -151,6 +159,9 @@ PatternLabComponent::PatternLabComponent(tb3::patternlab::Controller& controller
     };
     probeReadButton_.onClick = [this] { controller_.requestPitchProbeRead(); refreshControls(); };
     probeWriteButton_.onClick = [this] { askToConfirmPitchProbe(); };
+    patternSlot_.setTooltip(u8("Ziel für Pattern Save/Save As/Load; unabhängig von Wiedergabequelle, KEEP und Hardware-Transfer"));
+    savePatternAsButton_.setTooltip(u8("Speichert nur das gewählte Pattern A/B vollständig als neue .tb3pattern-Datei; kein Sound-Preset und kein MIDI-Zugriff"));
+    loadPatternButton_.setTooltip(u8("Lädt eine benannte .tb3pattern-Datei nach A/B; ersetzt einen belegten Arbeitsbereich erst nach Bestätigung"));
     transferSource_.setTooltip(u8("Quelle für Anleitung, PRM-Export und SysEx bzw. Ziel für PRM-Import; unabhängig von der Wiedergabequelle"));
     transferTarget_.setTooltip(u8("Zielslot für Anleitung, PRM-Export und SysEx; für SysEx muss er auch aktuell an der TB-3 ausgewählt sein"));
     stepGuideButton_.setTooltip(u8("Speichert nur STEP-GUIDE.md direkt aus A/B; kein Backup, kein PRM-Export und kein MIDI-Zugriff"));
@@ -381,6 +392,80 @@ void PatternLabComponent::askToConfirmPitchProbe() {
     });
 }
 
+juce::String PatternLabComponent::selectedPatternSlot() const {
+    return patternSlot_.getSelectedId() == 2 ? "B" : "A";
+}
+
+void PatternLabComponent::savePattern() {
+    const auto slot = selectedPatternSlot();
+    const auto path = controller_.namedPatternPath(slot);
+    if (path.empty()) {
+        choosePatternSaveAs();
+        return;
+    }
+    const auto target = juce::File(juce::String(path.wstring().c_str()));
+    const auto options = juce::MessageBoxOptions::makeOptionsOkCancel(
+        juce::MessageBoxIconType::WarningIcon, u8("Pattern Save: Datei ersetzen?"),
+        u8("Save ersetzt die bestehende Pattern-Datei mit dem aktuellen Inhalt von ") + slot + ":\n"
+            + target.getFullPathName()
+            + u8("\n\nSave As erstellt stattdessen eine andere Datei. Kein Sound-Preset, keine Recovery-Datei und kein MIDI-/SysEx-Zugriff."),
+        u8("Ersetzen"), u8("Abbrechen"), this);
+    juce::AlertWindow::showAsync(options, [safe = juce::Component::SafePointer<PatternLabComponent>(this), slot, path](int result) {
+        if (safe == nullptr || result != 1) return;
+        safe->controller_.saveNamedPattern(slot, path, true);
+        safe->refreshControls();
+    });
+}
+
+void PatternLabComponent::choosePatternSaveAs() {
+    const auto slot = selectedPatternSlot();
+    const auto associated = controller_.namedPatternPath(slot);
+    const auto initial = associated.empty()
+        ? juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("Pattern-" + slot + ".tb3pattern")
+        : juce::File(juce::String(associated.wstring().c_str()));
+    chooser_ = std::make_unique<juce::FileChooser>(u8("Pattern ") + slot + u8(" unter neuem Namen speichern"), initial, "*.tb3pattern");
+    chooser_->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                              | juce::FileBrowserComponent::warnAboutOverwriting,
+                          [safe = juce::Component::SafePointer<PatternLabComponent>(this), slot](const juce::FileChooser& chooser) {
+        if (safe == nullptr) return;
+        auto file = chooser.getResult();
+        if (file == juce::File()) return;
+        if (!file.hasFileExtension(".tb3pattern")) file = file.withFileExtension(".tb3pattern");
+        safe->controller_.saveNamedPattern(slot, std::filesystem::path(file.getFullPathName().toWideCharPointer()), file.existsAsFile());
+        safe->refreshControls();
+    });
+}
+
+void PatternLabComponent::choosePatternLoad() {
+    const auto slot = selectedPatternSlot();
+    chooser_ = std::make_unique<juce::FileChooser>(u8("Benanntes Pattern nach ") + slot + " laden",
+                                                   juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), "*.tb3pattern");
+    chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [safe = juce::Component::SafePointer<PatternLabComponent>(this), slot](const juce::FileChooser& chooser) {
+        if (safe == nullptr) return;
+        const auto file = chooser.getResult();
+        if (file == juce::File()) return;
+        const auto path = std::filesystem::path(file.getFullPathName().toWideCharPointer());
+        const bool occupied = slot == "A" ? safe->controller_.hasPattern() : safe->controller_.hasCandidate();
+        if (!occupied) {
+            safe->controller_.loadNamedPattern(path, slot, true);
+            safe->refreshControls();
+            return;
+        }
+        const auto options = juce::MessageBoxOptions::makeOptionsOkCancel(
+            juce::MessageBoxIconType::WarningIcon, u8("Pattern Load: Arbeitsbereich ersetzen?"),
+            u8("Load ersetzt den aktuellen Arbeitsbereich ") + slot + u8(" durch \"") + file.getFileName()
+                + u8("\".\n\nDas jeweils andere Pattern, die Wiedergabequelle und der KEEP-Kontext bleiben unverändert. "
+                     "Die geladene Datei selbst und Sound-Presets werden nicht verändert; es wird kein MIDI/SysEx gesendet."),
+            u8("Nach ") + slot + u8(" laden"), u8("Abbrechen"), safe);
+        juce::AlertWindow::showAsync(options, [safe, path, slot](int result) {
+            if (safe == nullptr) return;
+            safe->controller_.loadNamedPattern(path, slot, result == 1);
+            safe->refreshControls();
+        });
+    });
+}
+
 void PatternLabComponent::chooseStepGuide() {
     const auto source = transferSource_.getSelectedId() == 2 ? juce::String("B") : juce::String("A");
     const int slot = transferTarget_.getSelectedId();
@@ -498,6 +583,15 @@ void PatternLabComponent::refreshControls() {
                            : !releasedForMode ? u8("Gesperrt: erst Hardware-Playback freigeben")
                            : u8("Pattern wiedergeben"));
     stopButton_.setEnabled(playing);
+    const auto fileSlot = selectedPatternSlot();
+    const bool filePatternAvailable = fileSlot == "A" ? controller_.hasPattern() : controller_.hasCandidate();
+    savePatternButton_.setEnabled(filePatternAvailable);
+    savePatternAsButton_.setEnabled(filePatternAvailable);
+    loadPatternButton_.setEnabled(true);
+    const auto namedPath = controller_.namedPatternPath(fileSlot);
+    savePatternButton_.setTooltip(namedPath.empty()
+        ? u8("Noch keine Datei zugeordnet: öffnet Pattern Save As; unabhängig von Wiedergabe und KEEP")
+        : u8("Ersetzt nach Bestätigung nur ") + juce::String(namedPath.wstring().c_str()) + u8(" aus Pattern ") + fileSlot);
     exportButton_.setEnabled(ready && controller_.hasPattern());
     importButton_.setEnabled(ready);
     reloadButton_.setEnabled(controller_.diagnosticsMode() && webViewCompiledIn() && unavailableReason_.isEmpty());
@@ -542,7 +636,8 @@ void PatternLabComponent::resized() {
     // buttons (the narrow bar hid SMF export/import and reload), and the status text
     // has its own row(s) below it instead of whatever was left of the bar.
     struct Item { juce::Component* component; int width; };
-    const std::array<Item, 15> items {{{&playButton_, 60}, {&stopButton_, 60}, {&releaseToggle_, 216},
+    const std::array<Item, 19> items {{{&playButton_, 60}, {&stopButton_, 60}, {&releaseToggle_, 216},
+                                       {&patternSlot_, 52}, {&savePatternButton_, 116}, {&savePatternAsButton_, 142}, {&loadPatternButton_, 122},
                                        {&exportButton_, 150}, {&importButton_, 150}, {&reloadButton_, 160},
                                        {&recordingButton_, 190}, {&transferSource_, 52}, {&transferTarget_, 170},
                                        {&stepGuideButton_, 160}, {&exportPrmButton_, 160}, {&importPrmButton_, 160}, {&directTransferButton_, 190},

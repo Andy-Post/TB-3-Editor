@@ -165,6 +165,10 @@ struct PatternLabProbe {
     static juce::Component& reload(PatternLabComponent& c) { return c.reloadButton_; }
     static juce::TextButton& play(PatternLabComponent& c) { return c.playButton_; }
     static juce::TextButton& stop(PatternLabComponent& c) { return c.stopButton_; }
+    static juce::ComboBox& patternSlot(PatternLabComponent& c) { return c.patternSlot_; }
+    static juce::TextButton& patternSave(PatternLabComponent& c) { return c.savePatternButton_; }
+    static juce::TextButton& patternSaveAs(PatternLabComponent& c) { return c.savePatternAsButton_; }
+    static juce::TextButton& patternLoad(PatternLabComponent& c) { return c.loadPatternButton_; }
     static juce::Component& directTransfer(PatternLabComponent& c) { return c.directTransferButton_; }
     static juce::Component& probeRead(PatternLabComponent& c) { return c.probeReadButton_; }
     static juce::Component& probeWrite(PatternLabComponent& c) { return c.probeWriteButton_; }
@@ -1878,6 +1882,18 @@ void i1PatternLabTabLayoutAndFallback(MainComponent& c) {
     require(MainComponentProbe::patternLabButton(c).getToggleState(), "I1: Pattern Lab nav button not active");
     require(!PatternLabComponent::webViewCompiledIn() && view.unavailableReason().contains("WebView2"),
             "I1: test build must explain the missing WebView: " + view.unavailableReason().toStdString());
+    for (auto* button : {&PatternLabProbe::patternSave(view), &PatternLabProbe::patternSaveAs(view), &PatternLabProbe::patternLoad(view)})
+        require(button->isVisible() && !button->getBounds().isEmpty(), "UX-006: named pattern action is not visible and laid out");
+    require(PatternLabProbe::patternSlot(view).isVisible() && !PatternLabProbe::patternSlot(view).getBounds().isEmpty()
+                && PatternLabProbe::patternSave(view).getButtonText().contains("Save")
+                && PatternLabProbe::patternSaveAs(view).getButtonText().contains("Save As")
+                && PatternLabProbe::patternLoad(view).getButtonText().contains("Load"),
+            "UX-006: Pattern A/B, Save, Save As and Load are not explicit");
+    const auto playbackBefore = MainComponentProbe::patternLab(c).playbackSource();
+    PatternLabProbe::patternSlot(view).setSelectedId(2);
+    require(MainComponentProbe::patternLab(c).playbackSource() == playbackBefore,
+            "UX-006: file target selector changed playback selection");
+    PatternLabProbe::patternSlot(view).setSelectedId(1);
     require(PatternLabProbe::directTransfer(view).isVisible() && !PatternLabProbe::directTransfer(view).getBounds().isEmpty(),
             "released full pattern SysEx transfer is not visible and laid out");
     require(PatternLabProbe::probeRead(view).isVisible() == MainComponentProbe::patternLab(c).diagnosticsMode()

@@ -1,7 +1,7 @@
 #pragma once
 
 // I1: the "Pattern Lab" tab of the real MainComponent. Native toolbar (play,
-// stop, SMF export/import and, in diagnostics mode, the explicit hardware
+// stop, named A/B pattern files, SMF export/import and, in diagnostics mode, the explicit hardware
 // playback switch and reload view) above the generator page in a WebView2 (offline bundle staged
 // next to the .exe as PatternLab/, served by the resource provider only,
 // external navigation blocked). Without WebView2 (runtime missing, or a build
@@ -50,6 +50,10 @@ private:
     void refreshControls();
     void askToReleasePlayback();
     void askToStartRecordingTest();
+    [[nodiscard]] juce::String selectedPatternSlot() const;
+    void savePattern();
+    void choosePatternSaveAs();
+    void choosePatternLoad();
     void chooseExport();
     void chooseImport();
     void chooseStepGuide();
@@ -65,6 +69,10 @@ private:
     juce::TextButton playButton_ {"Play"};
     juce::TextButton stopButton_ {"Stop"};
     juce::ToggleButton releaseToggle_ {"Hardware-Playback freigeben"};
+    juce::ComboBox patternSlot_;
+    juce::TextButton savePatternButton_ {"Pattern Save"};
+    juce::TextButton savePatternAsButton_ {"Pattern Save As…"};
+    juce::TextButton loadPatternButton_ {"Pattern Load…"};
     juce::TextButton exportButton_;
     juce::TextButton importButton_;
     juce::TextButton reloadButton_ {"Ansicht neu laden"};

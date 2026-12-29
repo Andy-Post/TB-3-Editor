@@ -105,6 +105,11 @@ public:
     bool runSelfTestPlaybackCase(const SelfTestLog& log);
     void exportSmf(const juce::File& target, std::function<void(bool)> done = {});
     void importSmf(const juce::File& source, std::function<void(bool)> done = {});
+    // UX-006: local single-pattern files only. The explicit slot is independent of
+    // playback/KEEP; overwrite and confirmed guard file and working-state replacement.
+    bool saveNamedPattern(const juce::String& slot, const std::filesystem::path& target, bool overwrite);
+    bool loadNamedPattern(const std::filesystem::path& source, const juce::String& target, bool confirmed);
+    [[nodiscard]] std::filesystem::path namedPatternPath(const juce::String& slot) const;
     std::string exportStepGuide(const juce::String& source, int slot,
                                 const std::filesystem::path& outputFile);
     tb3::pattern::StepTransferPackage exportPrm(const juce::String& source, int slot,
@@ -162,6 +167,7 @@ private:
     void startRelay();
     void stopRelay();
     [[nodiscard]] juce::var selectedPattern() const;
+    [[nodiscard]] const juce::var& checkedPatternDto(const juce::String& slot) const;
     [[nodiscard]] tb3::pattern::PatternData checkedExportPattern(const juce::String& source) const;
     enum class PendingPatternAction { None, DirectTransfer, PitchProbe };
 
@@ -175,6 +181,7 @@ private:
     juce::var playbackDto_;
     juce::String playbackSlot_ { "A" };
     juce::String playbackSource_ { "A" };
+    std::filesystem::path namedPatternPaths_[2];
     double activeTempo_ { 120.0 };
     bool hardwarePlaying_ { false };
     bool recordingTestActive_ { false };

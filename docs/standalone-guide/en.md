@@ -387,7 +387,7 @@ Open a previously saved bassline or generator project. JSON is simply a file for
 
 1. Choose LOAD and an .apl.json or .apl-project.json file.
 2. Check source A in the grid. If you opened a project, earlier versions may also be available in history.
-3. Back up the native current.tb3pattern when needed. Version 2 stores A/B, selected slot and source, tempo and generator settings. Version 1 remains readable.
+3. For a named file, select its target in the native A/B field and use Pattern Save As… or Pattern Load…. Save updates the associated file after confirmation; Load replaces an occupied working pattern only after confirmation and leaves the counterpart, playback and KEEP context unchanged. These local actions send no MIDI/SysEx. Back up the native current.tb3pattern separately when needed. Version 2 stores A/B, selected slot and source, tempo and generator settings. Version 1 remains readable. Named .tb3pattern files are separate from it, sound presets, SMF/PRM and hardware transfer.
 
 ### notes
 

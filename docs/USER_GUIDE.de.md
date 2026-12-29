@@ -216,7 +216,7 @@ Verwende eine Bassline aus deiner DAW (Musiksoftware) als Ausgangspunkt im Gener
 
 1. Wähle LOAD und eine .apl.json oder .apl-project.json.
 2. Prüfe Quelle A im Raster. Wenn du ein Projekt geöffnet hast, stehen gegebenenfalls auch frühere Versionen im Verlauf bereit.
-3. Sichere bei Bedarf den nativen Arbeitsstand current.tb3pattern. Version 2 speichert A/B, ausgewählten Slot und Quelle, Tempo und Generatorparameter. Version 1 bleibt lesbar.
+3. Für eine benannte Datei wähle im nativen A/B-Feld das Ziel und nutze Pattern Save As… oder Pattern Load…. Save aktualisiert die zugeordnete Datei nach Bestätigung; Load ersetzt einen belegten Arbeitsbereich nur nach Bestätigung und lässt Gegenpattern, Wiedergabe und KEEP-Kontext unverändert. Diese lokalen Aktionen senden kein MIDI/SysEx. Sichere bei Bedarf zusätzlich den nativen Arbeitsstand current.tb3pattern. Version 2 speichert A/B, ausgewählten Slot und Quelle, Tempo und Generatorparameter. Version 1 bleibt lesbar. Benannte .tb3pattern-Dateien sind davon, von Sound-Presets, SMF/PRM und Hardwaretransfer getrennt.
 
 - Generierungsverlauf, Masken und manuelle Undo/Redo-Stapel aus dem nativen Arbeitsstand kommen beim Neustart nicht zurück.
 
@@ -324,7 +324,7 @@ Lass die TB-3 ihre eigenen gespeicherten Patterns zum Tempo des Editors spielen.
 3. Drücke bewusst erneut Start. Die Clock gibt der TB-3 das Tempo von Pattern Lab vor (24 MIDI-Taktimpulse pro Viertelnote, 24 PPQN). Der Status meldet den gesendeten Start als unbestätigt: Prüfe am Gerät, ob es tatsächlich spielt.
 4. Drücke Stop, um Transport und Clock zu beenden. Panic sendet zusätzlich All Sound Off.
 
-- Um stattdessen einer DAW oder einem anderen Taktgeber zu folgen: Device → **Clock-Quelle: Extern**, dessen **Clock-Eingang** wählen, Start drücken (schaltet scharf) und dann den Taktgeber starten. Zum nötigen MIDI-Weg siehe die aktuellen Einschränkungen. Nach Start oder Reconnect gibt es kein automatisches Playback.
+- Der Editor folgt keiner eingehenden DAW-Clock. Nach Start oder Reconnect gibt es kein automatisches Playback.
 
 <a id="task-smf-export"></a>
 
@@ -952,7 +952,7 @@ Vor Bearbeitung oder Playback über Hardware:
 - Das Verhalten auf einem Rechner ohne vorinstallierte WebView2-/VC++-Laufzeit ist ungetestet.
 - Es gibt keine vollständige Geräte-Backup-/Restore-Funktion.
 - Der Fünfblock-Patterntransfer ist nach SYSEX-P6 mit geführtem REALTIME-REC-/Kaltstart-Speichern freigegeben; Hardwarebeleg konkret auf Slot 34, andere Slots nicht einzeln getestet. Keine Pattern-/Tone-Auswahl, Program Change, Firmware oder Reset. TB-3-Transport startet das bereits am Instrument gewählte Pattern ohne Speicherwrite.
-- Externe MIDI Clock kann von jedem physischen oder virtuellen MIDI-Eingang kommen: von einem Gerät wie MX-1 oder TR-8 über USB (unter Windows mit Herstellertreiber) oder von einer DAW auf demselben Rechner über ein virtuelles Kabel (Windows: z. B. loopMIDI, optional; macOS, ungetestet: der integrierte IAC-Treiber, im Audio-MIDI-Setup aktivieren). Der Editor installiert nichts davon.
+- Pattern Lab A/B folgt keiner eingehenden MIDI Clock. Ausgehende `FA`/`F8`/`FC` existieren nur für die Quelle TB-3-interner-Sequencer und verlangen AUTO.
 - Aktuelle A- und B-Werte bleiben erhalten, Generierungshistory, Masken und manuelle Undo-/Redo-Stapel dagegen nicht.
 - Direkte Zellbearbeitung und `B aus A anlegen` existieren; Ein-Klick-Leerpattern nicht. Neuinterpretation/Fremd sind experimentell und ignorieren Masken.
 - Der eingebettete SMF-Export schreibt immer Quelle A, nicht das zur Wiedergabe gewählte B.
