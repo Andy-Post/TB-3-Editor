@@ -735,7 +735,7 @@ void writeFileAtomically(const std::filesystem::path& target, const std::string&
 }
 
 void writeFileNoClobber(const std::filesystem::path& target, const std::string& content,
-                        const SaveFaultInjector& faultInjector, const CommitObserver& commitObserver = {}) {
+                        const SaveFaultInjector& faultInjector, const CommitObserver& commitObserver) {
     writeFileImpl(target, content, faultInjector, false, commitObserver);
 }
 

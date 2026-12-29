@@ -275,6 +275,12 @@ The Extended VCF Cutoff/Resonance values are stored patch values and are not the
 - Global Start/Stop and separate Panic are available on every editor tab. Regular shutdown attempts to deliver cleanup messages before closing ports.
 - No SysEx, RQ1/DT1, Program Change or internal pattern-memory write is permitted on the pattern-message path.
 
+### Named pattern files
+
+- **Pattern Save**, **Pattern Save As…** and **Pattern Load…** use their own A/B target selector, independent of playback source, KEEP and transfer selection. Save As chooses a file and associates it for the session; Save replaces it only after naming and confirming that target, and opens Save As when no association exists. After any extension normalization, Save As requires separate confirmation naming the complete final path.
+- A `.tb3pattern` file has a versioned `format: "tb3-pattern", version: 1` envelope, its source slot and exactly one complete `apl-pattern` DTO. All musical data, tempo/grid and compatible unknown DTO fields survive. Writes are atomic; an existing target requires explicit replacement consent.
+- Load validates the complete document before any mutation and confirms replacement of an occupied A/B working pattern. The counterpart, playback source and KEEP context remain unchanged. Named files, sound presets, `current/previous.tb3pattern` recovery, SMF/PRM import/export and hardware SysEx are separate paths; pattern-file actions send no MIDI/SysEx. File associations are session-only and are not recovery references.
+
 ### Step guide and local PRM processing
 
 - **Step-Anleitung…** creates a Markdown step list directly from the currently selected A/B for manual STEP REC entry. No backup is required; no PRM/manifest files and no MIDI output are produced.

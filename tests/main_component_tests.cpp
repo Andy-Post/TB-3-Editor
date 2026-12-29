@@ -165,6 +165,16 @@ struct PatternLabProbe {
     static juce::Component& reload(PatternLabComponent& c) { return c.reloadButton_; }
     static juce::TextButton& play(PatternLabComponent& c) { return c.playButton_; }
     static juce::TextButton& stop(PatternLabComponent& c) { return c.stopButton_; }
+    static juce::ComboBox& patternSlot(PatternLabComponent& c) { return c.patternSlot_; }
+    static juce::TextButton& patternSave(PatternLabComponent& c) { return c.savePatternButton_; }
+    static juce::TextButton& patternSaveAs(PatternLabComponent& c) { return c.savePatternAsButton_; }
+    static juce::TextButton& patternLoad(PatternLabComponent& c) { return c.loadPatternButton_; }
+    static void completePatternSaveAs(PatternLabComponent& c, const juce::String& slot, const juce::File& file) {
+        c.completePatternSaveAs(slot, file);
+    }
+    static void setAlertHandler(PatternLabComponent& c, PatternLabComponent::AlertFunction handler) {
+        c.showAlert_ = std::move(handler);
+    }
     static juce::Component& directTransfer(PatternLabComponent& c) { return c.directTransferButton_; }
     static juce::Component& probeRead(PatternLabComponent& c) { return c.probeReadButton_; }
     static juce::Component& probeWrite(PatternLabComponent& c) { return c.probeWriteButton_; }
@@ -1878,6 +1888,18 @@ void i1PatternLabTabLayoutAndFallback(MainComponent& c) {
     require(MainComponentProbe::patternLabButton(c).getToggleState(), "I1: Pattern Lab nav button not active");
     require(!PatternLabComponent::webViewCompiledIn() && view.unavailableReason().contains("WebView2"),
             "I1: test build must explain the missing WebView: " + view.unavailableReason().toStdString());
+    for (auto* button : {&PatternLabProbe::patternSave(view), &PatternLabProbe::patternSaveAs(view), &PatternLabProbe::patternLoad(view)})
+        require(button->isVisible() && !button->getBounds().isEmpty(), "UX-006: named pattern action is not visible and laid out");
+    require(PatternLabProbe::patternSlot(view).isVisible() && !PatternLabProbe::patternSlot(view).getBounds().isEmpty()
+                && PatternLabProbe::patternSave(view).getButtonText() == "Pattern Save"
+                && PatternLabProbe::patternSaveAs(view).getButtonText() == juce::String::fromUTF8("Pattern Save As\xE2\x80\xA6")
+                && PatternLabProbe::patternLoad(view).getButtonText() == juce::String::fromUTF8("Pattern Load\xE2\x80\xA6"),
+            "UX-006: Pattern A/B, Save, Save As and Load are not explicit");
+    const auto playbackBefore = MainComponentProbe::patternLab(c).playbackSource();
+    PatternLabProbe::patternSlot(view).setSelectedId(2);
+    require(MainComponentProbe::patternLab(c).playbackSource() == playbackBefore,
+            "UX-006: file target selector changed playback selection");
+    PatternLabProbe::patternSlot(view).setSelectedId(1);
     require(PatternLabProbe::directTransfer(view).isVisible() && !PatternLabProbe::directTransfer(view).getBounds().isEmpty(),
             "released full pattern SysEx transfer is not visible and laid out");
     require(PatternLabProbe::probeRead(view).isVisible() == MainComponentProbe::patternLab(c).diagnosticsMode()
@@ -1894,6 +1916,56 @@ void i1PatternLabTabLayoutAndFallback(MainComponent& c) {
     MainComponentProbe::showPerformance(c);
     require(!view.isVisible(), "I1: Pattern Lab still visible on another view");
     std::cout << "PASS I1 Pattern Lab tab is laid out at 1280/900/720 and explains a missing WebView\n";
+}
+
+void ux006SaveAsConfirmsFinalNormalizedPath(MainComponent& c) {
+    auto& lab = MainComponentProbe::patternLab(c);
+    auto& view = MainComponentProbe::patternLabView(c);
+    I1Page page(lab);
+    page.send("hello", i1Object({{"side", "web"}, {"maxVersion", 1}}));
+    require(page.send("savePattern", i1Object({{"pattern", i1Dto(71)}}))["ok"].equals(true), "UX-006 review setup failed");
+    const auto root = lab.store().directory().parent_path() / "save-as-final-path";
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root);
+    const auto finalPath = root / "existing.tb3pattern";
+    const auto otherPath = root / "other.tb3pattern";
+    require(lab.saveNamedPattern("A", finalPath, false) && lab.saveNamedPattern("A", otherPath, false),
+            "UX-006 review could not create initial files");
+    require(page.send("savePattern", i1Object({{"pattern", i1Dto(72)}}))["ok"].equals(true), "UX-006 review edit failed");
+    const auto finalFile = juce::File(juce::String(finalPath.wstring().c_str()));
+    const auto before = finalFile.loadFileAsString();
+    int prompts = 0;
+    juce::String promptText;
+    std::function<void(int)> answer;
+    PatternLabProbe::setAlertHandler(view, [&](const juce::MessageBoxOptions& options, std::function<void(int)> callback) {
+        ++prompts;
+        promptText = options.getMessage();
+        answer = std::move(callback);
+    });
+
+    PatternLabProbe::completePatternSaveAs(view, "A", juce::File(juce::String((root / "existing").wstring().c_str())));
+    require(prompts == 1 && promptText.contains(finalFile.getFullPathName()) && answer,
+            "UX-006 review: confirmation does not name the normalized final path");
+    require(finalFile.loadFileAsString() == before && lab.namedPatternPath("A") == otherPath,
+            "UX-006 review: Save As wrote before final-path confirmation");
+    answer(0);
+    require(finalFile.loadFileAsString() == before && lab.namedPatternPath("A") == otherPath,
+            "UX-006 review: cancelled final-path confirmation changed the file or association");
+
+    PatternLabProbe::completePatternSaveAs(view, "A", juce::File(juce::String((root / "existing").wstring().c_str())));
+    require(prompts == 2 && answer, "UX-006 review: second confirmation missing");
+    answer(1);
+    require(lab.store().loadNamed(finalPath).dto["generator"]["seed"].equals(72)
+                && lab.namedPatternPath("A") == finalPath,
+            "UX-006 review: confirmed final path did not receive the current pattern");
+    PatternLabProbe::completePatternSaveAs(view, "A", juce::File(juce::String((root / "fresh").wstring().c_str())));
+    require(prompts == 2 && lab.store().loadNamed(root / "fresh.tb3pattern").dto["generator"]["seed"].equals(72),
+            "UX-006 review: a new normalized path was not written without an overwrite prompt");
+
+    PatternLabProbe::setAlertHandler(view, {});
+    lab.detachView(page.id);
+    std::filesystem::remove_all(root);
+    std::cout << "PASS UX-006 Save As confirms the final normalized path, cancel and replace\n";
 }
 
 void i1PlaybackLockedIsZeroBytes(MainComponent& c) {
@@ -2689,6 +2761,7 @@ int main(int argc, char** argv) {
             r08PartialLoadLeavesNoDirtyDot(component);
             f12ControlTypesFollowThePresentation(component);
             i1PatternLabTabLayoutAndFallback(component);
+            ux006SaveAsConfirmsFinalNormalizedPath(component);
             i1PlaybackLockedIsZeroBytes(component);
             i1TabSwitchKeepsOneListener(component);
             s1GlobalTransportAndDiagnosticsDuringPlayback(component);

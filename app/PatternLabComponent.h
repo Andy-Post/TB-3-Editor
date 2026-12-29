@@ -1,7 +1,7 @@
 #pragma once
 
 // I1: the "Pattern Lab" tab of the real MainComponent. Native toolbar (play,
-// stop, SMF export/import and, in diagnostics mode, the explicit hardware
+// stop, named A/B pattern files, SMF export/import and, in diagnostics mode, the explicit hardware
 // playback switch and reload view) above the generator page in a WebView2 (offline bundle staged
 // next to the .exe as PatternLab/, served by the resource provider only,
 // external navigation blocked). Without WebView2 (runtime missing, or a build
@@ -50,6 +50,11 @@ private:
     void refreshControls();
     void askToReleasePlayback();
     void askToStartRecordingTest();
+    [[nodiscard]] juce::String selectedPatternSlot() const;
+    void savePattern();
+    void choosePatternSaveAs();
+    void completePatternSaveAs(const juce::String& slot, juce::File file);
+    void choosePatternLoad();
     void chooseExport();
     void chooseImport();
     void chooseStepGuide();
@@ -61,10 +66,16 @@ private:
     void selfTestLog(const juce::String& line, bool ok);
     void updateShowing();
 
+    using AlertFunction = std::function<void(const juce::MessageBoxOptions&, std::function<void(int)>)>;
     tb3::patternlab::Controller& controller_;
+    AlertFunction showAlert_;
     juce::TextButton playButton_ {"Play"};
     juce::TextButton stopButton_ {"Stop"};
     juce::ToggleButton releaseToggle_ {"Hardware-Playback freigeben"};
+    juce::ComboBox patternSlot_;
+    juce::TextButton savePatternButton_ {"Pattern Save"};
+    juce::TextButton savePatternAsButton_ {juce::String::fromUTF8("Pattern Save As\xE2\x80\xA6")};
+    juce::TextButton loadPatternButton_ {juce::String::fromUTF8("Pattern Load\xE2\x80\xA6")};
     juce::TextButton exportButton_;
     juce::TextButton importButton_;
     juce::TextButton reloadButton_ {"Ansicht neu laden"};

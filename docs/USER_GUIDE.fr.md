@@ -216,7 +216,7 @@ Ouvrez une ligne de basse ou un projet du générateur enregistré auparavant. J
 
 1. Choisissez LOAD puis un fichier .apl.json ou .apl-project.json.
 2. Vérifiez la source A dans la grille. Si vous avez ouvert un projet, des versions antérieures peuvent aussi être disponibles dans l’historique.
-3. Sauvegardez current.tb3pattern au besoin. La version 2 garde A/B, l’emplacement et la source sélectionnés, le tempo et les paramètres du générateur. La version 1 reste lisible.
+3. Pour un fichier nommé, choisissez sa cible dans le champ A/B natif et utilisez Pattern Save As… ou Pattern Load…. Save met à jour le fichier associé après confirmation ; Load ne remplace un pattern occupé qu’après confirmation et laisse l’autre pattern, la lecture et le contexte KEEP inchangés. Ces actions locales n’envoient aucun MIDI/SysEx. Sauvegardez séparément current.tb3pattern au besoin. La version 2 garde A/B, l’emplacement et la source sélectionnés, le tempo et les paramètres du générateur. La version 1 reste lisible. Les fichiers .tb3pattern nommés sont distincts de cette récupération, des presets de son, de SMF/PRM et du transfert matériel.
 
 - Le fichier natif ne rétablit pas l’historique de génération, les masques ou les piles manuelles Undo/Redo au redémarrage.
 
@@ -324,7 +324,7 @@ Faites jouer les patterns enregistrés dans la TB-3 au tempo de l’éditeur. MI
 3. Appuyez volontairement de nouveau sur Start. L’horloge transmet à la TB-3 le tempo de Pattern Lab (24 impulsions MIDI par noire, 24 PPQN). L’état indique un démarrage envoyé mais non confirmé : vérifiez que l’instrument joue effectivement.
 4. Appuyez sur Stop pour arrêter transport et horloge. Panic envoie également All Sound Off.
 
-- Pour suivre une STAN ou un autre maître : Device → **Clock-Quelle: Extern**, choisissez son **Clock-Eingang**, appuyez sur Start (armement), puis démarrez le maître. Il faut un port MIDI distinct de celui de la TB-3. La lecture ne démarre pas seule au lancement ou à la reconnexion.
+- L’éditeur ne suit pas l’horloge entrante d’une STAN. La lecture ne démarre pas seule au lancement ou à la reconnexion.
 
 <a id="task-smf-export"></a>
 

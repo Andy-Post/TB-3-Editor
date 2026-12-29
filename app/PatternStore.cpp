@@ -16,6 +16,17 @@ bool isInteger(const juce::var& v) {
     return std::isfinite(d) && std::floor(d) == d;
 }
 juce::String n(int value) { return juce::String(value); }
+
+juce::String normalizedPath(const std::filesystem::path& path) {
+    std::error_code error;
+    const auto absolute = std::filesystem::absolute(path, error);
+    if (error) throw std::runtime_error("Pattern-Pfad kann nicht aufgeloest werden: " + error.message());
+    auto text = juce::String(absolute.lexically_normal().wstring().c_str());
+#ifdef _WIN32
+    text = text.toLowerCase();
+#endif
+    return text;
+}
 } // namespace
 
 std::optional<juce::String> validateDto(const juce::var& dto) {
@@ -124,6 +135,37 @@ juce::var PatternStore::decode(const juce::String& text) {
     return decodeProject(text).dto;
 }
 
+juce::String PatternStore::encodeNamed(const juce::var& dto, const juce::String& slot) {
+    if (const auto problem = validateDto(dto)) throw std::invalid_argument(problem->toStdString());
+    if (slot != "A" && slot != "B") throw std::invalid_argument("Pattern-Slot muss A oder B sein");
+    auto* root = new juce::DynamicObject();
+    root->setProperty("format", "tb3-pattern");
+    root->setProperty("version", 1);
+    root->setProperty("savedAt", juce::Time::getCurrentTime().toISO8601(true));
+    root->setProperty("slot", slot);
+    root->setProperty("pattern", dto);
+    return juce::JSON::toString(juce::var(root), false) + "\n";
+}
+
+NamedPattern PatternStore::decodeNamed(const juce::String& text) {
+    juce::var parsed;
+    if (juce::JSON::parse(text, parsed).failed() || !parsed.isObject() || parsed.isArray())
+        throw std::runtime_error("Benannte Pattern-Datei ist kein JSON-Objekt");
+    if (parsed.getProperty("format", {}).toString() != "tb3-pattern")
+        throw std::runtime_error("Datei ist kein benanntes TB-3-Pattern (Recovery, Preset, SMF und PRM sind andere Formate)");
+    const auto version = parsed.getProperty("version", {});
+    if (!isInteger(version) || static_cast<int>(version) != 1)
+        throw std::runtime_error("Benannte Pattern-Datei hat eine nicht unterstuetzte Version");
+    NamedPattern result;
+    result.slot = parsed.getProperty("slot", {}).toString();
+    if (result.slot != "A" && result.slot != "B")
+        throw std::runtime_error("Benannte Pattern-Datei enthaelt keinen gueltigen Slot A/B");
+    result.dto = parsed.getProperty("pattern", {});
+    if (const auto problem = validateDto(result.dto))
+        throw std::runtime_error("Benanntes Pattern ist ungueltig: " + problem->toStdString());
+    return result;
+}
+
 namespace {
 std::optional<std::string> readFile(const std::filesystem::path& path) {
     std::ifstream in(path, std::ios::binary);
@@ -198,6 +240,22 @@ void PatternStore::save(const juce::var& dto, const juce::var& candidate, const 
         }
     }
     tb3::library::writeFileAtomically(currentPath(), content, injector_);
+}
+
+void PatternStore::saveNamed(const std::filesystem::path& target, const juce::var& dto,
+                             const juce::String& slot, bool overwrite) {
+    const auto normalizedTarget = normalizedPath(target);
+    if (normalizedTarget == normalizedPath(currentPath()) || normalizedTarget == normalizedPath(previousPath()))
+        throw std::invalid_argument("current.tb3pattern und previous.tb3pattern sind fuer Recovery reserviert");
+    const auto content = encodeNamed(dto, slot).toStdString();
+    if (overwrite) tb3::library::writeFileAtomically(target, content, injector_);
+    else tb3::library::writeFileNoClobber(target, content, injector_);
+}
+
+NamedPattern PatternStore::loadNamed(const std::filesystem::path& source) const {
+    const auto text = readFile(source);
+    if (!text) throw std::runtime_error("Benannte Pattern-Datei nicht lesbar");
+    return decodeNamed(juce::String::fromUTF8(text->data(), static_cast<int>(text->size())));
 }
 
 } // namespace tb3::patternlab

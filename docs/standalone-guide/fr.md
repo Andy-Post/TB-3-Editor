@@ -387,7 +387,7 @@ Ouvrez une ligne de basse ou un projet du générateur enregistré auparavant. J
 
 1. Choisissez LOAD puis un fichier .apl.json ou .apl-project.json.
 2. Vérifiez la source A dans la grille. Si vous avez ouvert un projet, des versions antérieures peuvent aussi être disponibles dans l’historique.
-3. Sauvegardez current.tb3pattern au besoin. La version 2 garde A/B, l’emplacement et la source sélectionnés, le tempo et les paramètres du générateur. La version 1 reste lisible.
+3. Pour un fichier nommé, choisissez sa cible dans le champ A/B natif et utilisez Pattern Save As… ou Pattern Load…. Save met à jour le fichier associé après confirmation ; Load ne remplace un pattern occupé qu’après confirmation et laisse l’autre pattern, la lecture et le contexte KEEP inchangés. Ces actions locales n’envoient aucun MIDI/SysEx. Sauvegardez séparément current.tb3pattern au besoin. La version 2 garde A/B, l’emplacement et la source sélectionnés, le tempo et les paramètres du générateur. La version 1 reste lisible. Les fichiers .tb3pattern nommés sont distincts de cette récupération, des presets de son, de SMF/PRM et du transfert matériel.
 
 ### notes
 

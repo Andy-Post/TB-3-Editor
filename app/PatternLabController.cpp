@@ -505,13 +505,65 @@ void Controller::emitPlaybackState() {
                               {"source", playbackSource_}}));
 }
 
-tb3::pattern::PatternData Controller::checkedExportPattern(const juce::String& source) const {
+const juce::var& Controller::checkedPatternDto(const juce::String& slot) const {
     if (bridge_.queuedRequests() > 0) throw std::invalid_argument("Ausstehende Pattern-Lab-Änderung zuerst synchronisieren");
-    if (source != "A" && source != "B") throw std::invalid_argument("Patternquelle muss A oder B sein");
-    if (source == "B" && !hasCandidate()) throw std::invalid_argument("Kandidat B fehlt");
-    const auto& selected = source == "B" ? candidateDto_ : dto_;
-    if (selected.isVoid()) throw std::invalid_argument("Keine Patternquelle vorhanden");
-    return tb3::patternlab::toPatternData(selected);
+    if (slot != "A" && slot != "B") throw std::invalid_argument("Patternquelle muss A oder B sein");
+    const auto& selected = slot == "B" ? candidateDto_ : dto_;
+    if (selected.isVoid()) throw std::invalid_argument(slot == "B" ? "Kandidat B fehlt" : "Pattern A fehlt");
+    return selected;
+}
+
+tb3::pattern::PatternData Controller::checkedExportPattern(const juce::String& source) const {
+    return tb3::patternlab::toPatternData(checkedPatternDto(source));
+}
+
+std::filesystem::path Controller::namedPatternPath(const juce::String& slot) const {
+    if (slot == "A") return namedPatternPaths_[0];
+    if (slot == "B") return namedPatternPaths_[1];
+    return {};
+}
+
+bool Controller::saveNamedPattern(const juce::String& slot, const std::filesystem::path& target, bool overwrite) {
+    try {
+        const auto& pattern = checkedPatternDto(slot);
+        store_.saveNamed(target, pattern, slot, overwrite);
+        namedPatternPaths_[slot == "B" ? 1 : 0] = target;
+        report(u8("Pattern ") + slot + u8(" gespeichert: ")
+                   + juce::String(target.filename().wstring().c_str())
+                   + u8(" · nur lokale Pattern-Datei · keine MIDI-/SysEx-Ausgabe"), false);
+        return true;
+    } catch (const std::exception& error) {
+        report(u8("Pattern ") + slot + u8(" nicht gespeichert: ") + u8(error.what()), true);
+        return false;
+    }
+}
+
+bool Controller::loadNamedPattern(const std::filesystem::path& source, const juce::String& target, bool confirmed) {
+    if (!confirmed) return false;
+    try {
+        if (target != "A" && target != "B") throw std::invalid_argument("Patternziel muss A oder B sein");
+        if (bridge_.queuedRequests() > 0) throw std::invalid_argument("Ausstehende Pattern-Lab-Änderung zuerst synchronisieren");
+        const auto loaded = store_.loadNamed(source);
+        const auto nextA = target == "A" ? loaded.dto : dto_;
+        const auto nextB = target == "B" ? loaded.dto : candidateDto_;
+        store_.save(nextA, nextB, playbackSlot_, playbackSource_);
+        dto_ = nextA;
+        candidateDto_ = nextB;
+        namedPatternPaths_[target == "B" ? 1 : 0] = source;
+        if (playbackSource_ == target) {
+            playbackDto_ = loaded.dto;
+            player_.updatePattern(playerPattern());
+        }
+        stateDelivered_ = false;
+        pushStateToView();
+        report(u8("Pattern-Datei nach ") + target + u8(" geladen: ")
+                   + juce::String(source.filename().wstring().c_str())
+                   + u8(" · Gegenpattern, Wiedergabequelle und KEEP-Kontext unverändert · keine MIDI-/SysEx-Ausgabe"), false);
+        return true;
+    } catch (const std::exception& error) {
+        report(u8("Pattern-Datei nicht nach ") + target + u8(" geladen: ") + u8(error.what()), true);
+        return false;
+    }
 }
 
 std::string Controller::exportStepGuide(const juce::String& source, int slot,
