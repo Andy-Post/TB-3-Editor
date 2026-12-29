@@ -231,6 +231,16 @@ Drei getrennte Nachweisstufen; nur die ersten beiden sind (teilweise) erbracht.
 
 **TB-3-Clock-Eingänge.** Die frühere pauschale Sperre ist entfallen. Gesperrt bleibt nur die Weiterleitung eines TB-3-Eingangs an die TB-3. Ob ein Port doppelt geöffnet werden kann, entscheidet das Betriebssystem.
 
+### Hardware-Abnahme 29.12.2026 und Findings F-01/F-02
+
+Abnahme mit MX-1 als Master (Build `356c6787fffa`): 8 von 10 Hauptprüfungen PASS, zwei PARTIAL. Beide Findings sind im Code behoben; die **Nachabnahme an der Hardware steht aus**.
+
+**F-01, Clock-Eingang bleibt stumm.** Der Editor führte einen Eingang als offen, dessen Handle durch eine Neuanmeldung des USB-Geräts tot war; nichts überwachte ihn. Belege: Windows meldete die TB-3 zuletzt um 16:45:58 neu an (Session-Log: Verlust 16:45:51, Identity 16:46:01), den **MX-1** dagegen um 16:56:13 ab und ab 16:56:49 wieder an, unmittelbar vor `kein Signal` (ca. 16:58). Im Zeitfenster des Findings ist also nur ein MX-1-Neuanschluss nachweisbar, kein TB-3-Neuanschluss; ob ein TB-3-Reconnect allein den Eingang stört, ist nicht belegt. `ClockInputRecovery` deckt beide Fälle ab: Port verschwunden → schließen; wieder gelistet → öffnen (höchstens alle 2 s); offen, aber stumm nach Signalverlust oder geänderter Portliste → genau einmal neu öffnen. Ein liefernder Eingang wird nie angefasst, ein ruhender Master nicht wiederholt neu geöffnet. Das Session-Log vermerkt Verlust und Wiederöffnen. Eine scharfe Weiterleitung überlebt das Wiederöffnen; verschwindet der Port ganz, endet sie und braucht erneut Play.
+
+**F-02, Tippen im BPM-Feld stoppt die TB-3.** Das Feld übergab jeden Zwischenwert (`1` → `13` → `139`, leer → `130`). Bei 1 BPM ist das nächste `F8` erst nach 2,5 s fällig (Test vor dem Fix: 1 `F8` in 400 ms statt rund 20), die TB-3 verliert die Clock. **Vorbestehend:** Bundle (SHA-256 `bc37e61a…`) und native Übernahme sind in `649aa09` (0.3.0), `main` und `356c678` identisch. Behoben im Feld und zusätzlich im Controller: Während der Wiedergabe behalten Werte außerhalb 40–300 das aktive Tempo.
+
+Tests: `UX-007 F-01 …` (`tb3_main_component_tests`), `UX-007 F-02 …` und das Wiederöffnen im Relay-Test (`tb3_pattern_lab_tests`). Das ausgelieferte Bundle prüft mit echten Tastendrücken (nicht Teil von CTest): `node tools\test_pattern_lab_bpm_browser.mjs "<Edge oder Chromium>"`.
+
 ### Verfügbares Equipment (geprüft 12.12.2026, ohne angeschlossene Geräte)
 
 | Gerät | Als Taktgeber für den Editor | Stand |

@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- External clock input recovers by itself after its USB device (or another MIDI device) was re-enumerated; reception only, nothing is armed, started or sent (Issue #3, F-01).
+- The Pattern Lab BPM field hands on complete values from 40 to 300 only. Typing a tempo no longer runs the TB-3 clock at 1 or 13 BPM in between, which stopped the instrument (Issue #3, F-02; already present in 0.3.0).
 - External MIDI Clock ([Issue #3](https://github.com/Andy-Post/TB-3-Editor/issues/3)): selectable clock source and independent input-only clock port; Pattern Lab A/B follows `F8`/`FA`/`FB`/`FC` phase-locked; the TB-3 sequencer source relays the external clock to the TB-3 instead of generating one. Musical user acceptance with a real external master is pending.
 - Performance can reassign the physical EFFECT knob target in the active sound buffer (Live-Edit, known original target): preflight read, a two-byte write and a full-block read-back verification. User acceptance confirmed that the knob then controls VCF Cutoff and that the original target can be restored. The target is stored as an optional preset field (Receive reads it once) and carried by Save and Load. The restore after Send uses the same verified path but is inactive while whole-patch Send is locked; its release and hardware acceptance belong to [Issue #5](https://github.com/Andy-Post/TB-3-Editor/issues/5). Older presets without it never write.
 

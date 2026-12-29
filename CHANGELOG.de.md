@@ -4,6 +4,8 @@
 
 ## Unveröffentlicht
 
+- Der externe Clock-Eingang erholt sich selbst, wenn Windows sein USB-Gerät (oder ein anderes MIDI-Gerät) neu angemeldet hat; nur Empfang, nichts wird scharfgeschaltet, gestartet oder gesendet (Issue #3, F-01).
+- Das BPM-Feld im Pattern Lab übergibt nur noch vollständige Werte von 40 bis 300. Beim Eintippen läuft die TB-3-Clock nicht mehr zwischenzeitlich mit 1 oder 13 BPM, was das Gerät anhielt (Issue #3, F-02; bereits in 0.3.0 vorhanden).
 - Externe MIDI Clock ([Issue #3](https://github.com/Andy-Post/TB-3-Editor/issues/3)): wählbare Clock-Quelle und unabhängiger, reiner Clock-Eingang; Pattern Lab A/B folgt `F8`/`FA`/`FB`/`FC` phasengleich; die Quelle TB-3-Sequencer leitet die externe Clock an die TB-3 weiter, statt selbst eine zu erzeugen. Die musikalische Anwenderabnahme mit realem externem Taktgeber steht aus.
 - Performance kann das Ziel des physischen EFFECT-Reglers im aktiven Sound-Puffer neu zuweisen (Live-Edit, bekanntes Originalziel): Vorab-Lesung, Zwei-Byte-Write und Rücklesung des ganzen Blocks. Die Anwenderabnahme bestätigte, dass der Regler danach VCF Cutoff steuert und das Original wieder zuweisbar ist. Das Ziel wird als optionales Preset-Feld gespeichert (Receive liest es einmal) und von Save und Load mitgeführt. Die Wiederherstellung nach Send nutzt denselben verifizierten Pfad, ist aber mit dem gesperrten Gesamtpatch-Send inaktiv. Freigabe und Hardwareabnahme gehören zu [Issue #5](https://github.com/Andy-Post/TB-3-Editor/issues/5). Ältere Presets ohne Feld schreiben nie.
 
