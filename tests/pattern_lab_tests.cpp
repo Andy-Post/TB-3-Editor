@@ -722,6 +722,72 @@ void controllerTests() {
         std::filesystem::remove_all(root);
     });
 
+    run("UX-007 F-02: partial BPM input never slows or stops the running TB-3 clock", [] {
+        const auto root = freshDir("ux007-f02-bpm");
+        EngineRig rig;
+        rig.connect();
+        Controller c(rig.engine, rig.transport, root, 2);
+        c.setHardwarePlaybackReleased(true);
+        ScriptedView view(c);
+        view.send("hello", obj({{"side", "web"}, {"maxVersion", 1}}));
+        const auto save = [&](double tempo) {
+            auto a = noteDto("source-a", {36, 38, 40, 41});
+            a.getDynamicObject()->setProperty("tempo", tempo);
+            const auto reply = view.send("savePattern", obj({{"pattern", a}, {"slot", "A"}}));
+            require(reply["ok"].equals(true), "savePattern refused: " + json(reply).toStdString());
+        };
+        save(125.0);
+        c.setPlaybackSource("TB3");
+        const auto start = rig.transport.sent().size();
+        c.play();
+        require(c.hardwareClockRunning(), "TB-3 clock did not start");
+        // What the BPM field delivered while "139" was typed over "125": 1 -> 13 -> 139. At 1 BPM the
+        // next F8 would be due after 2.5 s, at 13 BPM after 192 ms: the TB-3 shows "---" and stops.
+        for (const double partial : {1.0, 13.0}) {
+            save(partial);
+            const auto before = rig.transport.sent().size();
+            std::this_thread::sleep_for(std::chrono::milliseconds(400));
+            const auto clocks = rig.transport.sent().size() - before; // 125 BPM: about 20
+            require(clocks >= 10, "partial tempo " + std::to_string(partial) + " starved the clock: "
+                                      + std::to_string(clocks) + " F8 in 400 ms");
+        }
+        save(300.0);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        const auto before = rig.transport.sent().size();
+        std::this_thread::sleep_for(std::chrono::milliseconds(400));
+        require(rig.transport.sent().size() - before >= 30, "a complete tempo was not taken over by the running clock");
+        const auto all = rig.transport.sent();
+        require(c.playing() && std::count(all.begin() + static_cast<std::ptrdiff_t>(start), all.end(), Bytes {0xfa}) == 1
+                    && std::count(all.begin() + static_cast<std::ptrdiff_t>(start), all.end(), Bytes {0xfc}) == 0,
+                "BPM input stopped or restarted the transport");
+        c.stop();
+        std::filesystem::remove_all(root);
+    });
+
+    run("UX-007 F-02: partial BPM input keeps the tempo of a playing software pattern", [] {
+        const auto root = freshDir("ux007-f02-software");
+        EngineRig rig;
+        rig.connect();
+        Controller c(rig.engine, rig.transport, root, 2);
+        c.setHardwarePlaybackReleased(true);
+        ScriptedView view(c);
+        view.send("hello", obj({{"side", "web"}, {"maxVersion", 1}}));
+        const auto save = [&](double tempo) {
+            auto a = noteDto("source-a", {36, 38, 40, 41});
+            a.getDynamicObject()->setProperty("tempo", tempo);
+            view.send("savePattern", obj({{"pattern", a}, {"slot", "A"}}));
+        };
+        save(120.0); // 4 steps = 500 ms per loop
+        const auto t0 = Clock::now();
+        c.play(t0);
+        save(1.0);
+        for (int ms = 0; ms <= 1900; ms += 10) c.tick(t0 + std::chrono::milliseconds(ms));
+        require(c.player().notesOn() == 16, "partial tempo reached the playing pattern: "
+                                                + std::to_string(c.player().notesOn()) + " notes instead of 16");
+        c.stop();
+        std::filesystem::remove_all(root);
+    });
+
     run("U2-FIX2/transport: FA + independent 24 PPQN clock, global tempo and safe stop paths", [] {
         const auto root = freshDir("u2-fix2-hardware-transport");
         EngineRig rig;
@@ -1580,6 +1646,277 @@ int evaluateSysexProbeCommand(const std::filesystem::path& logPath, const std::f
 
 } // namespace
 
+
+// UX-007: external MIDI Clock. The clock input is simulated through ExternalClock with injected
+// timestamps; the Fake transport proves what reaches the TB-3 (never a clock of our own).
+struct ExternalSim {
+    Controller& c;
+    Clock::time_point t;
+    double bpm { 120.0 };
+    void send(const Bytes& bytes) { c.externalClock().onMessage(bytes, t); }
+    void clocks(int n) {
+        for (int i = 0; i < n; ++i) {
+            t += std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(60.0 / (bpm * 24.0)));
+            send({0xf8});
+            c.tick(t);
+        }
+    }
+};
+
+std::vector<int> pitchesSince(EngineRig& rig, std::size_t from) {
+    const auto all = rig.transport.sent();
+    return noteOnPitches(std::vector<Bytes>(all.begin() + static_cast<std::ptrdiff_t>(from), all.end()));
+}
+
+void externalClockTests() {
+    const auto armed = [](Controller& c, ScriptedView& view, EngineRig& rig, bool connect = true) {
+        if (connect) rig.connect();
+        view.send("hello", obj({{"side", "web"}, {"maxVersion", 1}}));
+        view.send("savePattern", obj({{"pattern", noteDto("ext", {40, 41, 42, 43})}}));
+        c.setClockSource(Controller::ClockSource::External);
+        c.setClockPortOpen(true);
+    };
+
+    run("UX-007/follow: Play arms silently, FA + F8 start step 1 on the first clock, one step per 6 clocks, never an own clock", [] {
+        const auto root = freshDir("ux007-follow");
+        EngineRig rig;
+        Controller c(rig.engine, rig.transport, root, 2, false);
+        ScriptedView view(c);
+        rig.connect();
+        view.send("hello", obj({{"side", "web"}, {"maxVersion", 1}}));
+        view.send("savePattern", obj({{"pattern", noteDto("ext", {40, 41, 42, 43})}}));
+        c.setClockSource(Controller::ClockSource::External);
+        c.setClockPortOpen(true);
+        const auto base = rig.transport.sent().size();
+        ExternalSim sim {c, Clock::now()};
+        sim.clocks(10); // clock before any Start: nothing may play
+        c.play(sim.t);
+        require(c.playing() && c.externalArmed() && !c.externalFollowing() && !c.player().playing(), "Play did not only arm");
+        sim.clocks(10);
+        require(rig.transport.sent().size() == base, "armed state sent bytes");
+        sim.send({0xfa});
+        c.tick(sim.t);
+        require(pitchesSince(rig, base).empty(), "started before the first F8");
+        sim.clocks(1);
+        require(pitchesSince(rig, base) == std::vector<int> {40}, "step 1 not on the first clock after FA");
+        sim.clocks(5);
+        require(pitchesSince(rig, base).size() == 1, "second step too early");
+        sim.clocks(1);
+        require(pitchesSince(rig, base) == (std::vector<int> {40, 41}), "step 2 not exactly 6 clocks later");
+        sim.bpm = 60.0; // tempo change: the grid stays the clock
+        sim.clocks(6);
+        sim.bpm = 180.0;
+        sim.clocks(6);
+        require(pitchesSince(rig, base) == (std::vector<int> {40, 41, 42, 43}), "tempo change moved the step grid");
+        sim.clocks(6);
+        require(pitchesSince(rig, base) == (std::vector<int> {40, 41, 42, 43, 40}), "loop did not wrap on the grid");
+        sim.clocks(24); // one beat at the new tempo fills the tempo window
+        const auto status = c.externalStatus(sim.t);
+        require(status.signal && status.running && status.following && std::abs(status.bpm - 180.0) < 1.0, "status/tempo wrong");
+        const auto all = rig.transport.sent();
+        require(clockCount(all) == 0 && std::none_of(all.begin(), all.end(), [](const Bytes& b) { return b == Bytes {0xfa} || b == Bytes {0xfc}; }),
+                "the editor sent a clock/transport byte of its own under external sync");
+        std::filesystem::remove_all(root);
+    });
+
+    run("UX-007/stop: FC ends the notes, stays armed, F8 alone never restarts; FA starts again from step 1", [armed] {
+        const auto root = freshDir("ux007-stop");
+        EngineRig rig;
+        Controller c(rig.engine, rig.transport, root, 2, false);
+        ScriptedView view(c);
+        armed(c, view, rig);
+        ExternalSim sim {c, Clock::now()};
+        c.play(sim.t);
+        sim.send({0xfa});
+        sim.clocks(8);
+        require(c.externalFollowing(), "not following");
+        sim.send({0xfc});
+        c.tick(sim.t);
+        require(!c.externalFollowing() && c.externalArmed() && !c.player().playing(), "FC did not stop and stay armed");
+        require(openNotes(rig.transport.sent()) == 0, "hanging note after FC");
+        const auto afterStop = rig.transport.sent().size();
+        sim.clocks(40);
+        require(rig.transport.sent().size() == afterStop, "F8 without Start produced output");
+        sim.send({0xfa});
+        sim.clocks(1);
+        const auto pitches = pitchesSince(rig, afterStop);
+        require(pitches == std::vector<int> {40}, "restart did not begin at step 1");
+        c.stop();
+        require(!c.playing() && !c.externalArmed() && openNotes(rig.transport.sent()) == 0 && !c.player().hardwarePlaybackReleased(),
+                "user Stop did not disarm and revoke the release");
+        std::filesystem::remove_all(root);
+    });
+
+    run("UX-007/signal loss: notes end, F8 returning without FA/FB does not resume; FB joins at the next loop boundary", [armed] {
+        const auto root = freshDir("ux007-loss");
+        EngineRig rig;
+        Controller c(rig.engine, rig.transport, root, 2, false);
+        ScriptedView view(c);
+        armed(c, view, rig);
+        ExternalSim sim {c, Clock::now()};
+        c.play(sim.t);
+        sim.send({0xfa});
+        sim.clocks(10);
+        sim.t += std::chrono::milliseconds(700);
+        c.tick(sim.t);
+        require(!c.externalFollowing() && c.externalArmed() && openNotes(rig.transport.sent()) == 0, "clock loss did not hold safely");
+        const auto held = rig.transport.sent().size();
+        sim.clocks(60);
+        require(rig.transport.sent().size() == held, "clock return alone restarted playback");
+        sim.send({0xfb}); // the position held at 9; one clock -> 10, loop = 24 clocks -> boundary at 24
+        sim.clocks(1);
+        require(pitchesSince(rig, held).empty(), "continue joined mid-pattern");
+        sim.clocks(13);
+        require(pitchesSince(rig, held).empty(), "continue joined before the boundary");
+        sim.clocks(1);
+        require(pitchesSince(rig, held) == std::vector<int> {40}, "continue did not join on the loop boundary");
+        std::filesystem::remove_all(root);
+    });
+
+    run("UX-007/relay: the TB-3 sequencer gets exactly the external FA/F8/FC, nothing generated, nothing after Stop", [armed] {
+        const auto root = freshDir("ux007-relay");
+        EngineRig rig;
+        Controller c(rig.engine, rig.transport, root, 2, false);
+        ScriptedView view(c);
+        armed(c, view, rig);
+        c.setPlaybackSource("TB3");
+        const auto base = rig.transport.sent().size();
+        c.setClockPortOpen(true, true); // the TB-3's own clock must never be relayed back to it
+        c.play();
+        require(!c.playing() && c.lastStatus().error && rig.transport.sent().size() == base, "TB-3 own clock relayed");
+        c.setClockPortOpen(true);
+        auto t = Clock::now();
+        const auto in = [&](std::uint8_t byte) {
+            t += std::chrono::milliseconds(20);
+            const Bytes message {byte};
+            c.onClockInput(message, t);
+            c.tick(t);
+        };
+        const auto since = [&](std::size_t from) {
+            const auto all = rig.transport.sent();
+            return std::vector<Bytes>(all.begin() + static_cast<std::ptrdiff_t>(from), all.end());
+        };
+        in(0xf8);
+        require(rig.transport.sent().size() == base, "clock forwarded before Play");
+        c.play(t);
+        require(c.playing() && c.externalRelaying() && rig.transport.sent().size() == base, "Play did not only arm the relay");
+        std::vector<Bytes> expected {{0xf8}, {0xfa}};
+        in(0xf8);
+        in(0xfa);
+        for (int i = 0; i < 12; ++i) { in(0xf8); expected.push_back({0xf8}); }
+        in(0xfc);
+        expected.push_back({0xfc});
+        require(since(base) == expected, "relay is not a 1:1 copy of the external clock");
+        c.stop();
+        const auto stopped = rig.transport.sent().size();
+        in(0xfa);
+        in(0xf8);
+        require(!c.playing() && rig.transport.sent().size() == stopped, "forwarded after the user's Stop");
+
+        c.play(t); // clock loss: one FC, relay stays armed
+        in(0xf8);
+        const auto beforeLoss = rig.transport.sent().size();
+        c.tick(t + std::chrono::milliseconds(700));
+        c.tick(t + std::chrono::milliseconds(720));
+        require(since(beforeLoss) == std::vector<Bytes> {{0xfc}} && c.externalRelaying(), "clock loss did not send one FC");
+
+        // F-01: the dead input is reopened (closed and opened before the next tick). The relay stays
+        // armed: the returning F8 is passed on, but no FA is sent until the master starts again.
+        const auto beforeReopen = rig.transport.sent().size();
+        c.setClockPortOpen(false);
+        c.externalClock().reset();
+        c.setClockPortOpen(true);
+        in(0xf8);
+        in(0xf8);
+        require(since(beforeReopen) == std::vector<Bytes> {{0xf8}, {0xf8}} && c.externalRelaying(),
+                "relay dead or restarted after the clock input was reopened");
+        in(0xfa);
+        require(since(beforeReopen).back() == Bytes {0xfa}, "external start not relayed after reopening");
+
+        rig.engine.disconnect();
+        c.tick(t);
+        require(!c.playing() && !c.externalRelaying(), "relay survived the disconnect");
+        rig.connect();
+        const auto reconnect = rig.transport.sent().size();
+        in(0xfa);
+        in(0xf8);
+        require(rig.transport.sent().size() == reconnect, "relay resumed after reconnect");
+        std::filesystem::remove_all(root);
+    });
+
+    run("UX-007/SPP: Continue from a song position joins on the matching loop boundary", [armed] {
+        const auto root = freshDir("ux007-spp");
+        EngineRig rig;
+        Controller c(rig.engine, rig.transport, root, 2, false);
+        ScriptedView view(c);
+        armed(c, view, rig);
+        ExternalSim sim {c, Clock::now()};
+        c.play(sim.t);
+        const auto base = rig.transport.sent().size();
+        sim.send({0xf2, 3, 0}); // 3 sixteenths = clock 18 of a 24-clock loop
+        sim.send({0xfb});
+        sim.clocks(6); // positions 18..23
+        require(pitchesSince(rig, base).empty(), "joined before the song's loop boundary");
+        sim.clocks(1);
+        require(pitchesSince(rig, base) == std::vector<int> {40}, "did not join at song position 24");
+        std::filesystem::remove_all(root);
+    });
+
+    run("UX-007/safety: port closed refused, disconnect disarms, reconnect never restarts", [armed] {
+        const auto root = freshDir("ux007-safety");
+        EngineRig rig;
+        Controller c(rig.engine, rig.transport, root, 2, false);
+        ScriptedView view(c);
+        armed(c, view, rig);
+        const auto base = rig.transport.sent().size();
+        c.setClockPortOpen(false);
+        c.play();
+        require(!c.playing() && rig.transport.sent().size() == base, "armed without a clock port");
+        c.setClockPortOpen(true);
+        ExternalSim sim {c, Clock::now()};
+        c.play(sim.t);
+        sim.send({0xfa});
+        sim.clocks(8);
+        require(c.externalFollowing(), "not following before the disconnect");
+        rig.engine.disconnect();
+        c.tick(sim.t);
+        require(!c.externalArmed() && !c.playing(), "disconnect left the external state armed");
+        rig.connect();
+        const auto reconnect = rig.transport.sent().size();
+        sim.clocks(60);
+        sim.send({0xfa});
+        sim.clocks(30);
+        require(pitchesSince(rig, reconnect).empty(), "playback restarted after reconnect without a new Play");
+        require(!c.player().hardwarePlaybackReleased(), "release left on");
+        std::filesystem::remove_all(root);
+    });
+
+    run("UX-007/running transport: Play joins a running clock at the next loop boundary; A/B swap stays phase-locked", [armed] {
+        const auto root = freshDir("ux007-join");
+        EngineRig rig;
+        Controller c(rig.engine, rig.transport, root, 2, false);
+        ScriptedView view(c);
+        armed(c, view, rig);
+        view.send("savePattern", obj({{"pattern", noteDto("ext", {40, 41, 42, 43})}, {"candidatePattern", noteDto("cand", {50, 51, 52, 53})}, {"slot", "A"}}));
+        ExternalSim sim {c, Clock::now()};
+        sim.send({0xfa});
+        sim.clocks(30); // running transport at position 29
+        const auto base = rig.transport.sent().size();
+        c.play(sim.t);
+        sim.clocks(18); // position 47: still before the boundary at 48
+        require(pitchesSince(rig, base).empty(), "joined before the loop boundary");
+        sim.clocks(1);
+        require(pitchesSince(rig, base) == std::vector<int> {40}, "did not join exactly on the boundary");
+        c.setPlaybackSource("B");
+        sim.clocks(24);
+        const auto pitches = pitchesSince(rig, base);
+        require(pitches.size() >= 5 && pitches[4] == 50, "B did not take over on the next loop boundary");
+        c.stop();
+        require(openNotes(rig.transport.sent()) == 0, "hanging note");
+        std::filesystem::remove_all(root);
+    });
+}
+
 int main(int argc, char** argv) {
     try {
         if (argc == 7 && std::string_view(argv[1]) == "--evaluate-recording")
@@ -1599,6 +1936,7 @@ int main(int argc, char** argv) {
         directSysexControllerTests();
         selfTestGuardTests();
         mixedQueueTests();
+        externalClockTests();
         std::cout << "PASS pattern lab tests (" << passed << ")\n";
         return 0;
     } catch (const std::exception& error) {

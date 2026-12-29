@@ -9,6 +9,7 @@
 #include <juce_events/juce_events.h>
 
 #include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <functional>
@@ -16,12 +17,18 @@
 #include <iostream>
 #include <iterator>
 #include <map>
+#include <mutex>
 #include <set>
 #include <stdexcept>
 #include <thread>
 #include <vector>
 
 struct MainComponentProbe {
+    static juce::ComboBox& clockSource(MainComponent& c) { return c.clockSourceBox_; }
+    static ClockInputPort& clockPort(MainComponent& c) { return c.clockPort_; }
+    static void superviseClock(MainComponent& c, const std::vector<studio::midi::MidiPort>& ports,
+                               std::chrono::steady_clock::time_point now, double nowMs) { c.superviseClockInput(ports, now, nowMs); }
+    static juce::Label& clockStatus(MainComponent& c) { c.refreshClockStatus(); return c.clockStatus_; }
     static studio::core::StateStore& state(MainComponent& c) { return c.state_; }
     static tb3::engine::Tb3Engine& engine(MainComponent& c) { return c.engine_; }
     static studio::diagnostics::SessionLog& log(MainComponent& c) { return c.log_; }
@@ -2491,10 +2498,174 @@ void productAndDiagnosticsModes(const std::filesystem::path& dir) {
     useDataDir(dir);
 }
 
+// UX-007: clock source and port survive a restart; a missing port is named, nothing starts.
+void ux007ClockSettingsRestoreWithoutStart(const std::filesystem::path& dir) {
+    using ClockSource = tb3::patternlab::Controller::ClockSource;
+    const juce::File file(juce::String((dir / "clock-source.json").wstring().c_str()));
+    require(file.replaceWithText("{\"source\":\"external\",\"portId\":\"ux007-missing\",\"portName\":\"UX007 Missing Port\"}"),
+            "settings not written");
+    {
+        MainComponent c(false);
+        auto& lab = MainComponentProbe::patternLab(c);
+        require(MainComponentProbe::clockSource(c).getSelectedId() == 2 && lab.clockSource() == ClockSource::External,
+                "external clock source not restored");
+        require(!lab.playing() && !lab.externalArmed() && !lab.externalRelaying(), "restore started or armed playback");
+        require(MainComponentProbe::clockStatus(c).getText().contains("UX007 Missing Port"), "missing port not named");
+        MainComponentProbe::clockSource(c).setSelectedId(1, juce::sendNotificationSync);
+        require(lab.clockSource() == ClockSource::Internal, "source not switched back");
+    }
+    const auto saved = juce::JSON::parse(file.loadFileAsString());
+    require(saved.getProperty("source", "").toString() == "internal"
+                && saved.getProperty("portName", "").toString() == "UX007 Missing Port",
+            "choice not saved");
+    file.deleteFile();
+    std::cout << "PASS UX-007 clock source and port are restored without any start" << std::endl;
+}
+
+// F-01: Windows re-enumerates the clock device (or the TB-3) under an unchanged identifier. The old
+// handle stays "open" but is dead. Reception must return without a new port choice, and without
+// arming, starting or sending anything.
+void ux007F01ClockInputRecovers(const std::filesystem::path& dir) {
+    using namespace std::chrono_literals;
+    using Ports = std::vector<studio::midi::MidiPort>;
+    const juce::File file(juce::String((dir / "clock-source.json").wstring().c_str()));
+    require(file.replaceWithText("{\"source\":\"external\",\"portId\":\"f01-mx1\",\"portName\":\"F01 MX-1\"}"), "settings not written");
+    {
+        MainComponent c(true);
+        auto& lab = MainComponentProbe::patternLab(c);
+        auto& port = MainComponentProbe::clockPort(c);
+        auto& transport = MainComponentProbe::transport(c);
+        std::vector<std::vector<std::uint8_t>> output;
+        require(transport.openWithSendFunctionForTesting([&](const std::vector<std::uint8_t>& message) { output.push_back(message); }),
+                "F-01: fake output did not open");
+        const std::vector<std::uint8_t> identity {0xf0, 0x7e, 0x10, 0x06, 0x02, 0x41, 0x7b, 0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0xf7};
+        transport.injectForTesting(identity);
+        require(transport.flush(), "F-01: setup did not flush");
+        output.clear();
+
+        int opens = 0;
+        bool alive = false; // whether the current handle delivers; a re-enumeration kills it
+        bool openable = true;
+        port.setOpenForTesting([&](const std::string& id) {
+            require(id == "f01-mx1", "F-01: wrong port opened");
+            ++opens;
+            alive = openable;
+            return openable;
+        });
+        const Ports both {{"f01-tb3", "F01 TB-3", true, false}, {"f01-mx1", "F01 MX-1", true, false}};
+        const Ports onlyTb3 {both[0]};
+        const Ports onlyMx1 {both[1]};
+        const auto t0 = std::chrono::steady_clock::now();
+        int ms = 0;
+        // Runs the 500 ms supervision; the master sends F8 every 20 ms when clocking.
+        const auto run = [&](const Ports& ports, int duration, bool clocking) {
+            const std::vector<std::uint8_t> f8 {0xf8};
+            for (const int end = ms + duration; ms < end; ms += 20) {
+                if (clocking && alive) port.injectForTesting(f8, t0 + std::chrono::milliseconds(ms));
+                if (ms % 500 == 0) MainComponentProbe::superviseClock(c, ports, t0 + std::chrono::milliseconds(ms), ms);
+            }
+        };
+        const auto receiving = [&] {
+            return port.isOpen() && lab.externalClock().snapshot(t0 + std::chrono::milliseconds(ms)).signal;
+        };
+
+        run(both, 3000, true);
+        require(opens == 1 && receiving(), "F-01: chosen clock input not opened or disturbed while delivering: " + std::to_string(opens));
+
+        // TB-3 unplugged for 5 s and back while the clock keeps arriving: the healthy input stays untouched.
+        run(onlyMx1, 5000, true);
+        run(both, 5000, true);
+        require(opens == 1 && receiving(), "F-01: healthy clock input was reopened by the TB-3 reconnect");
+
+        // Same, but the clock handle dies with it although its port never left the list.
+        alive = false;
+        run(onlyMx1, 5000, true);
+        run(both, 3000, true);
+        require(receiving(), "F-01: clock input stayed dead after the TB-3 reconnect");
+
+        // The clock device itself disappears and returns under the same identifier.
+        alive = false;
+        run(onlyTb3, 5000, true);
+        require(!port.isOpen() && MainComponentProbe::clockStatus(c).getText().contains("F01 MX-1"), "F-01: lost port not closed or not named");
+        openable = false; // still settling: the first attempts fail
+        run(both, 3000, true);
+        require(!port.isOpen(), "F-01: failed open reported as open");
+        openable = true;
+        run(both, 3000, true);
+        require(receiving(), "F-01: clock input not restored after its device returned");
+        require(!MainComponentProbe::clockStatus(c).getText().contains("nicht"), "F-01: stale error note after recovery");
+
+        // An idle master is checked once, not reopened again and again (that could swallow its Start).
+        const int before = opens;
+        run(both, 20000, false);
+        require(opens == before + 1, "F-01: idle input reopened " + std::to_string(opens - before) + " times");
+
+        require(!lab.playing() && !lab.externalArmed() && !lab.externalRelaying(), "F-01: recovery armed or started playback");
+        require(transport.flush() && output.empty(), "F-01: recovery sent MIDI to the TB-3");
+
+        MainComponentProbe::clockSource(c).setSelectedId(1, juce::sendNotificationSync);
+        const int internal = opens;
+        run(both, 5000, true);
+        require(opens == internal && !port.isOpen(), "F-01: input opened although the source is internal");
+        transport.close();
+    }
+    file.deleteFile();
+    std::cout << "PASS UX-007 F-01 clock input recovers after re-enumeration; nothing armed, started or sent" << std::endl;
+}
+
 } // namespace
 
-int main() {
+// UX-007 real-port check (manual, not part of the test run): receives on a real Windows MIDI
+// input through the production ClockInputPort/ExternalClock for some seconds. Input only.
+int clockPortCheck(const juce::String& name, int seconds) {
+    juce::ScopedJuceInitialiser_GUI juce;
+    tb3::pattern::ExternalClock clock;
+    std::mutex mutex;
+    std::vector<tb3::pattern::ExternalClock::Clock::time_point> stamps;
+    ClockInputPort port(
+        [&](std::span<const std::uint8_t> message, tb3::pattern::ExternalClock::Clock::time_point at) {
+            clock.onMessage(message, at);
+            if (message.size() == 1 && message[0] == 0xf8) {
+                std::lock_guard lock(mutex);
+                stamps.push_back(at);
+            }
+        },
+        [] {});
+    for (const auto& device : juce::MidiInput::getAvailableDevices()) {
+        if (device.name != name) continue;
+        if (!port.open(device.identifier.toStdString())) {
+            std::cerr << "FAIL port busy: " << name << std::endl;
+            return 1;
+        }
+        std::this_thread::sleep_for(std::chrono::seconds(seconds));
+        const auto snap = clock.snapshot(tb3::pattern::ExternalClock::Clock::now());
+        port.close();
+        // F-01: the recovery path on a real port, close and open again under the same identifier.
+        const bool reopened = port.open(device.identifier.toStdString());
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        const auto again = clock.snapshot(tb3::pattern::ExternalClock::Clock::now());
+        port.close();
+        std::cout << "reopened=" << reopened << " F8 after reopening=" << again.clocks - snap.clocks << std::endl;
+        std::lock_guard lock(mutex);
+        double low = 1e9, high = 0.0;
+        for (std::size_t i = 1; i < stamps.size(); ++i) {
+            const double ms = std::chrono::duration<double, std::milli>(stamps[i] - stamps[i - 1]).count();
+            low = std::min(low, ms);
+            high = std::max(high, ms);
+        }
+        std::cout << "port " << name << ": F8=" << snap.clocks << " start=" << snap.startCount << " stop=" << snap.stopCount
+                  << " signal=" << snap.signal << " bpm=" << snap.bpm << " interval ms min=" << (stamps.size() > 1 ? low : 0.0)
+                  << " max=" << high << std::endl;
+        return snap.clocks > 0 && again.clocks > snap.clocks ? 0 : 1;
+    }
+    std::cerr << "FAIL port not present: " << name << std::endl;
+    return 1;
+}
+
+int main(int argc, char** argv) {
     std::cout.setf(std::ios::unitbuf);
+    if (argc == 4 && juce::String(argv[1]) == "--clock-port")
+        return clockPortCheck(juce::String::fromUTF8(argv[2]), juce::String(argv[3]).getIntValue());
     std::filesystem::path dir;
     try {
         dir = isolatedDataDir();
@@ -2533,6 +2704,8 @@ int main() {
             bug001TremoloLevelExplainsReadbackMismatch(fresh);
         }
         ux009EffectAssignmentOnPerformance();
+        ux007ClockSettingsRestoreWithoutStart(dir);
+        ux007F01ClockInputRecovers(dir);
         g23ReadValuesShowTurquoiseTrustLine(dir);
         h2FileChangesOnlyEfx1AndNoController(dir);
         o6MiniLayoutSavesAndOffersReceive(dir);

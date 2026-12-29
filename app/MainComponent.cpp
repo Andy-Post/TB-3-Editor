@@ -5,6 +5,7 @@
 #include "DeviceChip.h"
 #include "SendFeedback.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <sstream>
@@ -1010,9 +1011,10 @@ MainComponent::MainComponent(bool diagnosticsMode)
     metadataButton_.onClick = [this] { saveMetadata(); };
     patchList_.onChange();
 
-    const std::array<juce::Component*, 14> deviceComponents {&connectionTitle_, &inputPorts_, &outputPorts_,
+    const std::array<juce::Component*, 18> deviceComponents {&connectionTitle_, &inputPorts_, &outputPorts_,
         &refreshPortsButton_, &connectButton_, &autoReconnect_, &expertMode_, &timeoutLabel_, &timeoutSlider_,
-        &readButton_, &readStatus_, &exportButton_, &exportStatus_, &capabilityText_};
+        &readButton_, &readStatus_, &exportButton_, &exportStatus_, &capabilityText_,
+        &clockTitle_, &clockSourceBox_, &clockPorts_, &clockStatus_};
     for (auto* component : deviceComponents) devicePanel_.addAndMakeVisible(component);
     connectionTitle_.setText(diagnosticsMode_ ? "Device / Connection / Diagnostics" : "Device / Connection",
                              juce::dontSendNotification);
@@ -1021,6 +1023,25 @@ MainComponent::MainComponent(bool diagnosticsMode)
     inputPorts_.onChange = [this] { tb3::ui::rememberPortChoice(inputSelection_, inputPorts_); };
     outputPorts_.onChange = [this] { tb3::ui::rememberPortChoice(outputSelection_, outputPorts_); };
     connectButton_.onClick = [this] { connectOrDisconnect(); };
+    clockTitle_.setText(juce::String::fromUTF8("Clock-Quelle (Pattern Lab A/B)"),
+                        juce::dontSendNotification);
+    clockTitle_.setFont(juce::Font(juce::FontOptions(15.0f).withStyle("Bold")));
+    clockSourceBox_.addItem(juce::String::fromUTF8("Clock-Quelle: Intern (eigene Zeitbasis)"), 1);
+    clockSourceBox_.addItem(juce::String::fromUTF8("Clock-Quelle: Extern (MIDI Clock empfangen)"), 2);
+    clockSourceBox_.setSelectedId(1, juce::dontSendNotification);
+    clockSourceBox_.onChange = [this] {
+        applyClockSource();
+        saveClockSettings();
+    };
+    clockPorts_.onChange = [this] {
+        tb3::ui::rememberPortChoice(clockSelection_, clockPorts_);
+        clockPortChosenByUser_ = true;
+        if (clockSourceBox_.getSelectedId() == 2) openClockPort();
+        saveClockSettings();
+    };
+    clockPorts_.setTooltip(juce::String::fromUTF8("Nur Eingang: der Editor sendet nie auf diesem Port und leitet keine Clock weiter"));
+    clockStatus_.setColour(juce::Label::textColourId, juce::Colour(textMuted));
+    clockStatus_.setMinimumHorizontalScale(0.8f);
     autoReconnect_.setToggleState(true, juce::dontSendNotification);
     expertMode_.onClick = [this] { refreshStatus(); };
     timeoutLabel_.setText("Read timeout", juce::dontSendNotification);
@@ -1092,6 +1113,7 @@ MainComponent::MainComponent(bool diagnosticsMode)
     monitor_.setVisible(false);
 
     refreshPorts();
+    restoreClockSettings();
     refreshLibrary();
     restoreRecoveryAtStartup();
     setLiveEdit(false);
@@ -1224,7 +1246,7 @@ void MainComponent::resized() {
     patternLabView_.setBounds(contentBounds);
     {
         // AC13: diagnostics reserves capability rows; normal mode omits them before scrolling.
-        const int required = diagnosticsMode_ ? 28 + 370 + 176 : 28 + 216;
+        const int required = diagnosticsMode_ ? 28 + 370 + 176 + 150 : 28 + 216 + 150;
         const bool scroll = required > contentBounds.getHeight();
         devicePanel_.setBounds(0, 0, contentBounds.getWidth() - (scroll ? deviceViewport_.getScrollBarThickness() : 0),
                                std::max(contentBounds.getHeight(), required));
@@ -1271,6 +1293,10 @@ void MainComponent::resized() {
     // G2 6.2: the read result had only what the button row left over (74 px at 900); own row.
     readStatus_.setBounds(device.removeFromTop(24).reduced(2, 1));
     autoReconnect_.setBounds(device.removeFromTop(30));
+    clockTitle_.setBounds(device.removeFromTop(30).reduced(0, 2));
+    clockSourceBox_.setBounds(device.removeFromTop(38).reduced(0, 3));
+    clockPorts_.setBounds(device.removeFromTop(38).reduced(0, 3));
+    clockStatus_.setBounds(device.removeFromTop(44).reduced(2, 1));
     if (diagnosticsMode_) {
         expertMode_.setBounds(device.removeFromTop(30));
         auto timeout = device.removeFromTop(46);
@@ -1313,6 +1339,10 @@ void MainComponent::tickAt(std::chrono::steady_clock::time_point now, double now
                                        juce::Time::getMillisecondCounterHiRes(),
                                        static_cast<double>(engine_.timingPolicy().reconnectInterval.count())))
         engine_.reconnect();
+    if (nowMs - clockSupervisedAtMs_ >= 500.0) { // same interval as the TB-3 connection check
+        clockSupervisedAtMs_ = nowMs;
+        superviseClockInput(transport_.enumeratePorts(), now, nowMs);
+    }
     performanceGrid_.refresh(nowMs);
     soundGrid_.refresh(nowMs);
     effectsGrid_.refresh(nowMs);
@@ -1347,8 +1377,15 @@ void MainComponent::refreshTransportControls() {
     playbackSource_.setSelectedId(source == "TB3" ? 1 : source == "B" ? 3 : 2, juce::dontSendNotification);
     playbackSource_.setItemEnabled(3, patternLab_.hasCandidate());
     const auto label = source == "TB3" ? juce::String::fromUTF8("TB-3 · interner Sequencer") : juce::String::fromUTF8("Pattern Lab · ") + source;
-    const auto state = playing && source == "TB3" ? " · START GESENDET · UNBESTÄTIGT" : playing ? " · LÄUFT" : " · bereit/gestoppt";
-    playbackStatus_.setText(label + juce::String::fromUTF8(state), juce::dontSendNotification);
+    const bool external = patternLab_.clockSource() == tb3::patternlab::Controller::ClockSource::External;
+    auto state = playing && source == "TB3" ? " · START GESENDET · UNBESTÄTIGT"
+                     : playing && external && !patternLab_.externalFollowing() ? " · BEREIT · wartet auf externen Start"
+                     : playing ? (external ? " · LÄUFT (extern)" : " · LÄUFT") : " · bereit/gestoppt";
+    // The TB-3 transport under external sync is a relay: armed, nothing is confirmed by the device.
+    if (external && playing && source == "TB3") state = " · CLOCK-WEITERLEITUNG · UNBESTÄTIGT";
+    playbackStatus_.setText(label + juce::String::fromUTF8(state) + (external ? juce::String::fromUTF8(" · ") + patternLab_.externalStatus().text : juce::String()),
+                            juce::dontSendNotification);
+    refreshClockStatus();
     playbackStatus_.setColour(juce::Label::textColourId, juce::Colour(playing ? productAccent : textMuted));
 }
 
@@ -1402,6 +1439,125 @@ void MainComponent::refreshPorts() {
     const auto ports = transport_.enumeratePorts();
     tb3::ui::refreshPortSelection(inputSelection_, inputPorts_, ports);
     tb3::ui::refreshPortSelection(outputSelection_, outputPorts_, ports);
+    tb3::ui::refreshPortSelection(clockSelection_, clockPorts_, ports);
+    if (!clockPortChosenByUser_) {
+        // No port is guessed for the clock: it stays unselected until the user picks one.
+        clockSelection_.chosenId.reset();
+        clockSelection_.chosenName.clear();
+        clockPorts_.setSelectedId(0, juce::dontSendNotification);
+        clockPorts_.setTextWhenNothingSelected(juce::String::fromUTF8("Clock-Eingang: (bitte w\xC3\xA4hlen)"));
+    }
+    if (clockSourceBox_.getSelectedId() == 2) {
+        // Re-open while idle so that a replugged device is picked up; never disturb playback.
+        if (!patternLab_.playing()) clockPort_.close();
+        openClockPort();
+    }
+}
+
+void MainComponent::saveClockSettings() const {
+    auto* settings = new juce::DynamicObject();
+    settings->setProperty("source", clockSourceBox_.getSelectedId() == 2 ? "external" : "internal");
+    if (clockPortChosenByUser_ && clockSelection_.chosenId) {
+        settings->setProperty("portId", juce::String::fromUTF8(clockSelection_.chosenId->c_str()));
+        settings->setProperty("portName", juce::String::fromUTF8(clockSelection_.chosenName.c_str()));
+    }
+    const juce::File file(juce::String((dataRoot() / "clock-source.json").wstring().c_str()));
+    (void)file.getParentDirectory().createDirectory();
+    (void)file.replaceWithText(juce::JSON::toString(juce::var(settings)));
+}
+
+void MainComponent::restoreClockSettings() {
+    const juce::File file(juce::String((dataRoot() / "clock-source.json").wstring().c_str()));
+    const auto settings = juce::JSON::parse(file.loadFileAsString()); // void when absent or damaged
+    const auto name = settings.getProperty("portName", "").toString();
+    auto id = settings.getProperty("portId", "").toString().toStdString();
+    if (!id.empty() && name.isNotEmpty()) {
+        // Identifiers can change between systems or reinstalls: a unique name is the fallback.
+        std::vector<std::string> byName;
+        bool present = false;
+        for (const auto& port : transport_.enumeratePorts()) {
+            if (!port.input) continue;
+            present = present || port.identifier == id;
+            if (juce::String::fromUTF8(port.name.c_str()) == name) byName.push_back(port.identifier);
+        }
+        if (!present && byName.size() == 1) id = byName.front();
+        clockPortChosenByUser_ = true;
+        clockSelection_.chosenId = id;
+        clockSelection_.chosenName = name.toStdString();
+        tb3::ui::refreshPortSelection(clockSelection_, clockPorts_, transport_.enumeratePorts());
+    }
+    if (settings.getProperty("source", "").toString() != "external") return;
+    clockSourceBox_.setSelectedId(2, juce::dontSendNotification);
+    applyClockSource();
+}
+
+void MainComponent::applyClockSource() {
+    if (clockSourceBox_.getSelectedId() == 2) {
+        patternLab_.setClockSource(tb3::patternlab::Controller::ClockSource::External);
+        openClockPort();
+    } else {
+        patternLab_.setClockSource(tb3::patternlab::Controller::ClockSource::Internal);
+        clockPort_.close(); // frees the port for other applications
+        patternLab_.setClockPortOpen(false);
+        clockNote_.clear();
+    }
+}
+
+void MainComponent::openClockPort() {
+    const auto id = tb3::ui::selectedPortId(clockSelection_, clockPorts_);
+    patternLab_.setClockPortOpen(false);
+    if (!id) {
+        clockPort_.close();
+        clockNote_ = clockSelection_.chosenName.empty()
+            ? juce::String::fromUTF8("Kein Clock-Eingang gew\xC3\xA4hlt")
+            : juce::String::fromUTF8("Clock-Eingang nicht verf\xC3\xBCgbar: ") + juce::String::fromUTF8(clockSelection_.chosenName.c_str());
+        return;
+    }
+    if (!clockPort_.isOpen() || clockPort_.identifier() != *id) {
+        if (!clockPort_.open(*id)) {
+            clockNote_ = juce::String::fromUTF8("Port nicht ge\xC3\xB6" "ffnet \xE2\x80\x93 vermutlich von einer anderen Anwendung belegt");
+            return;
+        }
+    }
+    clockNote_.clear();
+    // Following the TB-3's own clock is allowed for A/B; relaying it back to the TB-3 would loop.
+    patternLab_.setClockPortOpen(true, juce::String::fromUTF8(clockSelection_.chosenName.c_str()).startsWithIgnoreCase("TB-3"));
+}
+
+void MainComponent::superviseClockInput(const std::vector<studio::midi::MidiPort>& ports,
+                                        std::chrono::steady_clock::time_point now, double nowMs) {
+    using Action = tb3::ui::ClockInputRecovery::Action;
+    if (clockSourceBox_.getSelectedId() != 2 || !clockPortChosenByUser_ || !clockSelection_.chosenId) {
+        clockRecovery_.reset();
+        return;
+    }
+    const std::string id = *clockSelection_.chosenId;
+    // When the TB-3's own port is the clock input, its connection comes first: taking the port
+    // while the session is still down could block the reconnect.
+    if (id == engine_.sessionInputId() && !transport_.isOpen() && !clockPort_.isOpen()) return;
+    std::vector<std::string> inputs;
+    for (const auto& port : ports)
+        if (port.input) inputs.push_back(port.identifier);
+    const bool listed = std::find(inputs.begin(), inputs.end(), id) != inputs.end();
+    const auto action = clockRecovery_.observe(inputs, listed, clockPort_.isOpen(),
+                                               patternLab_.externalClock().snapshot(now).signal, nowMs);
+    if (action == Action::None) return;
+    const auto name = clockSelection_.chosenName;
+    clockPort_.close();
+    tb3::ui::refreshPortSelection(clockSelection_, clockPorts_, ports);
+    openClockPort(); // closed port: opens it when listed, otherwise names it as unavailable
+    const bool open = clockPort_.isOpen();
+    const std::string event = action == Action::Close ? "Clock input lost: " + name + "; closed, waiting for its return"
+        : open ? "Clock input reopened: " + name + "; reception only, nothing armed, started or sent"
+        : action == Action::Reopen ? "Clock input could not be reopened: " + name + "; retrying" : std::string();
+    if (!event.empty()) log_.add({studio::core::Clock::now(), studio::diagnostics::Direction::System, {}, event, std::nullopt});
+}
+
+void MainComponent::refreshClockStatus() {
+    const auto status = patternLab_.externalStatus();
+    clockStatus_.setText(clockNote_.isNotEmpty() ? clockNote_ : status.text, juce::dontSendNotification);
+    clockStatus_.setColour(juce::Label::textColourId,
+                           juce::Colour(clockNote_.isNotEmpty() ? hardError : status.signal ? productAccent : textMuted));
 }
 
 void MainComponent::connectOrDisconnect() {
@@ -1420,7 +1576,8 @@ void MainComponent::connectOrDisconnect() {
     const auto out = tb3::ui::selectedPortId(outputSelection_, outputPorts_);
     if (in && out) {
         reconnectPolicy_.noteUserConnect();
-        engine_.connect(*in, *out);
+        if (!engine_.connect(*in, *out) && clockPort_.isOpen() && clockPort_.identifier() == *in)
+            clockNote_ = juce::String::fromUTF8("Verbinden fehlgeschlagen: der TB-3-Eingang ist als Clock-Eingang ge\xC3\xB6" "ffnet \xE2\x80\x93 anderen Clock-Port w\xC3\xA4hlen");
     }
 }
 

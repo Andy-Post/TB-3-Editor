@@ -324,7 +324,7 @@ Faites jouer les patterns enregistrés dans la TB-3 au tempo de l’éditeur. MI
 3. Appuyez volontairement de nouveau sur Start. L’horloge transmet à la TB-3 le tempo de Pattern Lab (24 impulsions MIDI par noire, 24 PPQN). L’état indique un démarrage envoyé mais non confirmé : vérifiez que l’instrument joue effectivement.
 4. Appuyez sur Stop pour arrêter transport et horloge. Panic envoie également All Sound Off.
 
-- L’éditeur ne suit pas l’horloge entrante d’une STAN. La lecture ne démarre pas seule au lancement ou à la reconnexion.
+- Pour suivre une STAN ou un autre maître : Device → **Clock-Quelle: Extern**, choisissez son **Clock-Eingang**, appuyez sur Start (armement), puis démarrez le maître. Il faut un port MIDI distinct de celui de la TB-3. La lecture ne démarre pas seule au lancement ou à la reconnexion.
 
 <a id="task-smf-export"></a>
 

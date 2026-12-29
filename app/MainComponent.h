@@ -1,6 +1,8 @@
 #pragma once
 
 #include "ConnectionPolicy.h"
+#include "ClockInputPort.h"
+#include "ClockInputRecovery.h"
 #include "JuceMidiTransport.h"
 #include "ExtendedLayerPanel.h"
 #include "MidiMonitorFeed.h"
@@ -251,6 +253,15 @@ private:
     void refreshInspector();
     void refreshStatus();
     void refreshTransportControls();
+    void applyClockSource();
+    void openClockPort();
+    // F-01: restores reception when the clock input's handle died (device re-enumerated by the OS).
+    void superviseClockInput(const std::vector<studio::midi::MidiPort>& ports,
+                             std::chrono::steady_clock::time_point now, double nowMs);
+    // Clock source and port survive a restart; restoring never arms or starts anything.
+    void saveClockSettings() const;
+    void restoreClockSettings();
+    void refreshClockStatus();
     void updateViewport();
 
     JuceMidiTransport transport_;
@@ -262,6 +273,10 @@ private:
     tb3::library::PatchLibrary library_;
     // I1: native Pattern Lab instance (own folder, separate from the Library).
     tb3::patternlab::Controller patternLab_;
+    // UX-007: input-only clock port, independent of the TB-3 connection.
+    ClockInputPort clockPort_ {
+        [this](std::span<const std::uint8_t> message, std::chrono::steady_clock::time_point at) { patternLab_.onClockInput(message, at); },
+        [this] { patternLab_.externalClock().reset(); }};
 
     juce::Label logo_;
     juce::Label deviceChip_;
@@ -323,6 +338,14 @@ private:
     juce::Label connectionTitle_;
     juce::ComboBox inputPorts_;
     juce::ComboBox outputPorts_;
+    juce::Label clockTitle_;
+    juce::ComboBox clockSourceBox_;
+    juce::ComboBox clockPorts_;
+    juce::Label clockStatus_;
+    juce::String clockNote_;
+    bool clockPortChosenByUser_ { false };
+    tb3::ui::ClockInputRecovery clockRecovery_;
+    double clockSupervisedAtMs_ { -1.0e12 };
     juce::TextButton refreshPortsButton_ {"Refresh ports"};
     juce::TextButton connectButton_ {"Connect"};
     juce::ToggleButton autoReconnect_ {"Auto reconnect"};
@@ -351,6 +374,7 @@ private:
 
     tb3::ui::MidiPortSelection inputSelection_ {true, "Input: "};
     tb3::ui::MidiPortSelection outputSelection_ {false, "Output: "};
+    tb3::ui::MidiPortSelection clockSelection_ {true, "Clock-Eingang: "};
     std::vector<tb3::library::Patch> searchResults_;
     std::vector<tb3::library::LibraryEntry> searchEntries_;
     std::vector<tb3::library::TrashEntry> trashEntries_;

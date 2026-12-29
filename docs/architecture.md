@@ -28,3 +28,10 @@ Die Library trennt markierten `LibraryEntry`, Arbeitsreferenz und lokalen Engine
 ## Threading
 
 JUCE empfängt MIDI auf dem Gerätecallback. Der Core ist über den synchronisierten `StateStore` thread-sicher; die UI liest Snapshots über einen Timer. Gerätekommunikation blockiert den UI-Thread nicht. Timeouts und das 250-ms-Ruhefenster sind benannte `TimingPolicy`-Werte. Der native PatternPlayer gehört dem Controller und läuft unabhängig von Tab-Sichtbarkeit oder WebView-Neuaufbau.
+
+## Externe MIDI Clock und Portabilität (UX-007)
+
+`ExternalClock` (Core, reines C++20 ohne MIDI-API) wertet die Bytes aus; `app/ClockInputPort.h` öffnet ausschließlich über `juce::MidiInput` einen Eingang; der Controller folgt oder leitet über `IMidiTransport` weiter. Physische und virtuelle Ports (IAC, loopMIDI) erscheinen gleich in der JUCE-Enumeration und werden gleich behandelt. Es gibt keinen betriebssystemspezifischen Code und keine Abhängigkeit von loopMIDI. Betriebssystemwerkzeuge liegen getrennt unter `tools/` (`ux007_clock_probe.ps1` ist nur Windows-Diagnose und wird weder gebaut noch ausgeliefert); der Port-Check `tb3_main_component_tests --clock-port` nutzt nur JUCE.
+
+**macOS / Apple Silicon: nicht gebaut und nicht getestet.** Statisch geprüft ist nur der Clock-Code. Bekannte Lücke der Anwendung außerhalb von UX-007: Die Pattern-Lab-Oberfläche wird nur unter Windows (WebView2) gebaut (`CMakeLists.txt`, `if(WIN32 AND TB3_PATTERN_LAB_WEBVIEW)`); unter macOS fehlt damit der Pattern-Editor, bis ein WKWebView-Pfad umgesetzt ist. Zu prüfen mit einer macOS-Umgebung: Build mit Clang/arm64, IAC-Treiber als Clock-Quelle, Timer-Genauigkeit, Weiterleitung an die TB-3, Treiberlage der TB-3.
+

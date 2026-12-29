@@ -144,7 +144,7 @@ The documentation distinguishes four levels: **implemented**, **software-tested*
 - The direct five-block pattern transfer is released after SYSEX-P6 with confirmed target slot, live read-back and guided REALTIME REC/cold-start saving. Hardware acceptance used slot 34; other slots were not individually tested. There is no Program Change, pattern/tone selection, factory reset, firmware or bootloader control. Global TB-3 transport starts the pattern already selected on the instrument without writing pattern memory.
 - Live CC values are not all readable through RQ1. Missing device echoes are not simulated; a sent value can remain `WRITTEN` rather than becoming `OBSERVED`.
 - `Modulation`, `Expression` and outbound `Pattern Slide`/`Pattern Accent` are not enabled for output. Scatter has no meaningful inbound hardware-gesture mapping.
-- Native Pattern Lab A/B playback uses Note On/Off only, without slide CC#102. Only the TB-3 internal-sequencer source generates `FA`/`F8`/`FC`. Software Pattern Lab playback does not follow incoming MIDI Clock.
+- Native Pattern Lab A/B playback uses Note On/Off only, without slide CC#102. Only the TB-3 internal-sequencer source generates `FA`/`F8`/`FC`. With clock source Extern, A/B playback follows an external MIDI Clock and the TB-3 sequencer receives it relayed.
 - Embedded SMF export still writes **source A**, one loop, using the TB-03/TB-3 profile. Playback source B does not change the export target.
 - Generation history, masks and manual Undo/Redo stacks are not restored by native persistence. A, B and their current values are restored.
 - Pattern Generator V5's broad musical usefulness is not established by technical tests alone. Its distance metric is a guide, not a guarantee of a good bassline.

@@ -385,3 +385,46 @@ Die Standalone-UI-Regression prüft außerdem die feinere Reglerbedienung: `127 
 R1 ergänzt sechs einzeln aufrufbare CTest-Fälle: `tb3_r1_identity`, `tb3_r1_trash`, `tb3_r1_save_targets`, `tb3_r1_failure_atomic`, `tb3_r1_metadata` und `tb3_r1_no_midi`. Sie prüfen mit isolierten temporären Libraries unabhängige IDs und tatsächliche Quellpfade/Digests, Originalbytes im Papierkorb, Restore-Konflikte, getrennte Save-Ziele, injizierte und reale Datei-/Race-Fehler, verlustfreie Metadaten sowie null zusätzliche MIDI-Nachrichten auch gegen einen Playback-Kontrolllauf. Der Digest wird mit einem unabhängig gehashten Bestandsfixture verglichen; Hardware wird nicht angesprochen.
 
 R2 ergänzt `tb3_r2_prm_roundtrip`, `tb3_r2_mapping`, `tb3_r2_ab_selection`, `tb3_r2_target_guard`, `tb3_r2_no_midi` und `tb3_r2_import`. Geprüft werden der vollständige echte 64er-PRM-Korpus aus `tests/fixtures/prm-corpus/` bytegleich einschließlich Zeilenenden, die unabhängige Solltabelle für Note/Rest/Reattack/Tie/Accent/Slide und Loopkante, Längen/Raster/Pitchgrenzen, A/B unabhängig von Playback und ausstehenden Bridge-Edits, Backup-/Hash-/Zielschutz ohne Originaländerung, null MIDI beim Dateizugriff, der hardwarefreie Offline-Datenschalter sowie bestätigte und abgebrochene PRM-Importe mit erhaltenem Gegenpattern. Die Step-Anleitung wird nachweislich ohne Backup direkt aus dem gewählten A/B erzeugt und schreibt nur eine Markdown-Datei ohne PRM, Manifest oder MIDI. Der getrennte PRM-Export erfordert weiterhin das vollständige Backup, erzeugt nur PRM und Manifest und durchläuft dieselben Backup-/Hash-/Zielschutzprüfungen. Beide lokalen Wege werden nicht als automatischer Gerätetransfer oder Hardware-PASS ausgegeben.
+
+## UX-007 externe MIDI Clock (Issue #3, 12.12.2026)
+
+Drei getrennte Nachweisstufen; Stand vom 12.12.2026, Hardware-Abnahme und Nachabnahme siehe Abschnitt 29.12.2026.
+
+**1. Deterministische Protokollvalidierung (erbracht).** `ExternalClock` mit injizierten Zeitstempeln (Flanken, Position, Tempofenster, Signal-Timeout, SPP, Reset); Controller gegen den Fake-Transport: nur Scharfschalten ohne Ausgabe, Step 1 auf dem ersten `F8` nach `FA`, 6 Clocks je Step über Tempowechsel 60/120/180 BPM, Einstieg an der Loop-Grenze (laufender Transport, `FB`, SPP), A/B-Wechsel, `FC`, Clockverlust, Verbindungsverlust ohne Neustart, 1:1-Weiterleitung an die TB-3 ohne eigene Clock-Bytes. Alle 18 CTest-Fälle bestanden (inklusive der Bestandstests zu #2 und internem Transport), dazu die 9 Python-Probe-Tests zu #1.
+
+**2. Reale Ports und echte Oberfläche (teilweise).**
+- Windows-Eingänge: `StudioRack`, `SG Device I/O`, `TB-3`, `TB-3 CTRL`. StudioRack und SG Device I/O liefern eigene Ausgaben nicht am Eingang zurück (je 24 `F8` gesendet, 0 empfangen); ein Loopback ohne Zusatzsoftware existiert nicht.
+- Die TB-3 sendet auf `TB-3` dauerhaft eigene Clock (gemessen 130 BPM, 260 `F8` in 5 s). Sie ist kein externer Taktgeber; an die TB-3 zurückgeleitet wird sie nie (Schleife), A/B darf ihr folgen, wo sich der Port öffnen lässt.
+- Release-Build mit isoliertem Datenordner: Clock-Quelle Extern wählbar, Portliste, Öffnen von `SG Device I/O`, Status `kein Eingang geöffnet` → `kein Signal`, Start ohne TB-3 gesperrt.
+- Empfang echter `F8` am realen Port: am 29.12.2026 mit MX-1 nachgewiesen (139 BPM, auch nach erneutem Öffnen). Prüfwerkzeuge (nur Eingang): `tools\ux007_clock_probe.ps1` und `tb3_main_component_tests --clock-port "<Name>" <Sekunden>` (produktive `ClockInputPort`/`ExternalClock`).
+
+**3. Musikalische Anwenderabnahme (bestanden am 29.12.2026, siehe unten).** Benötigt TB-3 und einen externen Taktgeber auf einem Nicht-TB-3-Eingang. Prüfen: Start/Stop/Tempowechsel hörbar synchron für A/B und für die TB-3-Sequenz (AUTO, Weiterleitung), Sound-Regler während der Wiedergabe, kein Start nach Reconnect.
+
+**Topologie.** `Taktgeber → (eigener Windows-MIDI-Eingang) → Editor → USB-Port TB-3 → TB-3`. Die Clock darf nicht zusätzlich direkt zur TB-3 geführt werden (zwei Taktwege). Auf demselben PC braucht eine DAW dafür ein virtuelles MIDI-Kabel (zusätzliche Software, freigabepflichtig) oder ein physisches Interface; ein anderes Gerät am MIDI-Interface genügt ohne Zusatzsoftware.
+
+**Bewertete Grenzen.** SPP wirkt nur im Stopp (dort sendet der Standard ihn); Positionssprünge im Lauf werden ignoriert. TB-3-Sequenz und A/B laufen bewusst nicht gleichzeitig (monophones Instrument, Doppeltrigger); beide hängen am selben Taktgeber. `FB` wird an die TB-3 weitergereicht, ihre Reaktion darauf ist ungeprüft.
+
+**Persistenz.** Quelle und Port stehen in `clock-source.json` im Datenordner. Wiederherstellung öffnet nur den Eingang; sie schaltet nicht scharf, startet nicht und sendet nichts (Test `UX-007 clock source and port are restored without any start`). Findet sich die Port-Kennung nicht, gilt ein eindeutiger gleicher Portname.
+
+**TB-3-Clock-Eingänge.** Die frühere pauschale Sperre ist entfallen. Gesperrt bleibt nur die Weiterleitung eines TB-3-Eingangs an die TB-3. Ob ein Port doppelt geöffnet werden kann, entscheidet das Betriebssystem.
+
+### Hardware-Abnahme 29.12.2026 und Findings F-01/F-02
+
+Abnahme mit MX-1 als Master (Build `356c6787fffa`): 8 von 10 Hauptprüfungen PASS, zwei PARTIAL. Beide Findings sind behoben. **Nachabnahme bestanden:** Der Anwender (Andreas Post) bestätigte am 29.12.2026 die Abnahme von Build `ef31807bb86d` (EXE-SHA-256 `c7a1e8a4630ab4e1ffb0ccc5e4d5ae6ba16a15ea311f1c653907fb59555254f8`). Vorgegeben waren drei Prüfungen: TB-3 bzw. MX-1 bei externer Clock trennen und wieder verbinden sowie BPM bei laufendem TB-3-Sequencer eintippen; die Bestätigung erfolgte insgesamt, ohne Einzelprotokoll. Ungetestet bleibt die gemeinsame Portnutzung mit anderen Anwendungen (Traktor, Bitwig).
+
+**F-01, Clock-Eingang bleibt stumm.** Der Editor führte einen Eingang als offen, dessen Handle durch eine Neuanmeldung des USB-Geräts tot war; nichts überwachte ihn. Belege: Windows meldete die TB-3 zuletzt um 16:45:58 neu an (Session-Log: Verlust 16:45:51, Identity 16:46:01), den **MX-1** dagegen um 16:56:13 ab und ab 16:56:49 wieder an, unmittelbar vor `kein Signal` (ca. 16:58). Im Zeitfenster des Findings ist also nur ein MX-1-Neuanschluss nachweisbar, kein TB-3-Neuanschluss; ob ein TB-3-Reconnect allein den Eingang stört, ist nicht belegt. `ClockInputRecovery` deckt beide Fälle ab: Port verschwunden → schließen; wieder gelistet → öffnen (höchstens alle 2 s); offen, aber stumm nach Signalverlust oder geänderter Portliste → genau einmal neu öffnen. Ein liefernder Eingang wird nie angefasst, ein ruhender Master nicht wiederholt neu geöffnet. Das Session-Log vermerkt Verlust und Wiederöffnen. Eine scharfe Weiterleitung überlebt das Wiederöffnen; verschwindet der Port ganz, endet sie und braucht erneut Play.
+
+**F-02, Tippen im BPM-Feld stoppt die TB-3.** Das Feld übergab jeden Zwischenwert (`1` → `13` → `139`, leer → `130`). Bei 1 BPM ist das nächste `F8` erst nach 2,5 s fällig (Test vor dem Fix: 1 `F8` in 400 ms statt rund 20), die TB-3 verliert die Clock. **Vorbestehend:** Bundle (SHA-256 `bc37e61a…`) und native Übernahme sind in `649aa09` (0.3.0), `main` und `356c678` identisch. Behoben im Feld und zusätzlich im Controller: Während der Wiedergabe behalten Werte außerhalb 40–300 das aktive Tempo.
+
+Tests: `UX-007 F-01 …` (`tb3_main_component_tests`), `UX-007 F-02 …` und das Wiederöffnen im Relay-Test (`tb3_pattern_lab_tests`). Das ausgelieferte Bundle prüft mit echten Tastendrücken (nicht Teil von CTest): `node tools\test_pattern_lab_bpm_browser.mjs "<Edge oder Chromium>"`.
+
+### Verfügbares Equipment (geprüft 12.12.2026, ohne angeschlossene Geräte)
+
+| Gerät | Als Taktgeber für den Editor | Stand |
+|---|---|---|
+| Roland MX-1 | erste Wahl: USB-MIDI, Master bei MIDI-Clock-Einstellung `InT` (Herstellerangabe) | am 29.12.2026 als Taktgeber abgenommen |
+| Roland TR-8 | USB-MIDI oder DIN MIDI OUT | TR-8-Treiber nicht installiert; kein DIN-Interface nachgewiesen |
+| Traktor S4 MK3 / Traktor Pro | Software-zu-Software: benötigt einen virtuellen Port (loopMIDI, nicht installiert) | nicht getestet |
+| Roland TB-3 | Zielgerät; Eigen-Clock ist kein externer Master | gemessen 130 BPM |
+
+Ohne zusätzliche Software steht damit mit MX-1 ein geeigneter Taktgeber bereit. loopMIDI ist nur für Traktor oder eine DAW auf demselben PC nötig (laut Hersteller Windows 7–10, mehrere Anwendungen je Port; hier ungeprüft; Installation freigabepflichtig).

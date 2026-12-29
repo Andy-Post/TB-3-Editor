@@ -12,13 +12,16 @@
 #include "PatternLabBridge.h"
 #include "PatternStore.h"
 #include "tb3/engine/Tb3Engine.h"
+#include "tb3/pattern/ExternalClock.h"
 #include "tb3/pattern/PatternPlayer.h"
 #include "tb3/pattern/StepTransfer.h"
 
 #include <juce_core/juce_core.h>
 
+#include <atomic>
 #include <functional>
 #include <memory>
+#include <mutex>
 
 namespace tb3::patternlab {
 
@@ -63,6 +66,34 @@ public:
     void startRecordingTest(Clock::time_point now = Clock::now());
     void stop(tb3::pattern::StopReason reason = tb3::pattern::StopReason::User);
     void setPlaybackSource(const juce::String& source);
+
+    // UX-007 external MIDI Clock. Internal (default): unchanged behaviour. External: the A/B
+    // software pattern follows F8/FA/FB/FC from a separate input port; the editor then sends no
+    // clock of its own (the TB-3 transport source is refused, no HardwareMidiClock thread runs).
+    // Play only ARMS: the pattern starts on the next external Start (or joins at the next loop
+    // boundary of a running transport) and Stop/clock loss/disconnect never restart by themselves.
+    enum class ClockSource { Internal, External };
+    struct ExternalStatus {
+        juce::String text;
+        bool signal { false };
+        bool running { false };
+        bool following { false };
+        double bpm { 0.0 };
+    };
+    // The TB-3 transport source relays the external FA/FB/FC/F8 to the TB-3 unchanged, so its
+    // internal sequencer and the A/B patterns share one master. Never both at once.
+    void setClockSource(ClockSource source);
+    // Entry point of the clock input (MIDI thread): updates the clock state and relays.
+    void onClockInput(std::span<const std::uint8_t> message, Clock::time_point now);
+    [[nodiscard]] bool externalRelaying() const { return relaying_; }
+    [[nodiscard]] ClockSource clockSource() const { return clockSource_; }
+    // The MainComponent reports whether the dedicated clock input port is open.
+    // tb3OwnPort: the input carries the TB-3's own clock; A/B may follow it, the relay may not.
+    void setClockPortOpen(bool open, bool tb3OwnPort = false);
+    [[nodiscard]] tb3::pattern::ExternalClock& externalClock() { return externalClock_; }
+    [[nodiscard]] bool externalArmed() const { return armed_; }
+    [[nodiscard]] bool externalFollowing() const { return following_; }
+    [[nodiscard]] ExternalStatus externalStatus(Clock::time_point now = Clock::now()) const;
     void panic();
     void setHardwarePlaybackReleased(bool released);
     // G1 finding B1: the native self-test (TB3EDITOR_PATTERNLAB_SELFTEST) is the only code
@@ -94,7 +125,7 @@ public:
 
     [[nodiscard]] bool hasPattern() const { return !dto_.isVoid(); }
     [[nodiscard]] bool hasCandidate() const { return !candidateDto_.isVoid(); }
-    [[nodiscard]] bool playing() const { return hardwarePlaying_ || player_.playing(); }
+    [[nodiscard]] bool playing() const { return hardwarePlaying_ || player_.playing() || armed_; }
     [[nodiscard]] const juce::String& playbackSource() const { return playbackSource_; }
     [[nodiscard]] const juce::var& candidatePatternDto() const { return candidateDto_; }
     [[nodiscard]] bool diagnosticsMode() const { return diagnosticsMode_; }
@@ -118,7 +149,18 @@ private:
     void afterReceive();
     void stopHardware(tb3::pattern::StopReason reason, bool allSoundOff = false);
     void finishRecordingTest(tb3::pattern::StopReason reason, bool failed);
+    // The tempo in use. While playing, a stored tempo outside the BPM field's range is a partly typed
+    // value ("1", "13" on the way to "139") and the active tempo is kept (F-02).
     [[nodiscard]] double transportTempo() const;
+    [[nodiscard]] tb3::pattern::PatternData playerPattern() const;
+    [[nodiscard]] Clock::time_point virtualTime(std::int64_t ticks) const;
+    void playExternal(Clock::time_point now);
+    void tickExternal(Clock::time_point now);
+    void startFollowing(std::int64_t originTicks, std::int64_t position);
+    void stopFollowing(const juce::String& message);
+    void disarmExternal();
+    void startRelay();
+    void stopRelay();
     [[nodiscard]] juce::var selectedPattern() const;
     [[nodiscard]] tb3::pattern::PatternData checkedExportPattern(const juce::String& source) const;
     enum class PendingPatternAction { None, DirectTransfer, PitchProbe };
@@ -133,6 +175,7 @@ private:
     juce::var playbackDto_;
     juce::String playbackSlot_ { "A" };
     juce::String playbackSource_ { "A" };
+    double activeTempo_ { 120.0 };
     bool hardwarePlaying_ { false };
     bool recordingTestActive_ { false };
     std::uint64_t recordingSkippedLateAtStart_ { 0 };
@@ -151,6 +194,24 @@ private:
     int pendingPatternSlot_ { 34 };
     std::uint64_t lastPatternRevision_ { 0 };
     const bool diagnosticsMode_;
+    ClockSource clockSource_ { ClockSource::Internal };
+    tb3::pattern::ExternalClock externalClock_;
+    bool clockPortOpen_ { false };
+    bool clockPortIsTb3_ { false };
+    studio::midi::IMidiTransport& relayTransport_;
+    std::mutex relayMutex_;
+    bool relayEnabled_ { false };          // guarded by relayMutex_
+    std::atomic<bool> relayFailed_ { false };
+    bool relaying_ { false };
+    bool relaySawSignal_ { false };
+    bool armed_ { false };
+    bool following_ { false };
+    bool joinPending_ { false };
+    bool pendingStartAtZero_ { false };
+    bool heldAfterLoss_ { false };
+    std::uint64_t armedGeneration_ { 0 };
+    std::uint64_t seenStarts_ { 0 }, seenContinues_ { 0 }, seenStops_ { 0 };
+    const Clock::time_point epoch_ { Clock::now() };
     // Guards posted callbacks against running after destruction.
     std::shared_ptr<bool> alive_ { std::make_shared<bool>(true) };
 };

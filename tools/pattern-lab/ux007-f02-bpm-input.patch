@@ -1,0 +1,66 @@
+diff --git a/acid-pattern-lab/src/ui/App.tsx b/acid-pattern-lab/src/ui/App.tsx
+index e9dc78d..c16d5fe 100644
+--- a/acid-pattern-lab/src/ui/App.tsx
++++ b/acid-pattern-lab/src/ui/App.tsx
+@@ -56,6 +56,7 @@ import { HistoryView } from './HistoryView';
+ import { ImportDialog, type ImportProblem } from './ImportDialog';
+ import { NeighborExplorer } from './NeighborExplorer';
+ import { DistanceBars, PatternView } from './PatternView';
++import { BpmInput } from './BpmInput';
+ import { EditorControls } from './EditorControls';
+ import { TestMode } from './TestMode';
+ import { MOD, downloadBytes, downloadText, inTextInput, readFileAsArrayBuffer, readFileAsText, safeName } from './util';
+@@ -672,7 +673,7 @@ export function App() {
+           </button>
+         )}
+         <label class="chk">
+-          BPM <input type="number" min={40} max={300} value={bpm} onInput={(e) => setBpm(parseInt((e.currentTarget as HTMLInputElement).value) || 130)} />
++          BPM <BpmInput value={bpm} onCommit={setBpm} />
+         </label>
+         {!EMBEDDED && (
+           <>
+diff --git a/acid-pattern-lab/src/ui/BpmInput.tsx b/acid-pattern-lab/src/ui/BpmInput.tsx
+new file mode 100644
+index 0000000..2e4bfbf
+--- /dev/null
++++ b/acid-pattern-lab/src/ui/BpmInput.tsx
+@@ -0,0 +1,39 @@
++import { useState } from 'preact/hooks';
++
++export const MIN_BPM = 40;
++export const MAX_BPM = 300;
++
++/** A complete tempo in the field range, or null for empty, partial or invalid input. */
++export function parseBpm(text: string): number | null {
++  if (!/^\d+$/.test(text.trim())) return null;
++  const bpm = Number(text);
++  return bpm >= MIN_BPM && bpm <= MAX_BPM ? bpm : null;
++}
++
++/**
++ * Tempo field. While typing, the text stays a local draft: only a complete value is handed on, so
++ * "1" and "13" on the way to "139" (or an emptied field) never reach the running clock. Leaving the
++ * field with an incomplete draft shows the active tempo again.
++ */
++export function BpmInput({ value, onCommit }: { value: number; onCommit: (bpm: number) => void }) {
++  const [draft, setDraft] = useState<string | null>(null);
++  return (
++    <input
++      type="number"
++      min={MIN_BPM}
++      max={MAX_BPM}
++      value={draft ?? value}
++      onInput={(e) => {
++        const text = (e.currentTarget as HTMLInputElement).value;
++        setDraft(text);
++        const bpm = parseBpm(text);
++        if (bpm !== null) onCommit(bpm);
++      }}
++      onBlur={(e) => {
++        // Also clears text such as "-" or "1e", which a number input reports as "".
++        (e.currentTarget as HTMLInputElement).value = String(value);
++        setDraft(null);
++      }}
++    />
++  );
++}
