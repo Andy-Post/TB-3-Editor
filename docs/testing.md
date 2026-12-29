@@ -418,6 +418,15 @@ Abnahme mit MX-1 als Master (Build `356c6787fffa`): 8 von 10 Hauptprüfungen PAS
 
 Tests: `UX-007 F-01 …` (`tb3_main_component_tests`), `UX-007 F-02 …` und das Wiederöffnen im Relay-Test (`tb3_pattern_lab_tests`). Das ausgelieferte Bundle prüft mit echten Tastendrücken (nicht Teil von CTest): `node tools\test_pattern_lab_bpm_browser.mjs "<Edge oder Chromium>"`.
 
+### Abschluss UX-007 (29.12.2026)
+
+UX-007 ist einschließlich der Generator-Nebenaufgabe abgeschlossen. Issue #3 ist geschlossen, die Änderungen sind mit `409a731` in `main`. Ein Release wurde nicht erstellt.
+
+- **Generator:** Der F-02-Fix ist als `3125609` in Generator-`main` integriert. Der Release-Build daraus ist byteidentisch mit `assets/pattern-lab/` (Hashes in `BUNDLE.md`). Generator-`main` steht auf `f930caa`; die beiden Commits danach betreffen nur Workflow und Skriptrechte.
+- **GitHub-Workflow:** „V5 PR CI“, Lauf Nr. 1, am 29.12.2026 vom Anwender manuell auf `main` (`f930caa`) gestartet, Ergebnis Success in 41 s: `verify-quick` bestanden (23 s), `verify-full` bestanden (31 s), 19/19 Testdateien und 171/171 Tests. Nachweis ist ein Screenshot der Laufübersicht; das Repository ist privat, die Job-Logs wurden nicht eingesehen. Der Workflow vergleicht keine Bundle-Hashes.
+
+Offene Restpunkte und nicht geprüfte Fälle stehen getrennt in [technical-debt.md](technical-debt.md).
+
 ### Verfügbares Equipment (geprüft 12.12.2026, ohne angeschlossene Geräte)
 
 | Gerät | Als Taktgeber für den Editor | Stand |
