@@ -24,11 +24,17 @@ public:
 
     bool open(const std::string& identifier) {
         close();
-        auto device = juce::MidiInput::openDevice(juce::String(identifier), this);
-        if (!device) return false;
-        device->start();
+        std::unique_ptr<juce::MidiInput> device;
+        if (openForTesting_) {
+            if (!openForTesting_(identifier)) return false;
+        } else {
+            device = juce::MidiInput::openDevice(juce::String(identifier), this);
+            if (!device) return false;
+            device->start();
+        }
         std::lock_guard lock(mutex_);
         input_ = std::move(device);
+        open_ = true;
         identifier_ = identifier;
         return true;
     }
@@ -37,6 +43,7 @@ public:
         {
             std::lock_guard lock(mutex_);
             device = std::move(input_);
+            open_ = false;
             identifier_.clear();
         }
         if (device) device->stop();
@@ -45,11 +52,16 @@ public:
     }
     [[nodiscard]] bool isOpen() const {
         std::lock_guard lock(mutex_);
-        return input_ != nullptr;
+        return open_;
     }
     [[nodiscard]] std::string identifier() const {
         std::lock_guard lock(mutex_);
         return identifier_;
+    }
+    // Test seams: no MIDI device is opened; bytes are delivered as if the input received them.
+    void setOpenForTesting(std::function<bool(const std::string&)> open) { openForTesting_ = std::move(open); }
+    void injectForTesting(std::span<const std::uint8_t> message, tb3::pattern::ExternalClock::Clock::time_point at) {
+        if (isOpen()) onMessage_(message, at);
     }
 
 private:
@@ -61,6 +73,8 @@ private:
     Handler onMessage_;
     std::function<void()> onClose_;
     mutable std::mutex mutex_;
+    std::function<bool(const std::string&)> openForTesting_;
     std::unique_ptr<juce::MidiInput> input_;
+    bool open_ { false };
     std::string identifier_;
 };

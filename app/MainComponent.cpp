@@ -5,6 +5,7 @@
 #include "DeviceChip.h"
 #include "SendFeedback.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <sstream>
@@ -1308,6 +1309,10 @@ void MainComponent::tickAt(std::chrono::steady_clock::time_point now, double now
                                        juce::Time::getMillisecondCounterHiRes(),
                                        static_cast<double>(engine_.timingPolicy().reconnectInterval.count())))
         engine_.reconnect();
+    if (nowMs - clockSupervisedAtMs_ >= 500.0) { // same interval as the TB-3 connection check
+        clockSupervisedAtMs_ = nowMs;
+        superviseClockInput(transport_.enumeratePorts(), now, nowMs);
+    }
     performanceGrid_.refresh(nowMs);
     soundGrid_.refresh(nowMs);
     effectsGrid_.refresh(nowMs);
@@ -1487,6 +1492,35 @@ void MainComponent::openClockPort() {
     clockNote_.clear();
     // Following the TB-3's own clock is allowed for A/B; relaying it back to the TB-3 would loop.
     patternLab_.setClockPortOpen(true, juce::String::fromUTF8(clockSelection_.chosenName.c_str()).startsWithIgnoreCase("TB-3"));
+}
+
+void MainComponent::superviseClockInput(const std::vector<studio::midi::MidiPort>& ports,
+                                        std::chrono::steady_clock::time_point now, double nowMs) {
+    using Action = tb3::ui::ClockInputRecovery::Action;
+    if (clockSourceBox_.getSelectedId() != 2 || !clockPortChosenByUser_ || !clockSelection_.chosenId) {
+        clockRecovery_.reset();
+        return;
+    }
+    const std::string id = *clockSelection_.chosenId;
+    // When the TB-3's own port is the clock input, its connection comes first: taking the port
+    // while the session is still down could block the reconnect.
+    if (id == engine_.sessionInputId() && !transport_.isOpen() && !clockPort_.isOpen()) return;
+    std::vector<std::string> inputs;
+    for (const auto& port : ports)
+        if (port.input) inputs.push_back(port.identifier);
+    const bool listed = std::find(inputs.begin(), inputs.end(), id) != inputs.end();
+    const auto action = clockRecovery_.observe(inputs, listed, clockPort_.isOpen(),
+                                               patternLab_.externalClock().snapshot(now).signal, nowMs);
+    if (action == Action::None) return;
+    const auto name = clockSelection_.chosenName;
+    clockPort_.close();
+    tb3::ui::refreshPortSelection(clockSelection_, clockPorts_, ports);
+    openClockPort(); // closed port: opens it when listed, otherwise names it as unavailable
+    const bool open = clockPort_.isOpen();
+    const std::string event = action == Action::Close ? "Clock input lost: " + name + "; closed, waiting for its return"
+        : open ? "Clock input reopened: " + name + "; reception only, nothing armed, started or sent"
+        : action == Action::Reopen ? "Clock input could not be reopened: " + name + "; retrying" : std::string();
+    if (!event.empty()) log_.add({studio::core::Clock::now(), studio::diagnostics::Direction::System, {}, event, std::nullopt});
 }
 
 void MainComponent::refreshClockStatus() {

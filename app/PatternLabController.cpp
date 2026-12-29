@@ -787,10 +787,10 @@ void Controller::setClockSource(ClockSource source) {
 void Controller::setClockPortOpen(bool open, bool tb3OwnPort) {
     clockPortOpen_ = open;
     clockPortIsTb3_ = tb3OwnPort;
-    if (!open) { // forward nothing from now on; the next tick stops the TB-3 once
-        std::lock_guard lock(relayMutex_);
-        relayEnabled_ = false;
-    }
+    // Closed: forward nothing from now on; the next tick stops the TB-3 once. An input that is
+    // reopened before that tick keeps an armed relay working, but never relays the TB-3 to itself.
+    std::lock_guard lock(relayMutex_);
+    relayEnabled_ = open && relaying_ && !tb3OwnPort;
 }
 
 void Controller::playExternal(Clock::time_point now) {

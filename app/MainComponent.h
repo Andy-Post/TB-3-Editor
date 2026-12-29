@@ -2,6 +2,7 @@
 
 #include "ConnectionPolicy.h"
 #include "ClockInputPort.h"
+#include "ClockInputRecovery.h"
 #include "JuceMidiTransport.h"
 #include "ExtendedLayerPanel.h"
 #include "MidiMonitorFeed.h"
@@ -244,6 +245,9 @@ private:
     void refreshTransportControls();
     void applyClockSource();
     void openClockPort();
+    // F-01: restores reception when the clock input's handle died (device re-enumerated by the OS).
+    void superviseClockInput(const std::vector<studio::midi::MidiPort>& ports,
+                             std::chrono::steady_clock::time_point now, double nowMs);
     // Clock source and port survive a restart; restoring never arms or starts anything.
     void saveClockSettings() const;
     void restoreClockSettings();
@@ -330,6 +334,8 @@ private:
     juce::Label clockStatus_;
     juce::String clockNote_;
     bool clockPortChosenByUser_ { false };
+    tb3::ui::ClockInputRecovery clockRecovery_;
+    double clockSupervisedAtMs_ { -1.0e12 };
     juce::TextButton refreshPortsButton_ {"Refresh ports"};
     juce::TextButton connectButton_ {"Connect"};
     juce::ToggleButton autoReconnect_ {"Auto reconnect"};

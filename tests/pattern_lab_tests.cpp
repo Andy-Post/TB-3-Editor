@@ -1820,6 +1820,19 @@ void externalClockTests() {
         c.tick(t + std::chrono::milliseconds(720));
         require(since(beforeLoss) == std::vector<Bytes> {{0xfc}} && c.externalRelaying(), "clock loss did not send one FC");
 
+        // F-01: the dead input is reopened (closed and opened before the next tick). The relay stays
+        // armed: the returning F8 is passed on, but no FA is sent until the master starts again.
+        const auto beforeReopen = rig.transport.sent().size();
+        c.setClockPortOpen(false);
+        c.externalClock().reset();
+        c.setClockPortOpen(true);
+        in(0xf8);
+        in(0xf8);
+        require(since(beforeReopen) == std::vector<Bytes> {{0xf8}, {0xf8}} && c.externalRelaying(),
+                "relay dead or restarted after the clock input was reopened");
+        in(0xfa);
+        require(since(beforeReopen).back() == Bytes {0xfa}, "external start not relayed after reopening");
+
         rig.engine.disconnect();
         c.tick(t);
         require(!c.playing() && !c.externalRelaying(), "relay survived the disconnect");
