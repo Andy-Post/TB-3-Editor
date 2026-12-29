@@ -27,7 +27,8 @@ private:
         Window(const juce::String& name, bool diagnostics)
             : DocumentWindow(name, juce::Colour(0xff111313), allButtons) {
             setUsingNativeTitleBar(true);
-            setContentOwned(new MainComponent(diagnostics), true);
+            auto* content = new MainComponent(diagnostics);
+            setContentOwned(content, true);
             setResizable(true, true);
             setResizeLimits(720, 480, 2200, 1400);
             centreWithSize(1280, 760);

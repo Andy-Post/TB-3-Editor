@@ -1,0 +1,9 @@
+{
+  "schema":1,
+  "metadata":{"id":"patch-202559f34df393c0-56","name":"TB-3 Receive 2026-12-12 20:47","favorite":false,"category":"","notes":"","origin":"Received from device; performance values may be unreadable","createdAt":"2026-12-12T19:49:59Z","modifiedAt":"2026-12-12T19:49:59Z","tags":[]},
+  "completeness":"PARTIAL",
+  "official":{"distortion-bottom":47,"distortion-drive":30,"distortion-dry-level":3,"distortion-effect-level":66,"distortion-switch":1,"distortion-tone":50,"distortion-type":6,"efx1-parameter-1":1,"efx1-parameter-10":0,"efx1-parameter-11":0,"efx1-parameter-12":0,"efx1-parameter-2":19,"efx1-parameter-3":10,"efx1-parameter-4":5,"efx1-parameter-5":11,"efx1-parameter-6":0,"efx1-parameter-7":36,"efx1-parameter-8":50,"efx1-parameter-9":0,"efx1-type":1,"efx2-parameter-1":1,"efx2-parameter-10":0,"efx2-parameter-2":4,"efx2-parameter-3":0,"efx2-parameter-4":69,"efx2-parameter-5":10,"efx2-parameter-6":67,"efx2-parameter-7":59,"efx2-parameter-8":1,"efx2-parameter-9":100,"efx2-type":4,"patch-decay":127,"patch-mixer-pink-noise":127,"patch-mixer-saw":127,"patch-mixer-sqr":127,"patch-mixer-white-noise":127,"patch-sw-pink-noise":0,"patch-sw-saw":1,"patch-sw-sqr":0,"patch-sw-white-noise":0,"patch-volume":98},
+  "performance":{"accent":94,"cutoff":14,"effect":96,"env-mod-x":32,"env-mod-y":35,"pattern-accent":0,"pattern-slide":0,"resonance":81,"scatter-depth":76,"scatter-type":4,"tuning":64},
+  "blocks":{"PATCH":"01 7F 00 7F 00 7F 00 7F 00 00 00 00 00 00 00 00 7F 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 62","DISTORTION":"01 06 1E 2F 32 42 03","EFX1":"01 00 00 01 01 03 00 0A 00 05 00 0B 00 00 02 04 03 02 00 00 00 00 00 00 00 00","EFX2":"04 00 00 01 00 04 00 00 04 05 00 0A 04 03 03 0B 00 01 06 04 00 00"},
+  "effectAssignment":69
+}

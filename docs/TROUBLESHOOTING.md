@@ -86,9 +86,9 @@ The usual reasons are:
 
 Stop playback and wait for the current connection/read cycle. `Receive` additionally requires the Connected state.
 
-### Receive is incomplete and saves no patch
+### Receive is incomplete
 
-This is deliberate. A new `patch-…` patch is created only after all official blocks answer validly in the same read cycle.
+This is deliberate. Receive never saves a file; it reports success only after all official blocks answer validly in the same read cycle. Values already read stay in the editor as with `Read all readable`.
 
 - Check the status/detail text for the failed block.
 - Keep the connection stable and retry after the previous attempt has ended.
@@ -107,7 +107,7 @@ Many live controls have no confirmed echo. `WRITTEN` means the message was hande
 
 The device reported a value different from your retained intention. The editor keeps the difference visible and does not auto-resolve it by sending your old value.
 
-Compare the patch/working/trust information, reread if necessary and change only the specific parameter you intend. Whole-patch Send cannot be used to force the local state onto the device. The previously recorded `distortion-drive 0 → 109` reconnect difference remains unexplained and should be preserved in diagnostics if reproduced.
+Compare the patch/working/trust information, reread if necessary and change only the specific parameter you intend. A whole-patch transfer writes only the active sound buffer and verifies the official blocks by read-back. The previously recorded `distortion-drive 0 → 109` reconnect difference remains unexplained and should be preserved in diagnostics if reproduced.
 
 ## 4. Editing parameters
 
@@ -133,7 +133,23 @@ Read the device first. Slot labels/ranges cannot be chosen safely until the type
 
 ### Live-Edit changed only one value, not the whole patch
 
-That is correct. Live-Edit writes individual parameters. `Load locally` sends nothing, and whole-patch `Send` is locked in this build.
+That is correct. Live-Edit writes individual parameters. `Load` transfers the whole patch only after its confirmation, and whole-patch `Send` only when you press it.
+
+### A sound appears twice with the same name in Library
+
+Before UX-002, `Receive` stored the device sound under the name of the preset that had only been loaded locally. The second entry therefore shows the actual hardware state (e.g. EFX1 Bypass instead of Tremolo). Both files are intact. Compare them in Library, rename the hardware entry or move it to Trash. Receive now only takes the sound into the editor (proposed name `TB-3 Receive <date time>`); only `Save`/`Save As` creates a new preset, never over the preset loaded before.
+
+### Receive created no Library entry
+
+That is correct. Receive takes the hardware sound into the editor only. Click **Save** or **Save As** to store it as a new preset. Until then the dirty dot is shown, and Load or another Receive asks before replacing it.
+
+### Save asks whether to replace an existing preset
+
+`Save` replaces the preset that was last loaded or saved; the dialog names it. After Receive there is no such target until `Save` creates a new preset. A confirmed Load afterwards makes the loaded preset the target again. In diagnostics mode the session log shows `Workflow:` lines for Receive, Load and Save. For a new preset, choose **Save As**.
+
+### Load transfer reports `Transfer incomplete` or `EFFECT-Ziel NICHT übertragen`
+
+Part of the preset was not sent; read-back and the EFFECT target are then skipped. Until the fix of 12 Dec 2026, presets saved while the TB-3 sequencer ran (Pattern Slide/Accent) stopped the transfer. These values are now skipped. If the message persists, export diagnostics; the session log names the rejected value.
 
 ### Extended values cannot be edited
 

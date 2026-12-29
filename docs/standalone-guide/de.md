@@ -179,7 +179,7 @@ Forme den Klang während einer Bassline: Cutoff macht den Filter dunkler oder he
 1. Öffne Performance und lies die angezeigten Werte und Trust-Zeilen. Unbekannte Werte erscheinen als „–“.
 2. Aktiviere Live-Edit erst nach bestätigter Geräte-Identität und abgeschlossener Initiallesung.
 3. Ändere einen freigegebenen Regler oder eine Achse des Envelope-Pads und höre, wie sich der Klang verändert. Probiere etwa langsam Cutoff und dann Resonance. Tuning dient der Stimmung und ist schreibbar; Scatter Type/Depth bleiben ohne bestätigten Schreibweg gesperrt.
-4. Schalte Live-Edit vor dem bloßen Ansehen wieder aus. Gesamtpatch-Send ist gesperrt.
+4. Schalte Live-Edit vor dem bloßen Ansehen wieder aus. Ganze Patches überträgst du mit Load oder Send.
 
 ### notes
 
@@ -262,30 +262,30 @@ Patch von der TB-3 übernehmen
 
 ### summary
 
-Wenn dir der aktuelle Klang deiner TB-3 gefällt, kannst du mit Receive die auslesbaren Einstellungen als neuen Patch auf dem Rechner festhalten. Erst nach vollständigem Lesen der offiziellen Datenblöcke wird eine Datei angelegt.
+Wenn dir der aktuelle Klang deiner TB-3 gefällt, holst du ihn mit Receive in den Editor. Receive liest die offiziellen Datenblöcke und übernimmt die auslesbaren Einstellungen als Arbeitsstand, legt aber noch keine Datei an. Der Patch-Name schlägt `TB-3 Receive <Datum Uhrzeit>` vor, nie den Namen eines zuvor geladenen Presets. Erst Save oder Save As speichert den Sound als neues Preset; ein zuvor geladenes Preset wird dabei nicht überschrieben.
 
 ### steps
 
 1. Verbinde die TB-3, warte auf die bestätigte Identität und stoppe die Wiedergabe.
-2. Klicke Receive, um die Klangwerte von der TB-3 auf den Rechner zu holen. Warte auf die Abschlussmeldung, bevor du nach dem neuen Patch suchst.
-3. Suche den neuen Eintrag in Library. Unvollständige Reads, ungültige Daten oder ein Timeout legen keine Datei an. Ein erfolgreicher Patch kann Partial sein.
+2. Klicke Receive, um die Klangwerte von der TB-3 auf den Rechner zu holen. Bei lokalen Änderungen, die noch nicht gespeichert sind, fragt der Editor vorher; Änderungen am Gerät selbst übernimmt Receive ohne Rückfrage. Warte auf die Abschlussmeldung `Receive OK … im Editor, noch nicht gespeichert`.
+3. Klicke Save oder Save As, um den Sound als neues Preset in der Library zu speichern. Bis dahin zeigt der Dirty-Punkt ungespeicherte Änderungen, und Load fragt vor dem Ersetzen. Ein gespeicherter empfangener Patch kann Partial sein.
 
 ## patch-find
 
 ### title
 
-Patches finden, vergleichen und lokal laden
+Patches finden, vergleichen und laden
 
 ### summary
 
-Finde beispielsweise deinen Lieblingsbass, vergleiche ihn mit den gerade angezeigten Einstellungen und lade ihn zur Vorbereitung in den Editor. Load locally verändert nicht den Klang am Instrument.
+Finde beispielsweise deinen Lieblingsbass, vergleiche ihn mit den gerade angezeigten Einstellungen und lade ihn mit Load. Load macht den Patch zum Arbeitsstand (Sollzustand). Mit verbundener TB-3 fragt Load, ob der Patch übertragen werden soll. Ohne Übertragung bleibt der Klang am Instrument unverändert, und die Statuszeile meldet `TB-3 unverändert`.
 
 ### steps
 
 1. Suche in Library nach Name, Kategorie, Tags oder Notes.
 2. Schränke die Treffer bei Bedarf mit Favorites only ein.
 3. Wähle einen Patch. Der Vergleich zeigt nur Unterschiede: Patch ist der gespeicherte Klangwert, Working der aktuell im Editor stehende Wert, Trust sein Bestätigungsstatus. So erkennst du beispielsweise einen anderen Cutoff-Wert.
-4. Wähle Load locally, um die bekannten Werte nach Validierung lokal zu übernehmen. Es wird kein MIDI gesendet. Fehlende Werte bleiben unverändert und ohne Patch-Referenz.
+4. Wähle Load, um die bekannten Werte nach Validierung zu übernehmen. Fehlende Werte bleiben unverändert und ohne Patch-Referenz. Bei ungespeicherten Änderungen fragt Load vorher; Abbrechen ändert nichts. Mit bestätigter TB-3 fragt Load, ob der Patch auf die TB-3 übertragen werden soll, und prüft ihn danach per Rücklesung. Ohne Verbindung wird kein MIDI gesendet.
 
 ## patch-metadata
 
@@ -728,7 +728,7 @@ Wenn sich ein Fehler wiederholen lässt, sammle Informationen für die Fehlersuc
 
 1. Starte die EXE mit --diagnostics und stelle den Fehler mit möglichst wenigen Schritten nach. Hardware-Playback erfordert eine ausdrückliche Freigabe.
 2. Prüfe im Inspector Trust, Herkunft, Pending, Referenz und Konflikte. Lies MIDI Monitor bei Bedarf mit Raw expert mode für Protokolldetails.
-3. Wähle Export diagnostics, um capability-report.txt und session-log.txt im Anwendungsdatenordner zu speichern. Damit kann der Support die verfügbaren Funktionen und den Ablauf nachvollziehen. Bei wiederholter Zeitüberschreitung (Timeout) kann die Diagnose-Einstellung Read timeout relevant sein.
+3. Wähle Export diagnostics, um capability-report.txt und session-log.txt im Anwendungsdatenordner zu speichern. Der Dialog zeigt den vollständigen Ordner; mit Pfad kopieren oder Ordner öffnen gelangst du direkt zu den Dateien. Damit kann der Support die verfügbaren Funktionen und den Ablauf nachvollziehen. Bei wiederholter Zeitüberschreitung (Timeout) kann die Diagnose-Einstellung Read timeout relevant sein.
 4. Notiere Version, Windows-Version, Verkabelung, Schritte und Status. Prüfe das Log auf private Daten, bevor du es weitergibst.
 
 ## transfer-help

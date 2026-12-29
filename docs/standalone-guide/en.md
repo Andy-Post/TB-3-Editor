@@ -179,7 +179,7 @@ Shape the sound while a bassline plays: Cutoff changes the filter from darker to
 1. Open Performance and inspect the values and trust lines. A dash means unknown.
 2. Enable Live-Edit only after device identity and the initial read are confirmed.
 3. Change one enabled knob or one axis of the Envelope pad and listen to the result. Try moving Cutoff slowly, then Resonance. Tuning adjusts tuning and can be written; Scatter Type/Depth remain locked without a confirmed write method.
-4. Turn Live-Edit off again for inspection. Whole-patch Send is locked.
+4. Turn Live-Edit off again for inspection. Transfer whole patches with Load or Send.
 
 ### notes
 
@@ -262,30 +262,30 @@ Receive a patch from the TB-3
 
 ### summary
 
-If you like the current sound of your TB-3, use Receive to capture its readable settings as a new patch on your computer. The file is created only after all official data blocks have been read.
+If you like the current sound of your TB-3, use Receive to bring it into the editor. Receive reads the official data blocks and adopts the readable settings as the working state, but creates no file yet. The patch name proposes `TB-3 Receive <date time>`, never the name of a preset loaded before. Only Save or Save As stores the sound as a new preset; a preset loaded before is not overwritten.
 
 ### steps
 
 1. Connect the TB-3, wait for identity confirmation and stop playback.
-2. Click Receive to bring the sound settings from the TB-3 to the computer. Wait for the completion message before looking for the new patch.
-3. Find the new entry in Library. Incomplete reads, invalid data and timeouts save no file. A successfully received patch can still be Partial.
+2. Click Receive to bring the sound settings from the TB-3 to the computer. With local edits not yet saved the editor asks first; changes made on the device itself are taken over without a question. Wait for the completion message `Receive OK … im Editor, noch nicht gespeichert`.
+3. Click Save or Save As to store the sound as a new preset in Library. Until then the dirty dot shows unsaved changes and Load asks before replacing them. A saved received patch can still be Partial.
 
 ## patch-find
 
 ### title
 
-Find, compare and load patches locally
+Find, compare and load patches
 
 ### summary
 
-Find a favorite bass sound, compare it with the settings currently shown and load it into the editor for preparation. Load locally does not change the sound on the instrument.
+Find a favorite bass sound, compare it with the settings currently shown and load it with Load. Load makes the patch the working state (target). With a TB-3 connected, Load asks whether to transfer the patch. Without a transfer the sound on the instrument stays unchanged and the status line reports `TB-3 unverändert`.
 
 ### steps
 
 1. Search Library by name, category, tags or notes.
 2. Use Favorites only to narrow the results if needed.
 3. Select a patch. The comparison shows only differences: Patch is the saved sound setting, Working is the current editor value and Trust shows its confirmation status. For example, spot a different Cutoff value.
-4. Choose Load locally to validate the patch and adopt known values locally. It sends no MIDI. Missing values stay unchanged and without a patch reference.
+4. Choose Load to validate the patch and adopt its known values. Missing values stay unchanged and without a patch reference. With unsaved changes Load asks first; Cancel changes nothing. With a confirmed TB-3, Load asks whether to transfer the patch to the TB-3 and then verifies it by reading it back. Without a connection no MIDI is sent.
 
 ## patch-metadata
 
@@ -728,7 +728,7 @@ If an issue is repeatable, collect information for troubleshooting rather than c
 
 1. Start the EXE with --diagnostics and reproduce the issue in as few steps as possible. Hardware playback requires explicit release.
 2. Inspect trust, origin, pending values, reference and conflicts in Inspector. Use Raw expert mode in MIDI Monitor if protocol details are needed.
-3. Choose Export diagnostics to save capability-report.txt and session-log.txt in the application data folder. This helps support understand available functions and what happened. For repeated timeouts, the diagnostic Read timeout setting may be relevant.
+3. Choose Export diagnostics to save capability-report.txt and session-log.txt in the application data folder. The dialog shows the complete folder; Pfad kopieren (copy path) or Ordner öffnen (open folder) takes you straight to the files. This helps support understand available functions and what happened. For repeated timeouts, the diagnostic Read timeout setting may be relevant.
 4. Record the app and Windows versions, wiring, steps and status. Review the log for private information before sharing.
 
 ## transfer-help

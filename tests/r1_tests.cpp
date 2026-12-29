@@ -49,17 +49,24 @@ struct R1MainComponentProbe {
     static void autosave(MainComponent& c) { c.autosave(); }
     static void tick(MainComponent& c) { c.timerCallback(); }
     static bool select(MainComponent& c, const juce::String& name) {
-        for (int i = 0; i < c.patchList_.getNumItems(); ++i) {
-            if (c.patchList_.getItemText(i) != name) continue;
+        // UX-002: equally named entries carry origin/date/id in the list text; select by the stored name.
+        for (int i = 0; i < c.patchList_.getNumItems() && i < static_cast<int>(c.searchEntries_.size()); ++i) {
+            if (c.searchEntries_[static_cast<std::size_t>(i)].patch.metadata.name != name.toStdString()) continue;
             c.patchList_.setSelectedItemIndex(i, juce::dontSendNotification);
             c.patchList_.onChange();
             return true;
         }
         return false;
     }
-    static void load(MainComponent& c) { c.loadButton_.onClick(); }
-    static void save(MainComponent& c) { c.saveButton_.onClick(); }
-    static void saveAsNew(MainComponent& c) { c.saveAsButton_.onClick(); }
+    // These R1 flows load deliberately over local edits (the review fix asks first; accepted here).
+    static void load(MainComponent& c) {
+        c.confirmLoadReplaces_ = [](const juce::String&) { return true; };
+        c.loadButton_.onClick();
+    }
+    // These R1 flows save deliberately under names that may already exist (UX-002 asks first).
+    static void acceptDuplicateNames(MainComponent& c) { c.confirmDuplicateName_ = [](const juce::String&) { return true; }; }
+    static void save(MainComponent& c) { acceptDuplicateNames(c); c.saveButton_.onClick(); }
+    static void saveAsNew(MainComponent& c) { acceptDuplicateNames(c); c.saveAsButton_.onClick(); }
     static void duplicate(MainComponent& c) { c.duplicateButton_.onClick(); }
     static void moveToTrash(MainComponent& c) { c.trashButton_.onClick(); }
     static void restoreTrash(MainComponent& c) { c.restoreButton_.onClick(); }
