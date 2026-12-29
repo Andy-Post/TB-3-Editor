@@ -1891,9 +1891,9 @@ void i1PatternLabTabLayoutAndFallback(MainComponent& c) {
     for (auto* button : {&PatternLabProbe::patternSave(view), &PatternLabProbe::patternSaveAs(view), &PatternLabProbe::patternLoad(view)})
         require(button->isVisible() && !button->getBounds().isEmpty(), "UX-006: named pattern action is not visible and laid out");
     require(PatternLabProbe::patternSlot(view).isVisible() && !PatternLabProbe::patternSlot(view).getBounds().isEmpty()
-                && PatternLabProbe::patternSave(view).getButtonText().contains("Save")
-                && PatternLabProbe::patternSaveAs(view).getButtonText().contains("Save As")
-                && PatternLabProbe::patternLoad(view).getButtonText().contains("Load"),
+                && PatternLabProbe::patternSave(view).getButtonText() == "Pattern Save"
+                && PatternLabProbe::patternSaveAs(view).getButtonText() == juce::String::fromUTF8("Pattern Save As\xE2\x80\xA6")
+                && PatternLabProbe::patternLoad(view).getButtonText() == juce::String::fromUTF8("Pattern Load\xE2\x80\xA6"),
             "UX-006: Pattern A/B, Save, Save As and Load are not explicit");
     const auto playbackBefore = MainComponentProbe::patternLab(c).playbackSource();
     PatternLabProbe::patternSlot(view).setSelectedId(2);

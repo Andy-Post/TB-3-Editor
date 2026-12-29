@@ -74,8 +74,8 @@ private:
     juce::ToggleButton releaseToggle_ {"Hardware-Playback freigeben"};
     juce::ComboBox patternSlot_;
     juce::TextButton savePatternButton_ {"Pattern Save"};
-    juce::TextButton savePatternAsButton_ {"Pattern Save As…"};
-    juce::TextButton loadPatternButton_ {"Pattern Load…"};
+    juce::TextButton savePatternAsButton_ {juce::String::fromUTF8("Pattern Save As\xE2\x80\xA6")};
+    juce::TextButton loadPatternButton_ {juce::String::fromUTF8("Pattern Load\xE2\x80\xA6")};
     juce::TextButton exportButton_;
     juce::TextButton importButton_;
     juce::TextButton reloadButton_ {"Ansicht neu laden"};

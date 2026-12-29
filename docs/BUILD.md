@@ -73,6 +73,12 @@ cmake --build build/standalone --config Release --parallel 4
 ctest --test-dir build/standalone -C Release --output-on-failure
 ```
 
+If MSVC reports `C1060` (compiler heap exhausted) during a parallel build, use one project job and one compiler job instead:
+
+```powershell
+cmake --build build/standalone --config Release --parallel 1 -- -p:CL_MPCount=1 -p:MultiProcessorCompilation=false -nr:false
+```
+
 The ordinary CTest path uses fake transports/isolated data folders. Do not run hardware tests as part of a documentation or routine application build.
 
 ### Output
