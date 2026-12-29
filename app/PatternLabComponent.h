@@ -53,6 +53,7 @@ private:
     [[nodiscard]] juce::String selectedPatternSlot() const;
     void savePattern();
     void choosePatternSaveAs();
+    void completePatternSaveAs(const juce::String& slot, juce::File file);
     void choosePatternLoad();
     void chooseExport();
     void chooseImport();
@@ -65,7 +66,9 @@ private:
     void selfTestLog(const juce::String& line, bool ok);
     void updateShowing();
 
+    using AlertFunction = std::function<void(const juce::MessageBoxOptions&, std::function<void(int)>)>;
     tb3::patternlab::Controller& controller_;
+    AlertFunction showAlert_;
     juce::TextButton playButton_ {"Play"};
     juce::TextButton stopButton_ {"Stop"};
     juce::ToggleButton releaseToggle_ {"Hardware-Playback freigeben"};

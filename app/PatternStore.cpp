@@ -16,6 +16,17 @@ bool isInteger(const juce::var& v) {
     return std::isfinite(d) && std::floor(d) == d;
 }
 juce::String n(int value) { return juce::String(value); }
+
+juce::String normalizedPath(const std::filesystem::path& path) {
+    std::error_code error;
+    const auto absolute = std::filesystem::absolute(path, error);
+    if (error) throw std::runtime_error("Pattern-Pfad kann nicht aufgeloest werden: " + error.message());
+    auto text = juce::String(absolute.lexically_normal().wstring().c_str());
+#ifdef _WIN32
+    text = text.toLowerCase();
+#endif
+    return text;
+}
 } // namespace
 
 std::optional<juce::String> validateDto(const juce::var& dto) {
@@ -233,13 +244,12 @@ void PatternStore::save(const juce::var& dto, const juce::var& candidate, const 
 
 void PatternStore::saveNamed(const std::filesystem::path& target, const juce::var& dto,
                              const juce::String& slot, bool overwrite) {
+    const auto normalizedTarget = normalizedPath(target);
+    if (normalizedTarget == normalizedPath(currentPath()) || normalizedTarget == normalizedPath(previousPath()))
+        throw std::invalid_argument("current.tb3pattern und previous.tb3pattern sind fuer Recovery reserviert");
     const auto content = encodeNamed(dto, slot).toStdString();
-    std::error_code error;
-    const bool exists = std::filesystem::exists(target, error);
-    if (error) throw std::runtime_error("Pattern-Zieldatei kann nicht geprueft werden: " + error.message());
-    if (exists && !overwrite)
-        throw std::runtime_error("Pattern-Zieldatei existiert bereits; Ersetzen wurde nicht bestaetigt");
-    tb3::library::writeFileAtomically(target, content, injector_);
+    if (overwrite) tb3::library::writeFileAtomically(target, content, injector_);
+    else tb3::library::writeFileNoClobber(target, content, injector_);
 }
 
 NamedPattern PatternStore::loadNamed(const std::filesystem::path& source) const {

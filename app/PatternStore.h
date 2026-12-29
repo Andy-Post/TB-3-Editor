@@ -60,6 +60,7 @@ public:
     void save(const juce::var& dto, const juce::var& candidate, const juce::String& slot, const juce::String& source);
 
     // Named single-pattern files. overwrite must be explicitly granted by the UI;
+    // false uses an atomic no-clobber commit. Recovery targets are always reserved.
     // loadNamed validates the complete document without quarantining it.
     void saveNamed(const std::filesystem::path& target, const juce::var& dto,
                    const juce::String& slot, bool overwrite);

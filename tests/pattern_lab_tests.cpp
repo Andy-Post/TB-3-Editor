@@ -503,6 +503,55 @@ void storeTests() {
         }
         std::filesystem::remove_all(root);
     });
+
+    run("UX-006/review: atomic no-clobber loses a race without replacing the new target", [] {
+        const auto root = freshDir("named-store-race");
+        PatternStore store(root);
+        const auto target = root / "late.tb3pattern";
+        const juce::String externalBytes = "created-by-another-writer\n";
+        store.setFaultInjectorForTesting([&](tb3::library::SaveStage stage) {
+            if (stage == tb3::library::SaveStage::Replace) {
+                std::ofstream out(target, std::ios::binary | std::ios::trunc);
+                out << externalBytes.toStdString();
+            }
+            return true;
+        });
+        bool failed = false;
+        try { store.saveNamed(target, dto(8), "A", false); } catch (const tb3::library::SaveError& error) {
+            failed = error.stage() == tb3::library::SaveStage::Replace;
+        }
+        require(failed, "target created during the write was not rejected at the atomic commit");
+        require(juce::File(juce::String(target.wstring().c_str())).loadFileAsString() == externalBytes,
+                "no-clobber race replaced the other writer's bytes");
+        for (const auto& entry : std::filesystem::directory_iterator(root))
+            require(entry.path().filename().string().find(".tmp-") == std::string::npos, "race left a temporary file");
+        std::filesystem::remove_all(root);
+    });
+
+    run("UX-006/review: named Save never replaces current/previous recovery, even with consent", [] {
+        const auto root = freshDir("named-store-reserved");
+        PatternStore store(root / "PatternLab");
+        store.save(dto(1));
+        store.save(dto(2));
+        const std::vector<std::filesystem::path> reserved {
+            store.currentPath(), store.previousPath(), store.directory() / "subdir" / ".." / "current.tb3pattern"};
+        for (const auto& target : reserved) {
+            const auto canonical = store.directory() / target.filename();
+            const auto before = juce::File(juce::String(canonical.wstring().c_str())).loadFileAsString();
+            bool rejected = false;
+            try { store.saveNamed(target, dto(99), "A", true); } catch (const std::invalid_argument&) { rejected = true; }
+            require(rejected, "reserved recovery target accepted: " + target.string());
+            require(juce::File(juce::String(canonical.wstring().c_str())).loadFileAsString() == before,
+                    "reserved recovery bytes changed: " + target.string());
+        }
+#ifdef _WIN32
+        bool caseAliasRejected = false;
+        try { store.saveNamed(store.directory() / "CURRENT.TB3PATTERN", dto(99), "A", true); }
+        catch (const std::invalid_argument&) { caseAliasRejected = true; }
+        require(caseAliasRejected, "case-insensitive recovery alias accepted on Windows");
+#endif
+        std::filesystem::remove_all(root);
+    });
 }
 
 // ---------------------------------------------------------------- controller

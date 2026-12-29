@@ -424,16 +424,33 @@ void PatternLabComponent::choosePatternSaveAs() {
         ? juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("Pattern-" + slot + ".tb3pattern")
         : juce::File(juce::String(associated.wstring().c_str()));
     chooser_ = std::make_unique<juce::FileChooser>(u8("Pattern ") + slot + u8(" unter neuem Namen speichern"), initial, "*.tb3pattern");
-    chooser_->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
-                              | juce::FileBrowserComponent::warnAboutOverwriting,
+    chooser_->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
                           [safe = juce::Component::SafePointer<PatternLabComponent>(this), slot](const juce::FileChooser& chooser) {
-        if (safe == nullptr) return;
-        auto file = chooser.getResult();
-        if (file == juce::File()) return;
-        if (!file.hasFileExtension(".tb3pattern")) file = file.withFileExtension(".tb3pattern");
-        safe->controller_.saveNamedPattern(slot, std::filesystem::path(file.getFullPathName().toWideCharPointer()), file.existsAsFile());
-        safe->refreshControls();
+        if (safe == nullptr || chooser.getResult() == juce::File()) return;
+        safe->completePatternSaveAs(slot, chooser.getResult());
     });
+}
+
+void PatternLabComponent::completePatternSaveAs(const juce::String& slot, juce::File file) {
+    if (!file.hasFileExtension(".tb3pattern")) file = file.withFileExtension(".tb3pattern");
+    const auto path = std::filesystem::path(file.getFullPathName().toWideCharPointer());
+    if (!file.existsAsFile()) {
+        controller_.saveNamedPattern(slot, path, false);
+        refreshControls();
+        return;
+    }
+    const auto options = juce::MessageBoxOptions::makeOptionsOkCancel(
+        juce::MessageBoxIconType::WarningIcon, u8("Pattern Save As: Datei ersetzen?"),
+        u8("Save As ersetzt nach Bestätigung genau diese endgültige Datei mit dem aktuellen Inhalt von ") + slot + ":\n"
+            + file.getFullPathName() + u8("\n\nAbbrechen verändert keine Datei."),
+        u8("Ersetzen"), u8("Abbrechen"), this);
+    auto callback = [safe = juce::Component::SafePointer<PatternLabComponent>(this), slot, path](int result) {
+        if (safe == nullptr || result != 1) return;
+        safe->controller_.saveNamedPattern(slot, path, true);
+        safe->refreshControls();
+    };
+    if (showAlert_) showAlert_(options, std::move(callback));
+    else juce::AlertWindow::showAsync(options, std::move(callback));
 }
 
 void PatternLabComponent::choosePatternLoad() {

@@ -277,7 +277,7 @@ Extended VCF Cutoff/Resonance sind gespeicherte Patchwerte und nicht dieselben B
 
 ### Benannte Pattern-Dateien
 
-- **Pattern Save**, **Pattern Save As…** und **Pattern Load…** verwenden eine eigene A/B-Zielauswahl, die weder Wiedergabequelle noch KEEP noch Transferauswahl verändert. Save As wählt eine Datei und ordnet sie für die Sitzung zu; Save ersetzt diese erst nach konkreter Bestätigung, ohne Zuordnung öffnet Save Save As. Der Dateidialog warnt ebenfalls vor vorhandenen Zielen.
+- **Pattern Save**, **Pattern Save As…** und **Pattern Load…** verwenden eine eigene A/B-Zielauswahl, die weder Wiedergabequelle noch KEEP noch Transferauswahl verändert. Save As wählt eine Datei und ordnet sie für die Sitzung zu; Save ersetzt diese erst nach konkreter Bestätigung, ohne Zuordnung öffnet Save Save As. Nach einer Endungsergänzung verlangt Save As eine separate Bestätigung, die den endgültigen vollständigen Pfad nennt.
 - Eine `.tb3pattern`-Datei hat den versionierten Umschlag `format: "tb3-pattern", version: 1`, Herkunftsslot und genau ein vollständiges `apl-pattern`-DTO. Alle musikalischen Daten, Tempo/Raster sowie kompatible unbekannte DTO-Felder bleiben erhalten. Schreiben ist atomar; ein vorhandenes Ziel verlangt ausdrückliche Ersetzungsfreigabe.
 - Load validiert das gesamte Dokument vor jeder Mutation und bestätigt das Ersetzen eines belegten A/B-Arbeitsbereichs. Gegenpattern, Wiedergabequelle und KEEP-Kontext bleiben erhalten. Benannte Dateien, Sound-Presets, `current/previous.tb3pattern`-Recovery, SMF-/PRM-Import/-Export und Hardware-SysEx sind getrennte Pfade; Pattern-Dateiaktionen senden kein MIDI/SysEx. Dateizuordnungen sind sitzungsbezogen und werden nicht zur Recovery-Referenz.
 

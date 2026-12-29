@@ -100,6 +100,10 @@ using CommitObserver = std::function<void(const std::filesystem::path&)>;
 // unchanged and no temporary file is left behind.
 void writeFileAtomically(const std::filesystem::path& target, const std::string& content,
                          const SaveFaultInjector& injector = {});
+// Same checked write, but the final rename fails if the target exists by then.
+// The observer runs immediately before that atomic no-clobber commit.
+void writeFileNoClobber(const std::filesystem::path& target, const std::string& content,
+                        const SaveFaultInjector& injector = {}, const CommitObserver& commitObserver = {});
 // Moves a defective file aside as <stem>.corrupt-<stamp>-<n><ext>.bad next to it.
 // Returns the new path or an empty path when the move failed.
 [[nodiscard]] std::filesystem::path quarantineFile(const std::filesystem::path& file);
